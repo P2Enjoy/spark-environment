@@ -9979,6 +9979,11 @@ n'exige le second facteur (SPK-120 sur la Forge de validation).
 - DoD : les cas du §46.7 rejoués **par compte** sur un banc, et consignés ;
   preuves du script ; contrôle de préflight prouvé en échec et en succès ; OP-10
   et le README à jour ; `@spec` / `@verifies`.
+- **Décidé et mesuré le 2026-11-28** (`docs/DAT.md` §46.8) : les comptes sont `spark-rebond` et `spark-secours` ; le secours
+  exige `AllowTcpForwarding local` ET `AllowStreamLocalForwarding local`, sans `PermitOpen` — fermer son TCP ferme aussi sa socket ;
+  le contrôle `SSH-COMPTES` lit `sshd -T -C user=…` (sans `-C`, aucun `Match` n'est évalué) ; un compte absent n'est pas un échec
+  tant que SPK-120 ne l'exige pas. Livrables : `scripts/comptes-forge.sh` (rend le fragment, n'écrit rien), le contrôle, le banc
+  `scripts/mesures-spk119.sh` sur Ubuntu 26.04 / OpenSSH 10.2p1.
 
 ### [ ] SPK-126 · Le SSO épinglé en développement et en E2E
 

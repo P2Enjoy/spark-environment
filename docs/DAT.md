@@ -12561,6 +12561,72 @@ n'existe pas — et cela justifie le **compte par usage** du §64.3 point 9 : le
 compte de rebond, lui, ferme `AllowStreamLocalForwarding` par `Match User`, et
 n'hérite pas de ce que le secours doit pouvoir faire.
 
+### 46.8 Un compte par usage : rebond et secours (SPK-119)
+
+Le §46.7.2 conclut qu'une même clé ne peut pas, à la fois, rebondir en étant restreinte et joindre
+la socket de secours : ce sont deux usages, donc **deux comptes**, chacun avec la configuration
+serveur que son usage exige et rien de plus (§64.3 point 9). Cette section fixe les comptes, la
+configuration qui les restreint, et le contrôle de préflight qui refuse une Forge dont l'un a dérivé.
+
+**Les noms.** `spark-rebond` et `spark-secours`. Ils sont les valeurs par défaut des arguments
+nommés `--rebond` et `--secours` du script `scripts/comptes-forge.sh`, et les constantes
+`COMPTE_REBOND` et `COMPTE_SECOURS` du préflight ; une preuve échoue si les deux divergent. Aucune
+variable d'environnement : un réglage d'installation est un argument nommé.
+
+**Ce que le script produit, et ce qu'il ne fait pas.** Il rend sur la sortie standard un fragment
+`sshd_config`, à poser dans `/etc/ssh/sshd_config.d/91-spark-comptes.conf` — après le `90-spark.conf`
+de l'installation. Il n'écrit rien et ne crée aucun compte (`CLAUDE.md` §9, comme
+`scripts/cle-restreinte.sh`) : poser le fragment et créer les comptes est un geste humain, décrit à
+OP-10. Le fragment est un fichier **à part**, et un `Match` s'arrête à la fin de son fichier —
+**mesuré** : un `MaxSessions` d'un fichier `99-…` reste global, pour `root` comme pour le rebond.
+
+**Mesuré le 2026-11-28 sur Ubuntu 26.04, OpenSSH 10.2p1** (la version de la Forge), avec une clé
+**nue** dans les deux comptes — donc la configuration serveur seule protège — et trois témoins qui
+répondent chacun leur nom : une socket UNIX (« INCUS »), un port TCP (« SPARKD »), et `sshd` lui-même
+sur `:22`.
+
+| Compte, configuration | `-L` vers `:22` | `-L` vers `:9876` | `-L` vers la socket | commande | TTY |
+|---|---|---|---|---|---|
+| rebond : `PermitOpen *:22`, `AllowTcpForwarding local`, `AllowStreamLocalForwarding no` | **passe** | refusé | refusé | refusée | refusé |
+| secours : `AllowTcpForwarding no`, `AllowStreamLocalForwarding local` | refusé | refusé | **refusé** | refusée | refusé |
+| secours : `AllowTcpForwarding local`, `PermitOpen none`, `AllowStreamLocalForwarding local` | refusé | refusé | **refusé** | — | — |
+| secours : `AllowTcpForwarding local`, `AllowStreamLocalForwarding local` | passe | passe | **passe** | refusée | refusé |
+
+**Ce que la mesure apprend, et que le §46.7.2 ne disait qu'à moitié.** Fermer le TCP du secours
+ferme aussi sa socket : `AllowTcpForwarding no` et `PermitOpen none` la rendent inatteignable. Le
+secours est donc `AllowTcpForwarding local` **et** `AllowStreamLocalForwarding local`, sans
+`PermitOpen` — et il atteint alors **tout**, ports TCP locaux comprise. Ce n'est pas une brèche :
+c'est le compte de l'installateur (§45.5), et il se dit. La restriction du secours est ailleurs : ni
+commande, ni TTY, ni agent, ni X11, ni tunnel — et la socket de secours elle-même, qui n'accepte
+que le groupe de secours (§64.4).
+
+**La configuration, compte par compte.**
+
+- *Rebond* : `AuthenticationMethods publickey`, `PermitOpen *:22`, `AllowTcpForwarding local`,
+  `AllowStreamLocalForwarding no`, `PermitTTY no`, `X11Forwarding no`, `AllowAgentForwarding no`,
+  `PermitTunnel no`, `ForceCommand /usr/sbin/nologin`.
+- *Secours* : `AuthenticationMethods publickey`, `AllowTcpForwarding local`,
+  `AllowStreamLocalForwarding local`, **aucun `PermitOpen`**, `PermitTTY no`, `X11Forwarding no`,
+  `AllowAgentForwarding no`, `PermitTunnel no`, `ForceCommand /usr/sbin/nologin`.
+
+**Le contrôle `SSH-COMPTES` (préflight).** Il lit la configuration **effective**, compte par compte :
+`sshd -T -C user=<compte>,host=localhost,addr=127.0.0.1`. Le `-C` est indispensable — **mesuré** : un
+`sshd -T` sans lui n'évalue aucun `Match` et rendrait la configuration générale pour tous.
+
+| Situation | Verdict |
+|---|---|
+| aucun des deux comptes n'existe (`/etc/passwd`) | **OK**, et le relevé le dit : le modèle n'est pas posé (le lot 7 n'est pas déployé) |
+| un compte existe et sa configuration effective est celle attendue | OK |
+| un compte existe et un mot diffère | **ÉCHEC**, avec chaque écart « attendu X, effectif Y » et le remède |
+| `/etc/passwd` ou `sshd -T` ne répondent pas | INCONNU : ne pas avoir mesuré n'est pas avoir mesuré fautif (§31.2) |
+
+Un compte **absent** n'est pas un échec tant que le lot 7 n'est pas livré : les Forges d'aujourd'hui
+n'ont pas ces comptes. L'unité SPK-120, qui fait dépendre `sparkd` du rebond, rendra leur absence
+bloquante.
+
+**Ce que le contrôle ne fait pas.** Il ne lit pas le contenu des `authorized_keys` : qui est accordé
+est l'objet des clés déposées (SPK-122), pas de la forme du compte.
+
 ## 47. La notification hors bande : contrat (SPK-62)
 
 Le §45.4 la retient, et son motif est le plus important de la liste : **elle ne

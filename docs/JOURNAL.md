@@ -16318,3 +16318,19 @@ réel, attrapé par les preuves existantes — `_cibles_vivantes` du diagnostic 
   et l'écran disait « Pas encore appliqué ». Il attend maintenant un relevé à l'état `stopped`.
 - « une page d'un autre site… » comparait l'inventaire des serveurs avec `lastHealthyAt` et `staleSeconds`, qui bougent à chaque tic : cinq
   secondes d'écart suffisaient. La comparaison les écarte ; la preuve porte sur ce qu'une page tierce aurait pu ajouter ou changer.
+
+## SPK-119 mesurée : un compte par usage, et ce que le secours doit ouvrir — 2026-11-28
+
+**Problème.** Le §46.7.2 a établi qu'une clé à `permitopen` ne peut pas joindre une socket, donc que le secours et le rebond ne
+peuvent pas partager de compte. SPK-119 doit produire la configuration de chacun et un contrôle de préflight qui la garde.
+
+**Mesure** (Ubuntu 26.04, OpenSSH 10.2p1, banc jetable, clé nue dans les deux comptes, trois témoins) :
+- rebond (`PermitOpen *:22`, `AllowStreamLocalForwarding no`, ni commande ni TTY) : `:22` passe, `:9876` et la socket sont refusés ;
+- secours avec `AllowTcpForwarding no` : **la socket est refusée aussi** ; avec `PermitOpen none` : **idem** — le §46.7.2 le laissait
+  entendre sans le mesurer ; avec `AllowTcpForwarding local` et `AllowStreamLocalForwarding local` : tout passe, la socket comprise ;
+- un `Match` posé dans un fragment s'arrête à la fin de son fichier (un `MaxSessions` de `99-…` reste global) ;
+- `sshd -T` sans `-C` n'évalue aucun `Match` : le contrôle doit passer `-C user=…`.
+
+**Décision.** Deux comptes, `spark-rebond` et `spark-secours`, un fragment `91-spark-comptes.conf` produit par un script qui n'écrit rien ;
+un contrôle `SSH-COMPTES` qui lit la configuration effective par compte, OK quand aucun compte n'existe (le lot 7 n'est pas déployé),
+ÉCHEC quand un compte existant a dérivé. Le secours atteint tout : dit, pas masqué. Écrit avant le code (DAT §46.8, BACKLOG SPK-119).
