@@ -9,7 +9,9 @@
       docs/BACKLOG.md#SPK-129, docs/DAT.md §51.5 (ING-UNITE, ING-CONCORDE : ce
       qui fait reprendre l'ingress après un redémarrage) ·
       docs/BACKLOG.md#SPK-169, docs/DAT.md §70.1 (STO-MIROIR, SYS-RAID : l'état
-      du miroir, pas seulement son pilote) · docs/PROD_MIGRATIONS.md
+      du miroir, pas seulement son pilote) ·
+      docs/BACKLOG.md#SPK-119, docs/DAT.md §46.8 (SSH-COMPTES : la configuration
+      effective de chaque compte par usage) · docs/PROD_MIGRATIONS.md
 
 La même série sert AVANT l'installation — pour savoir ce qui manque — et APRÈS,
 pour constater que le serveur est en état. Deux listes distinctes finiraient par
@@ -977,6 +979,118 @@ def x11_sans_usage(hote: Hote) -> Verdict:
                    f"désactivé ({source})")
 
 
+#: SPK-119 · §46.8 : les deux comptes par usage de la Forge. Ce sont aussi les valeurs par défaut
+#: des arguments nommés de `scripts/comptes-forge.sh` — une preuve échoue si les deux divergent.
+COMPTE_REBOND = "spark-rebond"
+COMPTE_SECOURS = "spark-secours"
+
+#: Ce que `sshd -T -C user=<compte>,…` doit rendre pour chaque compte (§46.8). Une valeur par mot, en
+#: minuscules comme `sshd -T` les écrit. Le fragment de `scripts/comptes-forge.sh` dit EXACTEMENT ceci :
+#: une preuve les confronte, parce que deux descriptions du même compte finiraient par diverger.
+ATTENDU_REBOND = {
+    "authenticationmethods": "publickey",
+    "permitopen": "*:22",
+    "allowtcpforwarding": "local",
+    "allowstreamlocalforwarding": "no",
+    "permittty": "no",
+    "x11forwarding": "no",
+    "allowagentforwarding": "no",
+    "permittunnel": "no",
+    "forcecommand": "/usr/sbin/nologin",
+}
+#: Le secours ne porte AUCUN `permitopen` — `sshd -T` rend alors `any` — et garde le TCP local : fermer
+#: l'un ou l'autre ferme aussi sa socket (mesuré le 2026-11-28, §46.8).
+ATTENDU_SECOURS = {
+    "authenticationmethods": "publickey",
+    "permitopen": "any",
+    "allowtcpforwarding": "local",
+    "allowstreamlocalforwarding": "local",
+    "permittty": "no",
+    "x11forwarding": "no",
+    "allowagentforwarding": "no",
+    "permittunnel": "no",
+    "forcecommand": "/usr/sbin/nologin",
+}
+
+REMEDE_COMPTES = ("Poser le fragment que rend `scripts/comptes-forge.sh` dans "
+                  "/etc/ssh/sshd_config.d/91-spark-comptes.conf, puis `sshd -t && systemctl "
+                  "reload ssh` (docs/PROD_MIGRATIONS.md OP-10)")
+
+
+def _comptes_existants(hote: Hote, noms: tuple[str, ...]) -> set[str] | None:
+    """Ceux de `noms` qui sont dans `/etc/passwd`, ou `None` si le fichier est illisible.
+
+    Le nom est comparé en ENTIER (`spark-rebond-2` n'est pas `spark-rebond`).
+    """
+    brut = hote.lire("/etc/passwd")
+    if brut is None:
+        return None
+    presents = {ligne.split(":", 1)[0] for ligne in brut.splitlines() if ":" in ligne}
+    return {n for n in noms if n in presents}
+
+
+def _sshd_du_compte(hote: Hote, compte: str) -> dict[str, str] | None:
+    """La configuration EFFECTIVE d'un compte : `sshd -T -C user=…`, un mot → sa valeur.
+
+    Le `-C` est indispensable (mesuré le 2026-11-28) : sans lui `sshd -T` n'évalue aucun `Match` et
+    rend la configuration générale pour tous. `None` quand `sshd -T` n'a pas répondu.
+    """
+    rendu = hote.executer(["sshd", "-T", "-C", f"user={compte},host=localhost,addr=127.0.0.1"])
+    if rendu is None:
+        return None
+    mots: dict[str, list[str]] = {}
+    for ligne in rendu.splitlines():
+        morceaux = ligne.strip().split(None, 1)
+        if len(morceaux) == 2:
+            mots.setdefault(morceaux[0].lower(), []).append(morceaux[1].strip())
+    return {mot: " ".join(valeurs) for mot, valeurs in mots.items()}
+
+
+def comptes_par_usage(hote: Hote) -> Verdict:
+    """Les comptes de rebond et de secours portent la configuration de leur usage (§46.8).
+
+    @spec docs/BACKLOG.md#SPK-119 · docs/DAT.md §46.8, §46.7.2, §64.3 point 9
+
+    Lit la configuration EFFECTIVE — `sshd -T -C user=<compte>`, fragments et préséance compris —,
+    jamais le fichier : c'est ce que `sshd` applique qui protège, et un `Match` écrit n'est pas un
+    `Match` appliqué (SPK-72). Un compte ABSENT n'est pas un échec : tant que le lot 7 n'est pas
+    déployé, les Forges n'ont pas ces comptes ; SPK-120 rendra leur absence bloquante.
+
+    ÉCHEC quand un compte existant a dérivé, **y compris quand il est trop fermé** : un secours sans
+    sa socket ne joint plus `sparkd` le jour où il faut. INCONNU quand on n'a pas pu mesurer (§31.2).
+    """
+    code, titre = "SSH-COMPTES", "Les comptes par usage portent la configuration de leur usage"
+    attendus = {COMPTE_REBOND: ATTENDU_REBOND, COMPTE_SECOURS: ATTENDU_SECOURS}
+    presents = _comptes_existants(hote, tuple(attendus))
+    if presents is None:
+        return Verdict(code, titre, INCONNU, "/etc/passwd illisible : les comptes n'ont pas pu être listés", "")
+    if not presents:
+        return Verdict(code, titre, OK,
+                       f"aucun compte par usage ({COMPTE_REBOND}, {COMPTE_SECOURS}) : le modèle du "
+                       "§64.3 point 9 n'est pas posé")
+    releve, ecarts, muets = [], [], []
+    for compte, attendu in attendus.items():
+        if compte not in presents:
+            releve.append(f"{compte} : absent")
+            continue
+        effectif = _sshd_du_compte(hote, compte)
+        if effectif is None:
+            muets.append(compte)
+            continue
+        ecart = [f"{compte} : {mot} : attendu {valeur}, effectif {effectif.get(mot, 'absent')}"
+                 for mot, valeur in attendu.items() if effectif.get(mot) != valeur]
+        if ecart:
+            ecarts.extend(ecart)
+        else:
+            releve.append(f"{compte} : conforme")
+    if ecarts:
+        return Verdict(code, titre, ECHEC, " ; ".join(ecarts), REMEDE_COMPTES)
+    if muets:
+        return Verdict(code, titre, INCONNU,
+                       f"sshd -T -C n'a pas répondu pour {', '.join(muets)} : configuration non mesurée", "")
+    return Verdict(code, titre, OK, " ; ".join(releve))
+
+
 def sparkd_survit_au_redemarrage(hote: Hote) -> Verdict:
     """§31.4 — le manque relevé le 2026-08-19.
 
@@ -1126,6 +1240,8 @@ CONTROLES: tuple[Callable[[Hote], Verdict], ...] = (
     remontee_vers_la_forge,
     isolation_des_sparks,
     x11_sans_usage,
+    # SPK-119 · §46.8 : un compte par usage, et ce que `sshd` en applique vraiment.
+    comptes_par_usage,
     sparkd_survit_au_redemarrage,
     tranche_des_sparks,
     registre_sans_fantome,

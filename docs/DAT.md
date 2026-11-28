@@ -12624,6 +12624,12 @@ Un compte **absent** n'est pas un échec tant que le lot 7 n'est pas livré : le
 n'ont pas ces comptes. L'unité SPK-120, qui fait dépendre `sparkd` du rebond, rendra leur absence
 bloquante.
 
+**Ce que le banc établit en plus** (`scripts/mesures-spk119.sh`, avec le fragment produit par le script) :
+un rebond qui perd `AllowStreamLocalForwarding no` n'ouvre **encore rien** — `PermitOpen *:22` tient seul la
+porte, c'est la double condition du §46.7.1 —, et le contrôle parle déjà ; il faut perdre **aussi** le
+`permitopen` pour que la socket s'ouvre, et le contrôle le nomme à son tour. Un secours rendu trop fermé
+(`PermitOpen none`) perd réellement sa socket, et le contrôle l'attrape.
+
 **Ce que le contrôle ne fait pas.** Il ne lit pas le contenu des `authorized_keys` : qui est accordé
 est l'objet des clés déposées (SPK-122), pas de la forme du compte.
 
@@ -13092,6 +13098,9 @@ Deux contrôles nouveaux :
 - **`NET-REMONTEE`** — la chaîne `input` du bridge privé n'est pas en `accept`
   par défaut, et le port 22 de la Forge n'est pas atteignable depuis le réseau des
   Sparks. Le relevé cite la politique lue ; le remède donne la règle exacte.
+- **`SSH-COMPTES`** (SPK-119, §46.8) — les comptes `spark-rebond` et `spark-secours`, quand ils existent,
+  portent la configuration **effective** de leur usage (`sshd -T -C user=<compte>`). ÉCHEC si l'un a dérivé,
+  y compris trop fermé ; vert, en le disant, tant qu'aucun n'existe.
 - **`SSH-X11`** — `X11Forwarding` est à `yes` sans usage. Ce n'est pas une faille
   ouverte, c'est une surface qui ne sert à rien : le produit n'ouvre jamais de
   fenêtre. Verdict d'AVERTISSEMENT, pas d'échec — refuser l'installation d'une

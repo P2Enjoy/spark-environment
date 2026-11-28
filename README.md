@@ -454,6 +454,8 @@ pas encore sont marquées.
 | `node scripts/mesures-spk132.mjs` | banc de « Recréer » contre un vrai Docker, avec les commandes **composées par le code** : un redémarrage ne fait pas relire une variable d'`env_file`, la recréation si, le service voisin n'est pas touché, une image absente est refusée sans toucher l'ancien conteneur (`docs/DAT.md` §37.7.5). Docker et l'image `alpine:latest` requis ; conteneurs jetables | **oui** |
 | `scripts/mesures-spk128.sh` | banc de l'ingress sur Caddy 2.6.2 — la version de la Forge — avec la configuration **produite par le code** : ni écoute UDP/443 ni annonce HTTP/3, `Alt-Svc: clear` partout, passage à chaud (`docs/DAT.md` §18.6). Docker requis ; trois conteneurs jetables | **oui** |
 | `scripts/mesures-spk155.sh` | banc de l'émetteur de certificats et du journal d'émission sur Caddy 2.6.2, avec la configuration **produite par le code** : la forme d'avant se replie sur ZeroSSL, la forme produite ne tente que Let's Encrypt sous la même clé de stockage, est relue à l'identique, écrit le journal que le diagnostic lit (`docs/DAT.md` §18.3, §18.9). Docker requis ; deux conteneurs jetables | **oui** |
+| `scripts/comptes-forge.sh` | rend sur la sortie standard le fragment `sshd` des deux comptes par usage de la Forge (rebond : le port 22 et rien d'autre ; secours : la socket de `sparkd`, ni commande ni terminal) ; n'écrit rien, ne crée aucun compte ; `--rebond` / `--secours` nomment les comptes (`docs/DAT.md` §46.8, OP-10 geste 4). |
+| `scripts/mesures-spk119.sh` | banc des comptes par usage sur un vrai `sshd` Ubuntu 26.04 / OpenSSH 10.2p1, avec le fragment **produit par le script** et une clé nue : ce que chaque compte atteint (port 22, autre port, socket, commande, terminal, rebond réel), la portée d'un `Match`, puis le contrôle `SSH-COMPTES` lu contre ce `sshd`, sain et dérivé. Docker requis ; ni navigateur, ni verrou. |
 | `scripts/mesures-spk113.sh` | banc de la redirection `http://` → `https://` sur Caddy 2.6.2, avec la configuration **produite par le code** : une route TLS renvoie `308` (chemin et requête conservés), une route en clair reste servie, un domaine non routé garde son `404`, la configuration relue égale celle posée, et un défi ACME `HTTP-01` passe encore (autorité ACME locale en conteneur). Docker requis ; ni navigateur, ni verrou (`docs/DAT.md` §18.3). |
 
 **Une seule épreuve lourde à la fois, et plafonnée** (`CLAUDE.md` §15 bis,
@@ -618,6 +620,13 @@ celle d'Incus comprise, mesuré le 2026-09-26 (`docs/DAT.md` §46.7).
 retour arrière. La marche à suivre complète, avec ses six vérifications, est dans
 `docs/PROD_MIGRATIONS.md` (OP-10) ; le raisonnement et les mesures sont au §46 du
 `docs/DAT.md`.
+
+**Un compte par usage (SPK-119, `docs/DAT.md` §46.8).** Une clé à `permitopen` ne peut pas
+joindre une socket : le rebond vers les cellules et le secours de `sparkd` sont donc deux comptes,
+`spark-rebond` et `spark-secours`, dont `scripts/comptes-forge.sh` produit la configuration. Le
+préflight (contrôle `SSH-COMPTES`) relit ce que `sshd` en applique (`sshd -T -C user=…`) ; tant que
+ces comptes n'existent pas — c'est le cas des Forges d'aujourd'hui —, il rend OK en le disant.
+Le secours atteint **tout** ce que la Forge écoute : fermer son TCP lui retire aussi sa socket.
 
 Attention à un faux ami mesuré, et il a **deux visages** : `restrict` seul ne
 ferme ni l'exécution de commande — une clé « restreinte » sans `command=` lit

@@ -165,6 +165,7 @@ le programme venait de mesurer.
 | `NET-REMONTEE` | un Spark ne peut pas remonter vers le SSH de sa Forge |
 | `NET-ISOLATION` | chaque Spark est isolé du réseau des autres |
 | `SSH-X11` | la redirection X11 inutile est désactivée ou signalée sans bloquer |
+| `SSH-COMPTES` | les comptes de rebond et de secours, **s'ils existent**, portent la configuration de leur usage ; tant qu'ils n'existent pas, le contrôle est vert et le dit |
 | `RUN-SPARKD` | `sparkd` survivra à un redémarrage |
 | `RUN-SLICE` | la tranche systemd parente des Sparks existe et est paramétrée |
 | `REG-FANTOME` | chaque cellule déclarée existe réellement dans Incus |

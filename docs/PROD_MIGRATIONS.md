@@ -1969,6 +1969,11 @@ Variable      : SPARKD_SECRET_KEY_FILE, facultative. Chemin de la clé de
 
 ### OP-10 · Restreindre la clé d'accès du responsable
 
+> **Révisée le 2026-11-28 (SPK-119)** : un quatrième geste, **facultatif tant que SPK-120 n'est pas livré** — les deux comptes par usage
+> du lot 7 (rebond et secours), avec le fragment `sshd` que produit `scripts/comptes-forge.sh`. Il ne touche pas à la clé du
+> responsable : les trois gestes d'origine restent tels quels. Mesuré sur Ubuntu 26.04 / OpenSSH 10.2p1 (`scripts/mesures-spk119.sh`,
+> `docs/DAT.md` §46.8).
+
 > **Révisée le 2026-09-26** : un troisième geste s'ajoute — la ligne 1 porte
 > désormais DEUX réglages. Motif MESURÉ (docs/DAT.md §46.7) : la restriction des
 > redirections vers une socket UNIX repose entièrement sur `permitopen`, donc sur
@@ -2017,6 +2022,22 @@ Ordre         : les deux gestes vont ENSEMBLE. Poser la ligne sans le réglage
      ligne où l'on oublie une virgule, et une virgule oubliée y ouvre une porte
      en silence : sshd n'avertit de rien.
 
+  4. (SPK-119, facultatif jusqu'à SPK-120) Les deux comptes par usage — un compte
+     par usage, parce qu'une clé à permitopen ne peut pas joindre une socket
+     (§46.7.2) :
+
+         useradd --create-home --shell /usr/sbin/nologin spark-rebond
+         useradd --create-home --shell /usr/sbin/nologin spark-secours
+         ./scripts/comptes-forge.sh > /etc/ssh/sshd_config.d/91-spark-comptes.conf
+         sshd -t && systemctl reload ssh
+
+     Le script n'écrit rien ; les noms se changent par --rebond et --secours (et le
+     contrôle du préflight attend les noms par défaut : en changer demande de changer
+     aussi COMPTE_REBOND / COMPTE_SECOURS). Le rebond n'atteint que le port 22 ; le
+     secours atteint la socket de sparkd — et, MESURÉ, tout ce que la Forge écoute :
+     c'est le compte de l'installateur, le fermer lui retire sa socket. Aucune clé
+     n'est posée dans ces comptes par cette opération (c'est SPK-122).
+
 Après         : RIEN d'automatique. Aucun redémarrage de sparkd n'est requis.
 Vérification  : GARDER UNE SECONDE SESSION OUVERTE pendant tout le geste. Puis,
                 depuis une NOUVELLE connexion, les six cas mesurés au §46 :
@@ -2037,8 +2058,13 @@ Vérification  : GARDER UNE SECONDE SESSION OUVERTE pendant tout le geste. Puis,
 
                 Et depuis la console : le tunnel s'ouvre, un terminal de Spark
                 s'ouvre, le dépannage s'ouvre.
+
+                Geste 4 posé : le préflight (contrôle SSH-COMPTES) doit rendre OK et nommer
+                « spark-rebond : conforme ; spark-secours : conforme » — il lit
+                `sshd -T -C user=<compte>`, la configuration que sshd applique.
 Retour arrière: immédiat et sans perte — remettre la ligne d'origine dans
-                authorized_keys. C'est pourquoi la seconde session ouverte n'est
+                authorized_keys. Geste 4 : supprimer le fragment 91-spark-comptes.conf
+                et recharger sshd (les comptes vides se retirent par userdel). C'est pourquoi la seconde session ouverte n'est
                 pas une précaution facultative : elle EST le retour arrière.
 Risques       : s'enfermer dehors. Une ligne mal écrite refuse la clé, et sans
                 session ouverte il ne reste que la console de l'hébergeur.

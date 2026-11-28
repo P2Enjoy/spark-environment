@@ -3,6 +3,12 @@
 ## [Non publié]
 
 ### Ajouté
+- **SPK-119 — un compte par usage sur la Forge, et le préflight qui le garde.** Deux comptes, `spark-rebond` (le port 22 et rien d'autre)
+  et `spark-secours` (la socket de `sparkd`, ni commande ni terminal) : `scripts/comptes-forge.sh` rend leur fragment `sshd` sans rien
+  écrire ; le contrôle `SSH-COMPTES` du préflight relit ce que `sshd` en applique (`sshd -T -C user=…`), ÉCHEC si un compte existant a
+  dérivé — y compris trop fermé —, vert en le disant tant qu'aucun n'existe. **Mesuré** sur Ubuntu 26.04 / OpenSSH 10.2p1
+  (`scripts/mesures-spk119.sh`) : fermer le TCP du secours ou lui poser `PermitOpen none` lui ferme aussi sa socket ; il atteint donc tout.
+  OP-10 (geste 4) ; DAT §46.8.
 - **SPK-113 — `http://` d'une route TLS renvoie vers `https://`.** Mesuré le 2026-11-25 sur un Caddy 2.6.2 : le serveur unique sur `:80` et
   `:443` n'avait aucune redirection automatique, une route TLS était servie en clair. `build_config` pose maintenant, avant la route de proxy de
   chaque route `tls = 1`, une route `308` vers `https://` (même chemin, même requête) ; une route en clair, le `404` d'un domaine non routé et le
@@ -189,7 +195,7 @@
 ### Corrigé
 - **Deux courses de la campagne E2E.** « un Spark ARRÊTÉ nomme l'arrêt » attendait un relevé quelconque de l'historien (un relevé « déclaré »
   suffisait, l'écran disait « Pas encore appliqué ») : il attend un relevé à l'état `stopped`. « une page d'un autre site » comparait aussi
-  `lastHealthyAt` et `staleSeconds`, qui bougent à chaque tic : ils sont écartés. Campagne 176 sur 176.
+  `lastHealthyAt` et `staleSeconds`, qui bougent à chaque tic : ils sont écartés, des serveurs comme des tunnels (le premier correctif ne nettoyait que les serveurs). Campagne 176 sur 176.
 - **Preuve du manuel : les illustrations JPEG comptent.** `e2e/manuel.test.mjs` ne lisait que les `.png` et déclarait « absentes » trois images citées par le manuel (`m8-forge-sla.jpg`, `m8-forge-sante.jpg`, `m14-sondes-standard.jpg`), rouge depuis SPK-188. Il lit désormais `.png` et `.jpg`, dans les deux sens (image citée absente, image produite orpheline) ; 7 preuves sur 7.
 - **SPK-190 — un script de santé joué sous `root` sur un Spark rootless non relevé.** Un Spark dont le Docker rootless n'a jamais été *relevé*
   par le produit (aucune observation d'amorçage) tombait dans « jamais amorcé vaut enraciné » : `docker ps` partait sous `root`, sans accès au

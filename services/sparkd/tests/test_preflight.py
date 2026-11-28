@@ -326,6 +326,8 @@ def test_chaque_controle_porte_un_code_stable_et_unique():
         "ING-UNITE", "ING-CONCORDE",
         # SPK-169 · §70.1 : l'état du miroir, et non plus seulement son pilote.
         "STO-MIROIR", "SYS-RAID",
+        # SPK-119 · §46.8 : la configuration effective des comptes de rebond et de secours.
+        "SSH-COMPTES",
     }
 
 

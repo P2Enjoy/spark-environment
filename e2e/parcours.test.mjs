@@ -7696,14 +7696,18 @@ test('une page d’un autre site ne fait rien faire à la console, et un nom pi�
   // tic de la console, qu'on l'attaque ou non. Les comparer faisait rougir la campagne du
   // 2026-11-28 (175 sur 176, vert seul) sur une différence de cinq secondes — la preuve porte sur
   // ce qu'une page tierce aurait pu AJOUTER, RETIRER ou CHANGER, pas sur l'horloge.
-  const lireServeurs = async () => {
-    const inventaire = await (await fetch(`${pile.base}/api/servers`)).json();
-    for (const s of inventaire.servers ?? []) {
-      delete s.lastHealthyAt;
-      delete s.staleSeconds;
+  // Récursif : ces deux champs vivent aussi dans `tunnels`, et le premier correctif ne les y
+  // retirait pas (rouge de nouveau le même jour, `staleSeconds: 1` contre `0`).
+  const sansHorloge = (valeur) => {
+    if (Array.isArray(valeur)) return valeur.map(sansHorloge);
+    if (valeur && typeof valeur === 'object') {
+      return Object.fromEntries(Object.entries(valeur)
+        .filter(([cle]) => cle !== 'lastHealthyAt' && cle !== 'staleSeconds')
+        .map(([cle, v]) => [cle, sansHorloge(v)]));
     }
-    return inventaire;
+    return valeur;
   };
+  const lireServeurs = async () => sansHorloge(await (await fetch(`${pile.base}/api/servers`)).json());
   try {
     await parcours('attaque-depuis-un-autre-site', async () => {
       const avant = await lireServeurs();

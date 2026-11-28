@@ -9959,7 +9959,7 @@ rôle `admin`, un niveau `acr` publié dans le jeton, des comptes et un client d
 développement pour la console Spark. À livrer et déployer **avant** que `sparkd`
 n'exige le second facteur (SPK-120 sur la Forge de validation).
 
-### [ ] SPK-119 · Un compte par usage sur la Forge, et le préflight qui le garde
+### [~] SPK-119 · Un compte par usage sur la Forge, et le préflight qui le garde
 
 - Spécification : `docs/DAT.md` **§46.7** (mesuré), §64.2, §64.3 point 9 ·
   `docs/PROD_MIGRATIONS.md` OP-10.
@@ -9984,6 +9984,12 @@ n'exige le second facteur (SPK-120 sur la Forge de validation).
   le contrôle `SSH-COMPTES` lit `sshd -T -C user=…` (sans `-C`, aucun `Match` n'est évalué) ; un compte absent n'est pas un échec
   tant que SPK-120 ne l'exige pas. Livrables : `scripts/comptes-forge.sh` (rend le fragment, n'écrit rien), le contrôle, le banc
   `scripts/mesures-spk119.sh` sur Ubuntu 26.04 / OpenSSH 10.2p1.
+- **Vérifié le 2026-11-28, hors Forge** : 30 preuves (`tests/test_preflight_comptes.py`, rouges avant le code : les quatre issues du
+  contrôle, chaque écart nommé, secours trop fermé = échec, sshd muet = inconnu, le fragment du script égal à ce que le contrôle attend,
+  noms invalides refusés, le script n'écrit rien) ; la série du préflight 130 sur 130 ; **banc `scripts/mesures-spk119.sh` vert sur un
+  vrai `sshd` Ubuntu 26.04** (rebond et secours rejoués avec une clé nue, rebond réel par `ssh -W`, portée du `Match`, dérives réelles
+  attrapées). **Reste `[~]`** : la preuve sur une Forge réelle (OP-10 geste 4, sur instruction du responsable) ; SPK-120 rendra l'absence
+  de ces comptes bloquante.
 
 ### [ ] SPK-126 · Le SSO épinglé en développement et en E2E
 

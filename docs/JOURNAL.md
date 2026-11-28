@@ -16334,3 +16334,12 @@ peuvent pas partager de compte. SPK-119 doit produire la configuration de chacun
 **Décision.** Deux comptes, `spark-rebond` et `spark-secours`, un fragment `91-spark-comptes.conf` produit par un script qui n'écrit rien ;
 un contrôle `SSH-COMPTES` qui lit la configuration effective par compte, OK quand aucun compte n'existe (le lot 7 n'est pas déployé),
 ÉCHEC quand un compte existant a dérivé. Le secours atteint tout : dit, pas masqué. Écrit avant le code (DAT §46.8, BACKLOG SPK-119).
+
+**Suite de la réalisation, SPK-119 (2026-11-28).** `comptes_par_usage` (SSH-COMPTES) et `scripts/comptes-forge.sh` écrits après 30 preuves rouges ;
+le fragment produit est confronté, mot à mot, à ce que le contrôle attend. Le banc `scripts/mesures-spk119.sh` a d'abord rougi deux fois, pour
+deux raisons qui n'étaient pas dans le produit : un `authorized_keys` de root créé en `0666` par `docker exec` (StrictModes le refuse), et une
+attente fausse de ma part — un rebond qui perd sa seule ceinture n'ouvre rien, `PermitOpen *:22` tient la porte (§46.7.1) ; l'étape est
+devenue deux étapes, qui montrent que le contrôle parle AVANT que la seconde condition tombe.
+Le correctif du parcours « une page d'un autre site » était incomplet (les tunnels portent aussi `staleSeconds`) : récursif maintenant.
+**Écart de procédure à noter** : j'ai lancé une campagne alors qu'un Playwright d'un autre projet tournait sur le poste (le mien est resté
+le seul de ce dépôt). Elle a rougi sur le parcours ci-dessus ; la campagne retenue (176/176) a attendu six relevés consécutifs de poste libre.
