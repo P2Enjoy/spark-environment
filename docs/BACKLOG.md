@@ -10877,7 +10877,11 @@ qu'un export optimisé ZFS ne répète pas les blocs partagés avec les instanta
   maintenant », l'attente d'espace ; **B** — `backup.degraded` / `backup.healed` (transitions de la destination, trois échecs consécutifs tous Sparks confondus, rappel de 24 h,
   exception nommée dans `notification.py`, vocabulaire du journal, preuve de fermeture de la liste), l'intégration « MinIO arrêté puis relancé : un seul message de panne, un
   seul de rétablissement », l'E2E avec captures. **Livraison A faite le 2026-11-28** : 20 preuves de la file (l'exécuteur scripté), 5 d'intégration par l'API contre un vrai
-  MinIO. **Reste B.**
+  MinIO. **Livraison B faite le 2026-11-28** : `backup.degraded` / `backup.healed` sur transition (sonde, ou trois échecs d'envoi consécutifs tous Sparks confondus ; rappel de 24 h ;
+  exception nommée du runtime ; la liste fermée comparée entière), une destination dégradée qui continue de recevoir et se rétablit par l'envoi qui aboutit, l'écran qui dit « trois
+  envois de suite ont échoué » ; 17 preuves (registre seul, puis contre un vrai MinIO arrêté et relancé avec un vrai webhook : UN message de panne, UN de rétablissement, la panne
+  des canaux ne bloque rien), E2E avec capture observée. **Restent** : la preuve sur une Forge RÉELLE (OP-56, **nécessite une action humaine**) ; le réglage du plafond de débit
+  par le propriétaire (SPK-165) ; le vocabulaire du journal n'est pas traduit par décision (§21.5 bis).
 
 ### [ ] SPK-164 · La coche « Sauvegarde externe » de chaque instantané, et la destruction qui la lit
 

@@ -16419,3 +16419,13 @@ part automatiquement » ; dès l'instant où un instantané déclenche une gén�
 déploiement (OP-56, qui dit en toutes lettres que cela change ce que fait la Forge) ont été corrigés DANS LE MÊME CHANGEMENT. Choix d'écriture : `backup_job` est la file de record,
 la génération garde ses états ; une reprise REMET la même génération en `planifiée` (ses essais continuent) plutôt que d'en créer une autre, pour qu'un historique d'échecs ne
 fabrique pas une génération par tentative. Le déclencheur est dans `snapshots.create`, au mieux et après la prise : la sauvegarde d'office est un filet, pas une condition.
+
+**SPK-163, livraison B faite (2026-11-28).** Les transitions et les alertes. Trois défauts, vus par les preuves elles-mêmes : (1) **une destination dégradée refusait toute génération** —
+`planifier` et l'exécuteur exigeaient `saine`, donc une destination tombée par ses envois ne pouvait JAMAIS se rétablir par un envoi : elle attendait la sonde. Remplacé par
+`peut_sauvegarder` (saine, ou dégradée dont la clé est confirmée) ; (2) **un S3 arrêté ne basculait jamais la destination** : il lève une erreur de connexion de `botocore`, que `_cause`
+rangeait en `interne` — cause qui ne compte pas parmi celles de la destination (`envoi`, `permission_ecriture`, `integrite`, `destination`) ; elle est maintenant `envoi` ; (3) le parcours
+E2E lançait MinIO avec `--rm` : le conteneur arrêté disparaissait, donc le S3 ne pouvait pas être relancé — le parcours le lance désormais sans `--rm` et le retire à la fin.
+Choix : trois échecs consécutifs se lisent dans `audit_log` (les trois dernières lignes `backup.generation`), sans compteur à tenir — un succès entre deux remet à zéro par construction.
+Décision de non-faire : le journal ne traduit pas `backup.degraded`/`backup.healed` (§21.5 bis : la console ne traduit que les formes qu'elle reconnaît, le message est déjà rédigé).
+Correction faite en écrivant la documentation : une première rédaction du DAT disait que le plafond de débit « n'était pas ajouté » ; il existe depuis SPK-162 (`bandwidth_limit_mbit`),
+seul son réglage par le propriétaire est à SPK-165 — la relecture du code a corrigé le texte avant le commit.

@@ -77,7 +77,7 @@ def planifier(connection: sqlite3.Connection, nom: str, acteur: str | None) -> s
     reçoivent aucune sauvegarde (§67.4, §67.6).
     """
     etat = connection.execute("SELECT state FROM backup_target WHERE id = 1").fetchone()["state"]
-    if etat != "saine":
+    if not cible.peut_sauvegarder(connection):
         raise GenerationError(
             f"La destination de sauvegarde n'est pas saine (état : {etat}) : aucune génération ne part tant qu'elle ne l'est pas.")
     spark = connection.execute("SELECT id, name FROM spark WHERE name = ?", (nom,)).fetchone()
@@ -196,6 +196,15 @@ def _cause(erreur: Exception) -> str:
     if hasattr(erreur, "response"):
         code = s3._code(erreur)
         return "permission_ecriture" if code in ("AccessDenied", "AllAccessDisabled") else "envoi"
+    # Un S3 qui ne répond pas (arrêté, injoignable, délai) lève une erreur de CONNEXION de `botocore`, pas une réponse du S3 :
+    # c'est pourtant l'échec d'envoi par excellence — et ce qui doit faire basculer la destination après trois fois (§67.9).
+    try:
+        from botocore.exceptions import BotoCoreError
+
+        if isinstance(erreur, BotoCoreError):
+            return "envoi"
+    except ImportError:  # pragma: no cover - `boto3` est une dépendance d'exécution
+        pass
     return "interne"
 
 
@@ -266,8 +275,8 @@ def executer(connection: sqlite3.Connection, incus, cle_forge: "bytes | Callable
     try:
         cle_f = cle_forge() if callable(cle_forge) else cle_forge
         l = connection.execute("SELECT * FROM backup_target").fetchone()
-        if l["state"] != "saine":
-            raise cible.CibleError(f"La destination n'est plus saine (état : {l['state']}).")
+        if not cible.peut_sauvegarder(connection):
+            raise cible.CibleError(f"La destination ne peut pas recevoir de sauvegarde (état : {l['state']}).")
         reglages = cible._reglages(l, cle_f)
         cle = cible._cle_de_sauvegarde(l, cle_f)
         client = (client_factory or (lambda r: s3.creer_client(r, ca_bundle=ca_bundle)))(reglages)

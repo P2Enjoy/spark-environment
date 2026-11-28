@@ -619,8 +619,9 @@ def _lignes_instantanes(model: dict[str, Any], niveau: str = "##") -> list[str]:
         "- **hors de la Forge** : quand le propriétaire a réglé une destination S3 de sauvegarde externe et qu'elle est saine, "
         "la Forge sauvegarde d'elle-même 10 minutes après un instantané, et `POST /v1/sparks/<nom>/backup` demande un export "
         "chiffré immédiat de ce Spark ; `GET /v1/sparks/<nom>/backup` dit s'il est à jour, en retard ou jamais sauvegardé. "
-        "Demandez-la AVANT un geste qui détruit. Régler la destination, ou en lire la clé, est un geste du **propriétaire** : "
-        "vous n'y touchez pas.",
+        "Demandez-la AVANT un geste qui détruit. Une demande qui échoue est reprise par la Forge, et une panne de la destination "
+        "est signalée au propriétaire par ses canaux d'alerte : ne la relancez pas en boucle. Régler la destination, ou en lire la "
+        "clé, est un geste du **propriétaire** : vous n'y touchez pas.",
     ])
     return lignes
 

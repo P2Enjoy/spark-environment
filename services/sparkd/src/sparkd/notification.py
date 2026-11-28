@@ -74,13 +74,21 @@ ACTIONS = frozenset({
     "backup.configure",   # change VERS OÙ partent tous les disques de la Forge
     "backup.disable",     # coupe le filet
     "backup.key_reveal",  # montre la clé qui ouvre toutes les archives
+    # SPK-163 · §67.9 : la destination de sauvegarde a CHANGÉ D'ÉTAT. Deux actions, une par transition — jamais une par tentative,
+    # jamais pour l'échec isolé d'un Spark. Ce sont des lignes du RUNTIME ; leur exception est nommée dans
+    # `RUNTIME_NOTIFIABLES`, comme celle des sondes de santé.
+    "backup.degraded",    # la destination ne répond plus comme attendu (et son rappel de 24 h)
+    "backup.healed",      # la destination est rétablie
 })
 
 #: SPK-184 · docs/DAT.md §75.7 : les SEULES actions du runtime qui notifient. Un
 #: propriétaire a configuré la sonde et demandé à être prévenu : ce n'est pas un
 #: événement dont « personne n'a voulu » (§36.4). L'exception est une liste, pas
 #: une condition : le jour où l'on en ajoutera une, il faudra le décider.
-RUNTIME_NOTIFIABLES = frozenset({"health.down", "health.up"})
+RUNTIME_NOTIFIABLES = frozenset({"health.down", "health.up",
+                                 # SPK-163 · §67.9 : « ici la notification ne DÉTECTE pas un geste, elle INFORME d'une panne qui peut
+                                 # durer des jours » — la différence avec le reste du §47 est dite, et l'exception est nommée.
+                                 "backup.degraded", "backup.healed"})
 
 #: Les actions dont un REFUS mérite l'alerte. La règle générale les écarte —
 #: « rien n'a eu lieu » —, et cette exception doit rester une liste, pas une

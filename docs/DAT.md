@@ -17288,7 +17288,7 @@ supprimée, et une sonde qui ne part pas est signalée comme orpheline.
   tentative** ; `a_finaliser` reste `a_finaliser` après un rétablissement (la sonde vérifie, elle ne finalise pas). La clé de la Forge ne
   se charge qu'à l'échéance d'une destination configurée : la charger la crée.
 - **Prouvé** : 33 preuves du service et 13 par requête directe, contre un vrai MinIO ; le garde neutralisé dans le code fait rougir
-  trois d'entre elles. La notification des transitions `dégradée` / `saine` reste à SPK-163.
+  trois d'entre elles. Les transitions `dégradée` / `saine` sont notifiées depuis SPK-163, livraison B (§67.7, §67.9).
 
 **Toute modification** — configurer, changer la destination, désactiver, réactiver —
 exige le **mot de passe de garde** (§47.3.3, même refus `403`), à chaque écriture. Le
@@ -17391,8 +17391,35 @@ maintenant » passe outre le calme et **avance** la demande déjà ouverte : au 
   reprise plus tôt ; « Réessayer maintenant » (`POST /v1/sparks/{nom}/backup/retry`) n'attend pas le délai, `409` s'il n'y a rien à réessayer. Faute de place la demande
   attend sans compter un échec. Un instantané pris PENDANT un export n'est pas couvert par lui : la suite est demandée à la validation.
 - **Au mieux, jamais au détriment de l'instantané** : la demande d'office est posée après la prise ; une erreur de la file ne la fait pas échouer.
-- **Reste à SPK-163 (livraison B)** : les transitions `backup.degraded` / `backup.healed` de la destination, leur rappel de 24 h, leur place dans la liste fermée des
-  alertes — une génération échouée d'un seul Spark ne fait pas basculer la destination, mais trois échecs consécutifs tous Sparks confondus le feront.
+
+**Réalisé (SPK-163, livraison B)** : `backup.degraded` et `backup.healed` (`cible_sauvegarde._transition`, appelée par la sonde et par les envois). **Une ligne par
+transition, jamais une par tentative** : `saine`/`à finaliser` → `dégradée` dit la panne une fois, `dégradée` → `saine`/`à finaliser` dit le rétablissement une fois,
+et une dégradation qui dure rappelle **toutes les 24 h** (`RAPPEL`, `last_reminder_at`, remis à zéro au rétablissement). Sortir de `désactivée` sans avoir échoué n'est pas
+un rétablissement : la destination n'était pas en panne.
+
+- **Deux chemins vers `dégradée`.** La **sonde** (une ligne bloquante échoue : la cause est celle de la ligne, V2 `connexion`, V6 `permission_ecriture`…) ; les **envois**
+  (`basculer_apres_echecs_de_generation` : **trois** échecs d'envoi consécutifs, tous Sparks confondus, cause `generations`). L'échec d'un seul Spark ne bascule rien :
+  ne comptent que les causes qui disent quelque chose de la DESTINATION (`envoi`, `permission_ecriture`, `integrite`, `destination`) — un export qui échoue, un Spark disparu
+  ou une attente d'espace n'en disent rien et ne réveillent pas le propriétaire. Un succès entre deux remet le compte à zéro (on lit les trois dernières lignes de génération).
+- **Un S3 arrêté est un échec d'ENVOI.** Il lève une erreur de connexion de `botocore`, pas une réponse du S3 ; `_cause` la range sous `envoi` — sans quoi elle tombait en
+  `interne` et la destination ne basculait jamais (défaut vu en écrivant la preuve contre un MinIO arrêté).
+- **Une destination dégradée reçoit encore des générations** (`peut_sauvegarder` : saine, ou dégradée dont la clé est confirmée). Les refuser la condamnerait à ne jamais
+  guérir par un envoi : la reprise d'une génération est précisément ce qui la rétablit. `à finaliser` (clé non confirmée), `désactivée` et `non configurée` ne reçoivent rien.
+- **Le rétablissement a deux sources.** Une génération qui aboutit lève une dégradation causée par les envois (`guerir_apres_generation`, sans attendre la sonde) ; une
+  dégradation que la SONDE a constatée n'est levée que par la sonde, qui rejoue ses vérifications.
+- **Ce que le message porte** : le nom de la cause et l'hôte du S3 ; jamais l'URL complète, jamais une clé (l'hôte et non l'URL : prouvé sur le message reçu par un vrai webhook ; ni chemin ni clé : prouvé sur le registre).
+  La ligne est classée `runtime` EXPLICITEMENT : elle peut naître pendant la requête d'un humain (« Vérifier maintenant »), qui n'en est pas l'auteur.
+- **La liste fermée** (§47.2) : `backup.degraded` et `backup.healed` entrent dans `notification.ACTIONS` ET dans `RUNTIME_NOTIFIABLES` — une exception nommée, une liste et non une
+  condition. La preuve de fermeture compare la liste entière à celle du §67.9.
+- **L'écran** : l'avertissement de coquille (SPK-DS-10) dit la cause qui dure. Une dégradation par les envois n'a pas de vérification en échec à citer ; l'écran écrit alors
+  « Trois envois de suite ont échoué. La Forge réessaie ; la destination se rétablira au premier envoi qui réussit » plutôt qu'une « dernière vérification » qui n'a pas échoué.
+- **Prouvé** : 17 preuves (`test_sauvegarde_alertes.py`) — les décisions sur le registre seul (transition unique, pas de doublon, rappel à 24 h et pas avant, trois échecs
+  et non deux, un succès entre deux, l'échec isolé d'un Spark, les causes qui ne comptent pas, guérison par un envoi, guérison par la sonde, pas de rétablissement depuis
+  `désactivée`) ; puis contre un vrai MinIO arrêté et relancé, avec un vrai serveur webhook : **un seul** message de panne et **un seul** de rétablissement partent, la panne
+  de tous les canaux ne bloque rien (§47.5). Le parcours E2E coupe puis relance le S3 depuis l'accueil et observe la capture de l'état dégradé.
+- **Ce que cette livraison n'ajoute pas** : le plafond de débit se tient DANS l'envoi depuis SPK-162 (`bandwidth_limit_mbit`, `0` = illimité) ; **son réglage par le propriétaire**
+  est à SPK-165 (§67.10). Le journal reste technique (§21.5 bis) : `backup.degraded` / `backup.healed` y sont écrites telles quelles par `sparkd` et la console ne les
+  traduit pas, comme `backup.configure` — leur message est déjà rédigé pour un humain.
 
 ### 67.8 Les coches : ce que dit un instantané
 
@@ -17453,9 +17480,11 @@ tous Sparks confondus, le fait (*proposé*). Le message porte le nom de la Forge
 ou la destination, la cause typée et l'hôte du S3 ; jamais d'URL complète, jamais de clé.
 
 La différence avec le reste du §47 est dite : ici la notification ne **détecte** pas un
-geste, elle **informe** d'une panne qui peut durer des jours. Ajouter ces actions à
-`notification.ACTIONS`, au vocabulaire du journal (`translate.py`, §21.5 bis) et à
-la preuve de fermeture de la liste fait partie de SPK-163.
+geste, elle **informe** d'une panne qui peut durer des jours. **Réalisé (SPK-163,
+livraison B)** : les deux actions sont dans `notification.ACTIONS` et dans l'exception
+nommée `RUNTIME_NOTIFIABLES`, et la preuve de fermeture de la liste les compte (§67.7).
+Le vocabulaire du journal ne change pas : le journal reste technique et la console ne
+traduit que les formes qu'elle reconnaît (§21.5 bis).
 
 ### 67.10 La fenêtre de gestion complète
 

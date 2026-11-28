@@ -304,7 +304,7 @@ def test_les_deux_presentations_disent_que_les_sondes_standard_ne_se_proposent_p
 
 
 def test_le_briefing_et_le_dossier_nomment_la_sauvegarde_externe_et_ses_limites():
-    """@verifies docs/BACKLOG.md#SPK-162 · docs/DAT.md §67.8, §44.12 (une définition et ses limites, jamais un état)
+    """@verifies docs/BACKLOG.md#SPK-162, docs/BACKLOG.md#SPK-163 · docs/DAT.md §67.8, §67.9, §44.12 (une définition et ses limites, jamais un état)
 
     Un agent peut la demander avant un geste qui détruit ; il ne règle ni la destination ni la clé. Le texte rendu le dit —
     et ne dit RIEN de l'état d'une destination : il périmerait avant d'être lu.
@@ -315,6 +315,7 @@ def test_le_briefing_et_le_dossier_nomment_la_sauvegarde_externe_et_ses_limites(
         assert "POST /v1/sparks/<nom>/backup" in texte and "GET /v1/sparks/<nom>/backup" in texte
         assert "10 minutes après un instantané" in texte, "la sauvegarde d'office est dite (SPK-163)"
         assert "AVANT un geste qui détruit" in texte
+        assert "reprise par la Forge" in texte and "signalée au propriétaire par ses canaux d'alerte" in texte, "SPK-163 (B) : la reprise et l'alerte sont dites"
         assert "geste du **propriétaire**" in texte and "vous n'y touchez pas" in texte
         assert "saine" in texte and "est à jour, en retard ou jamais sauvegardé" in texte
         for etat in ("a_finaliser", "degradee", "non_configuree"):

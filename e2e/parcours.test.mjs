@@ -59,7 +59,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { monterPile } from './pile.mjs';
-import { ADMIN as ADMIN_MINIO, demarrerMinio, jouerMc, minioVivant, retirerConteneurs } from './s3/minio.mjs';
+import { ADMIN as ADMIN_MINIO, IMAGE_MINIO, docker, jouerMc, minioVivant, retirerConteneurs } from './s3/minio.mjs';
 import { monterSmtpDoublon } from './smtp-doublon.mjs';
 import { monterDoublonDns } from './dns-doublon.mjs';
 import { monterCanalNotify } from './notify-doublon.mjs';
@@ -8423,6 +8423,7 @@ async function portLibre() {
 }
 
 test('la sauvegarde externe : de l’état vide à une destination finalisée, contre un vrai S3, depuis l’accueil', async () => {
+  // @verifies docs/BACKLOG.md#SPK-163 · docs/DAT.md §67.9 (la destination dégradée se dit, avec sa cause et depuis quand ; le S3 coupé puis relancé)
   // @verifies docs/BACKLOG.md#SPK-161 · docs/DAT.md §67.6 (configurer, vérifier, le mot de passe de garde à chaque
   //           geste), §67.4 (la clé montrée une fois, retapée, réaffichée), §67.10 (l'état vide et la modale
   //           « saisie → rapport → clé ») · docs/DESIGN_SYSTEM_APP.md SPK-DS-56 · CLAUDE.md §10, §16
@@ -8433,7 +8434,11 @@ test('la sauvegarde externe : de l’état vide à une destination finalisée, c
   const port = await portLibre();
   const url = `http://127.0.0.1:${port}`;
   retirerConteneurs(nom);
-  demarrerMinio({ nom, port });
+  // SANS `--rm` : ce parcours COUPE puis RELANCE le S3 (étape 11 ter) — un conteneur retiré à l'arrêt ne reviendrait pas.
+  const lance = docker('run', '-d', '--name', nom, '--memory', '768m', '-p', `127.0.0.1:${port}:9000`,
+    '-e', `MINIO_ROOT_USER=${ADMIN_MINIO.utilisateur}`, '-e', `MINIO_ROOT_PASSWORD=${ADMIN_MINIO.motDePasse}`,
+    IMAGE_MINIO, 'server', '/data');
+  assert.equal(lance.status, 0, `MinIO n'a pas démarré : ${lance.stderr}`);
   try {
     assert.ok(minioVivant(port), 'MinIO doit démarrer');
     jouerMc(port, 'mc mb --ignore-existing l/archives-e2e >/dev/null');
@@ -8618,11 +8623,38 @@ test('la sauvegarde externe : de l’état vide à une destination finalisée, c
       await page.waitForSelector('text=Saine', { timeout: 15000 });
       assert.equal((await pile.lireSparkd('/v1/backup/target')).corps.state, 'saine', 'revérifiée avant d’être déclarée saine');
 
+      // --- 11 ter. Le S3 est COUPÉ : la destination se dit dégradée — sa cause, depuis quand —, puis se rétablit ---
+      docker('stop', nom);
+      await page.click('[data-sauvegarde-ouvre="verifier"]');
+      await modale.waitFor({ timeout: 10000 });
+      await page.fill('#sauv-mot', MOT);
+      await engager.click();
+      await modale.waitFor({ state: 'detached', timeout: 90000 });
+      await page.waitForSelector('text=Dégradée', { timeout: 15000 });
+      const degradee = await page.locator('body').innerText();
+      assert.match(degradee, /La destination ne répond plus comme attendu/);
+      assert.match(degradee, /Depuis 2026-/);
+      assert.match(degradee, /V2\s+Joignabilité\s+Échec\s+connexion/, 'la cause TYPÉE de la panne se lit dans le rapport');
+      assert.equal((await pile.lireSparkd('/v1/backup/target')).corps.state, 'degradee');
+      assert.ok(await page.locator('.avertissement[role="status"]').count() >= 1, 'un avertissement de coquille, jamais role=alert');
+      await capturer('spk163-sauvegarde-degradee', { hauteur: 1500 });
+      docker('start', nom);
+      assert.ok(minioVivant(port, 60), 'MinIO doit revenir');
+      await page.click('[data-sauvegarde-ouvre="verifier"]');
+      await modale.waitFor({ timeout: 10000 });
+      await page.fill('#sauv-mot', MOT);
+      await engager.click();
+      await modale.waitFor({ state: 'detached', timeout: 60000 });
+      await page.waitForSelector('text=Saine', { timeout: 15000 });
+      assert.equal((await pile.lireSparkd('/v1/backup/target')).corps.state, 'saine', 'rétablie : l\'écran montre l\'état RELU');
+      assert.equal(await page.locator('text=La destination ne répond plus comme attendu').count(), 0, 'l\'avertissement s\'efface avec sa cause');
+
       // --- 12. Le journal dit les gestes, sans clé ni secret ni mot de passe ---
       const journal = (await pile.lireSparkd('/v1/audit?limit=100')).corps;
       const lignes = journal.entries ?? journal;
       const actions = new Set(lignes.map((l) => l.action));
-      for (const attendue of ['backup.configure', 'backup.key_confirm', 'backup.key_reveal', 'backup.verify', 'backup.disable', 'backup.enable']) {
+      for (const attendue of ['backup.configure', 'backup.key_confirm', 'backup.key_reveal', 'backup.verify', 'backup.disable', 'backup.enable',
+        'backup.degraded', 'backup.healed']) {
         assert.ok(actions.has(attendue), `le journal garde ${attendue}`);
       }
       const brut = JSON.stringify(lignes);

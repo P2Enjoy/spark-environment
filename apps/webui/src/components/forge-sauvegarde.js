@@ -144,9 +144,14 @@ function renderAvertissements(cible, alertes) {
   }
   if (cible.state === 'degradee') {
     const v = premiereCause(cible.report);
+    // SPK-163 : une destination dégradée PAR SES ENVOIS (trois de suite ont échoué) n'a pas de vérification en échec à citer :
+    // dire « la dernière vérification a échoué » serait faux. La Forge réessaie, et se rétablit au premier envoi réussi.
+    const cause = cible.state_cause === 'generations' && !v
+      ? 'Trois envois de suite ont échoué. La Forge réessaie ; la destination se rétablira au premier envoi qui réussit.'
+      : (v?.message ?? 'La dernière vérification a échoué.');
     morceaux.push(avertissement(
       'La destination ne répond plus comme attendu.',
-      `${echapper(v?.message ?? 'La dernière vérification a échoué.')}${
+      `${echapper(cause)}${
         cible.state_since ? ` Depuis ${date(cible.state_since, '')}.` : ''}${
         v?.remede ? ` <strong>À faire :</strong> ${echapper(v.remede)}` : ''}`));
   }

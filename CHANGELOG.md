@@ -3,12 +3,18 @@
 ## [Non publié]
 
 ### Ajouté
+- **SPK-163 (livraison B) — la destination dit sa panne, une fois, et son rétablissement, une fois.** `backup.degraded` et `backup.healed` sont émises **sur transition**, jamais
+  à chaque tentative, avec **un rappel toutes les 24 h** tant que la panne dure ; elles entrent dans la liste fermée des alertes comme exception nommée du runtime
+  (`notification.RUNTIME_NOTIFIABLES`). La destination bascule par la **sonde** (une ligne bloquante échoue) ou par **trois échecs d'envoi consécutifs, tous Sparks confondus** —
+  l'échec d'un seul Spark ne bascule rien, ni un export qui échoue ni une attente d'espace. Une destination dégradée **continue de recevoir des générations** : c'est
+  l'envoi qui aboutit qui la rétablit, sans attendre la sonde. Le message porte la cause et l'hôte du S3, jamais l'URL complète ni une clé. L'onglet dit « trois envois de suite
+  ont échoué » quand c'est la cause. **Change ce que fait la Forge** : un propriétaire est désormais prévenu d'une panne de la destination (OP-56). Manuel M15, DAT §67.7 et §67.9.
 - **SPK-163 (livraison A) — sauvegarder d'office, et réessayer.** Migration 027 (`backup_job`) et `sauvegarde_file.py` : **dès que la destination est saine, un
   instantané — manuel ou du SLA — déclenche, après 10 minutes de calme (qui repart à chaque instantané), une génération** ; la finalisation de la destination demande
   les Sparks à instantané non couvert ; « Sauvegarder maintenant » avance la demande ouverte au lieu de la doubler (une par Spark, tenu par la base). Une reprise
   à 5 min, 15 min, 1 h puis 6 h sur la MÊME génération ; `POST /v1/sparks/{nom}/backup/retry` n'attend pas le délai ; l'attente d'espace n'est pas un échec ; ce qui
   était en cours au redémarrage de `sparkd` repart. Au mieux : une erreur de la file ne fait jamais échouer la prise d'un instantané. **Change ce que fait la Forge**
-  (OP-56). Reste : les transitions `backup.degraded` / `backup.healed` et leurs alertes (livraison B).
+  (OP-56).
 - **SPK-162 (livraison B) — produire une génération : l'export d'un Spark, chiffré, envoyé par parts, validé par son manifeste.** `export_instance` /
   `import_instance` (protocole Incus, double, client réel — ce dernier prouvé par la forme de ses requêtes seulement) ; `sauvegarde_generation.py` : l'export
   lu en flux sans passer par le disque, chiffré, envoyé par parts, le manifeste écrit EN DERNIER, la règle de remplacement (manifeste supprimé d'abord), une

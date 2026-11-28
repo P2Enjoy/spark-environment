@@ -19,7 +19,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from . import audit, sauvegarde_generation as gen
+from . import audit, cible_sauvegarde as cible, sauvegarde_generation as gen
 
 #: Le calme : une génération est planifiée après 10 minutes SANS nouvel instantané — plusieurs instantanés voisins partagent un
 #: export (§67.7). Une constante écrite par la décision, pas un réglage (§67.13).
@@ -49,7 +49,8 @@ def delai_de_reprise(tentative: int) -> timedelta:
 
 
 def _destination_saine(connection: sqlite3.Connection) -> bool:
-    return connection.execute("SELECT state FROM backup_target WHERE id = 1").fetchone()["state"] == "saine"
+    """Saine, ou dégradée dont la clé est confirmée : voir `cible.peut_sauvegarder`."""
+    return cible.peut_sauvegarder(connection)
 
 
 def _ouvert(connection: sqlite3.Connection, spark_id: str) -> sqlite3.Row | None:
@@ -186,6 +187,8 @@ def un_pas(connection: sqlite3.Connection, incus, cle_forge: "bytes | Callable[[
         return None
     if resultat["etat"] == "validee":
         connection.execute("UPDATE backup_job SET state = 'termine', last_error = NULL WHERE id = ?", (travail["id"],))
+        # Une génération qui aboutit rétablit une destination dégradée PAR SES ENVOIS, sans attendre la sonde (§67.9).
+        cible.guerir_apres_generation(connection, maintenant=quand)
         # La génération a figé SA liste d'instantanés : un instantané pris PENDANT l'export ne la couvre pas. La suite est demandée.
         if travail["spark_id"] and gen.couverture(connection, travail["spark_id"])["late_snapshots"]:
             demander(connection, travail["spark_id"], "sauvegarde", calme=True, maintenant=quand)
@@ -195,6 +198,8 @@ def un_pas(connection: sqlite3.Connection, incus, cle_forge: "bytes | Callable[[
         connection.execute("UPDATE backup_job SET state = 'en_attente', not_before = ?, last_error = NULL WHERE id = ?",
                            (echeance or _iso(quand + gen.ATTENTE_ESPACE), travail["id"]))
         return resultat
+    # Trois échecs d'ENVOI consécutifs, tous Sparks confondus, font basculer la destination (§67.9) — pas l'échec d'un seul Spark.
+    cible.basculer_apres_echecs_de_generation(connection, maintenant=quand)
     essais = connection.execute("SELECT attempts FROM backup_generation WHERE id = ?", (ident,)).fetchone()["attempts"]
     prochaine = _iso(quand + delai_de_reprise(essais))
     connection.execute("UPDATE backup_generation SET next_attempt_at = ? WHERE id = ?", (prochaine, ident))

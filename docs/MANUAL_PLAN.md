@@ -185,8 +185,8 @@ Unités : SPK-184, SPK-185, SPK-186 ; §75 du DAT.
 
 Pourquoi un instantané ne suffit pas, et ce qu'ajoute une destination S3 : des archives chiffrées avant l'envoi. Ce qu'il faut
 avoir (bucket, compte, un endroit pour la clé). Ouvrir l'onglet, configurer, lire un refus ligne par ligne. La clé : montrée une
-fois, retapée, réaffichée avec le mot de passe. Les cinq états, la sonde horaire, ce qu'une destination dégradée dit. Les gestes
+fois, retapée, réaffichée avec le mot de passe. Les cinq états, la sonde horaire, ce qu'une destination dégradée dit — et quand le propriétaire est prévenu (une fois à la panne, une fois au rétablissement, un rappel toutes les 24 h). Les gestes
 gardés. Ce qui est garanti, et ce qui ne l'est pas — dont l'honnêteté sur ce que la section ne fait pas encore (aucune archive
 n'est envoyée).
 
-Unités : SPK-161 ; §67 du DAT.
+Unités : SPK-161, SPK-163 ; §67 du DAT.

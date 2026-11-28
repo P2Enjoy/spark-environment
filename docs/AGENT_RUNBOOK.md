@@ -582,8 +582,10 @@ pour constater que la projection a suivi.
 `POST /v1/sparks/<nom>/backup` demande un export chiffré du Spark (réponse `202`, la génération est produite en fond, une à la fois ; **la Forge en fait aussi d'elle-même
 10 minutes après un instantané**, et réessaie après un échec — `POST …/backup/retry` n'attend pas le délai) et
 `GET /v1/sparks/<nom>/backup` dit s'il est **à jour**, **en retard** (de N instantanés) ou **jamais sauvegardé**. **Demandez-la avant un
-geste qui détruit.** Un Spark protégé se sauvegarde aussi : l'export lit, il ne modifie rien. Réglée sans destination saine, la demande est
-refusée `409`. La destination et sa clé sont au propriétaire (section G) : **un agent n'y touche pas**.
+geste qui détruit.** Un Spark protégé se sauvegarde aussi : l'export lit, il ne modifie rien. Sans destination utilisable (non configurée, clé non confirmée,
+désactivée), la demande est refusée `409` ; une destination **en panne** accepte encore la demande, car c'est l'envoi qui aboutit qui la rétablit. **Une demande qui échoue est
+reprise par la Forge** (5 min, 15 min, 1 h, puis toutes les 6 h) et **le propriétaire est prévenu d'une panne par ses canaux d'alerte** — une fois à la panne, une fois au
+rétablissement, un rappel toutes les 24 h : ne relancez pas en boucle. La destination et sa clé sont au propriétaire (section G) : **un agent n'y touche pas**.
 
 **Les canaux d'alerte** (webhook, courriel) sont un réglage de la **Forge**, pas d'un Spark : `PUT /v1/notify/channels`, qui exige
 le mot de passe des canaux (`docs/DAT.md` §47.3.3). Ils ne figurent volontairement pas dans le briefing d'un Spark.

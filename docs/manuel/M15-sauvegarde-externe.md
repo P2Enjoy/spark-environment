@@ -82,13 +82,31 @@ Cinq états, jamais confondus — chacun porte son libellé, la couleur ne le di
 | **Non configurée** | aucune destination : les disques ne quittent pas la Forge |
 | **À finaliser** | la destination est vérifiée, mais la clé n'est pas confirmée : aucune sauvegarde ne part |
 | **Saine** | vérifiée, clé confirmée |
-| **Dégradée** | la dernière vérification a échoué : la **cause**, ce qu'il faut faire et **depuis quand** s'affichent |
+| **Dégradée** | une vérification a échoué, ou trois envois de suite : la **cause**, ce qu'il faut faire et **depuis quand** s'affichent |
 | **Désactivée** | les réglages sont gardés, plus aucune sauvegarde ni vérification |
 
 La Forge **revérifie toute seule, toutes les heures** (sans l'envoi d'une part de 5 Mio). Une destination qui se dégrade le dit
 ici, avec sa cause ; elle ne le dit **hors de cette console** que si un canal d'alerte veille — l'onglet le signale quand il n'y en
 a aucun. Un avertissement reste affiché **tant que sa cause dure** : « Transport non chiffré » (un `http` vers une adresse locale),
 « La clé n'est pas confirmée ».
+
+### Quand la destination tombe en panne
+
+![Une destination dégradée : la cause, depuis quand, ce qu'il faut faire](images/m15-sauvegarde-degradee.jpg)
+
+Une destination devient **dégradée** de deux façons : la vérification horaire (ou « Vérifier maintenant ») constate qu'une ligne bloquante
+échoue — la ligne et sa cause s'affichent, par exemple *V2 Joignabilité — connexion* quand le S3 est arrêté —, ou **trois envois de suite**
+échouent, tous Sparks confondus. Un seul envoi raté, d'un seul Spark, ne change rien à l'état de la destination : il est repris
+(5 minutes, 15 minutes, 1 heure, puis toutes les 6 heures).
+
+- **Vous êtes prévenu une fois, pas à chaque tentative** : un message quand la destination tombe, un message quand elle se rétablit,
+  et, tant que la panne dure, **un rappel toutes les 24 heures** — par les canaux d'alerte ([M11](M11-securite.md)). Le message nomme
+  la cause et l'hôte du S3 ; il ne porte ni l'adresse complète ni la clé. Sans canal d'alerte, l'onglet vous le dit : personne n'est
+  prévenu hors de cette console.
+- **Une destination dégradée continue d'essayer d'envoyer** : dès qu'un envoi aboutit, elle se rétablit sans attendre la vérification
+  suivante. Si c'est la vérification qui l'avait dégradée, c'est la vérification qui la rétablit — « Vérifier maintenant » n'a pas à
+  attendre l'heure.
+- Pendant la panne, **une sauvegarde peut ne pas être à jour** : ne comptez pas dessus avant le rétablissement.
 
 ## Les gestes
 

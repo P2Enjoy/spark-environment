@@ -96,6 +96,14 @@ test('Dégradée : la cause typée, le remède et « depuis quand » — jamais 
   assert.match(html, /permission_ecriture/);
 });
 
+test('Dégradée par ses envois : le texte dit les trois envois, pas une vérification qui aurait échoué', () => {
+  const html = renderSauvegarde(etat({ ...CIBLE, state: 'degradee', state_cause: 'generations' }));
+  assert.match(html, /Trois envois de suite ont échoué/);
+  assert.match(html, /se rétablira au premier envoi qui réussit/);
+  assert.doesNotMatch(html, /La dernière vérification a échoué/);
+  assert.match(html, /Depuis <time/);
+});
+
 test('Désactivée : les réglages restent, la sonde et la vérification disparaissent, « Réactiver » est offert', () => {
   const html = renderSauvegarde(etat({ ...CIBLE, state: 'desactivee', next_check_at: null }));
   assert.match(html, /Désactivée/);

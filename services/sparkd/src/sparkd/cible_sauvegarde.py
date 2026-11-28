@@ -202,6 +202,17 @@ def _cle_de_sauvegarde(l: sqlite3.Row, cle_forge: bytes) -> bytes | None:
         raise CibleError("La clé de sauvegarde est illisible : la clé de la Forge a changé ou le registre est altéré.") from e
 
 
+def peut_sauvegarder(connection: sqlite3.Connection) -> bool:
+    """La destination peut-elle recevoir (ou se voir demander) une génération ? **Saine**, ou **dégradée dont la clé est confirmée**.
+
+    Une destination DÉGRADÉE n'est pas fermée : la reprise d'une génération est précisément ce qui la rétablit quand ses envois
+    reviennent (§67.9) — la refuser ici la condamnerait à ne jamais guérir par un envoi. `à finaliser` (clé non confirmée),
+    `désactivée` et `non configurée` ne reçoivent rien, et une dégradée dont la clé n'a jamais été confirmée non plus.
+    """
+    l = _ligne(connection)
+    return l["state"] == "saine" or (l["state"] == "degradee" and l["backup_key_confirmed_at"] is not None)
+
+
 def _etat_sain(l: sqlite3.Row) -> str:
     """Vérifiée : `saine` si la clé a été prouvée gardée, `a_finaliser` sinon (§67.4)."""
     return "saine" if l["backup_key_confirmed_at"] else "a_finaliser"
@@ -436,13 +447,124 @@ def verifier_maintenant(connection: sqlite3.Connection, cle_forge: bytes, mot: s
 # --- la sonde -----------------------------------------------------------------------------------------------------------
 
 
+#: Le rappel pendant une dégradation (§67.9) : toutes les 24 h, tant que la cause dure. Constante écrite par la décision.
+RAPPEL = timedelta(hours=24)
+
+#: Les causes d'échec d'une GÉNÉRATION qui disent quelque chose de la DESTINATION. Un export qui échoue (`export`), un Spark disparu
+#: (`instance_absente`), faute de place (`espace`) ne disent rien du S3 : ils ne font pas basculer la destination.
+CAUSES_DE_LA_DESTINATION = frozenset({"envoi", "permission_ecriture", "integrite", "destination"})
+#: Combien d'échecs d'envoi CONSÉCUTIFS, tous Sparks confondus, font basculer la destination (§67.9). Un seul, d'un seul Spark, non.
+ECHECS_CONSECUTIFS = 3
+
+
+def _hote(l: sqlite3.Row) -> str:
+    return urlsplit(l["endpoint_url"] or "").hostname or "inconnu"
+
+
+def _signaler(connection: sqlite3.Connection, action: str, message: str, payload: dict) -> None:
+    """Une ligne du RUNTIME (§36.4) : personne n'a demandé une panne. Ni URL complète ni clé — l'hôte du S3 suffit à la reconnaître
+    (§67.9). Classée `runtime` EXPLICITEMENT : elle peut naître pendant la requête d'un humain (« Vérifier maintenant »), qui n'en
+    est pas l'auteur."""
+    audit.record(connection, "sauvegarde", action, "ok", message, target_type="forge", target_id="backup",
+                 payload=payload, actor_class=audit.RUNTIME)
+
+
+def _decrire_la_cause(cause: str | None, rapport: "s3.Rapport | None") -> str:
+    if cause == "generations":
+        return "trois envois de suite ont échoué"
+    ligne = next((v for v in (rapport.verdicts if rapport else ()) if v.etat == s3.ECHEC and v.bloquant), None)
+    return f"{cause or 'cause inconnue'}" + (f" — {ligne.message}" if ligne else "")
+
+
+def _transition(connection: sqlite3.Connection, l: sqlite3.Row, avant: str, suivant: str, cause: str | None,
+                rapport: "s3.Rapport | None", maintenant: datetime) -> bool:
+    """Émet `backup.degraded` / `backup.healed` SUR TRANSITION, jamais à chaque tentative (§67.9) ; rend vrai si un message est parti.
+
+    `saine`/`à finaliser` → `dégradée` : une panne, une fois. `dégradée` → `saine`/`à finaliser` : le rétablissement, une fois.
+    Pendant la dégradation, un rappel toutes les 24 h — jamais plus : « un canal qui crie tout le temps n'est plus lu » (§47.2).
+    Une destination qui sort de `désactivée` sans échouer n'est pas un rétablissement : elle n'était pas en panne.
+    """
+    en_panne = avant == "degradee"
+    if suivant == "degradee" and not en_panne:
+        _signaler(connection, "backup.degraded",
+                  f"La destination de sauvegarde externe est DÉGRADÉE : {_decrire_la_cause(cause, rapport)} (hôte {_hote(l)}).",
+                  {"cause": cause, "hote": _hote(l)})
+        connection.execute("UPDATE backup_target SET last_reminder_at = ? WHERE id = 1", (_iso(maintenant),))
+        return True
+    if suivant != "degradee" and en_panne:
+        _signaler(connection, "backup.healed", f"La destination de sauvegarde externe est RÉTABLIE (hôte {_hote(l)}).",
+                  {"hote": _hote(l), "etait": l["state_cause"]})
+        connection.execute("UPDATE backup_target SET last_reminder_at = NULL WHERE id = 1")
+        return True
+    if suivant == "degradee" and en_panne:
+        dernier = l["last_reminder_at"] or l["state_since"]
+        if dernier is None or dernier <= _iso(maintenant - RAPPEL):
+            depuis = f" depuis {l['state_since']}" if l["state_since"] else ""
+            _signaler(connection, "backup.degraded",
+                      f"Rappel : la destination de sauvegarde externe est toujours dégradée{depuis} : "
+                      f"{_decrire_la_cause(cause, rapport)} (hôte {_hote(l)}).",
+                      {"cause": cause, "hote": _hote(l), "rappel": True})
+            connection.execute("UPDATE backup_target SET last_reminder_at = ? WHERE id = 1", (_iso(maintenant),))
+            return True
+    return False
+
+
+def basculer_apres_echecs_de_generation(connection: sqlite3.Connection, *, maintenant: datetime | None = None) -> bool:
+    """Trois échecs d'ENVOI consécutifs, tous Sparks confondus, font basculer la destination (§67.9). Rend vrai si elle bascule.
+
+    **Une génération échouée d'un seul Spark ne la fait pas basculer** — seule la sonde le fait, ou trois échecs de suite : c'est ce
+    qui évite qu'un Spark cassé réveille le propriétaire pour une panne qui n'est pas celle du S3. Ne comptent que les causes qui disent
+    quelque chose de la DESTINATION (`CAUSES_DE_LA_DESTINATION`) : un export qui échoue ou un Spark disparu n'en disent rien. Un succès
+    entre deux remet le compte à zéro, par construction : on lit les trois dernières lignes de génération.
+    """
+    maintenant = maintenant or _maintenant()
+    l = _ligne(connection)
+    if l["state"] not in ("saine", "a_finaliser"):
+        return False
+    dernieres = connection.execute(
+        "SELECT result, payload FROM audit_log WHERE action = 'backup.generation' ORDER BY id DESC LIMIT ?",
+        (ECHECS_CONSECUTIFS,)).fetchall()
+    if len(dernieres) < ECHECS_CONSECUTIFS:
+        return False
+    for ligne in dernieres:
+        if ligne["result"] != "error":
+            return False
+        try:
+            if (json.loads(ligne["payload"] or "{}").get("cause")) not in CAUSES_DE_LA_DESTINATION:
+                return False
+        except ValueError:
+            return False
+    avant = l["state"]
+    connection.execute("UPDATE backup_target SET state = 'degradee', state_since = ?, state_cause = 'generations', updated_at = ? WHERE id = 1",
+                       (_iso(maintenant), _iso(maintenant)))
+    _transition(connection, _ligne(connection), avant, "degradee", "generations", None, maintenant)
+    return True
+
+
+def guerir_apres_generation(connection: sqlite3.Connection, *, maintenant: datetime | None = None) -> bool:
+    """Une génération vient d'aboutir : une destination dégradée PAR SES ENVOIS est rétablie, sans attendre la sonde (§67.9).
+
+    Une dégradation que la SONDE a constatée n'est pas levée ici : c'est elle qui la levera, en rejouant ses vérifications.
+    """
+    maintenant = maintenant or _maintenant()
+    l = _ligne(connection)
+    if l["state"] != "degradee" or l["state_cause"] != "generations":
+        return False
+    suivant = _etat_sain(l)
+    connection.execute("UPDATE backup_target SET state = ?, state_since = ?, state_cause = NULL, updated_at = ? WHERE id = 1",
+                       (suivant, _iso(maintenant), _iso(maintenant)))
+    _transition(connection, l, "degradee", suivant, None, None, maintenant)
+    return True
+
+
 def _appliquer_sonde(connection: sqlite3.Connection, l: sqlite3.Row, rapport: s3.Rapport, *,
                      forcer_etat: bool = False, maintenant: datetime | None = None) -> None:
-    """Range le rapport au registre et fait la TRANSITION d'état qu'il décide (§67.6).
+    """Range le rapport au registre et fait la TRANSITION d'état qu'il décide (§67.6), puis la DIT (§67.9).
 
     `saine → dégradée` quand une ligne bloquante échoue, avec sa cause typée et depuis quand ; `dégradée →
     saine` quand tout repasse. `a_finaliser` reste `a_finaliser` tant que la clé n'est pas confirmée : la
-    sonde le vérifie, elle ne le finalise pas.
+    sonde le vérifie, elle ne le finalise pas. Chaque transition envoie UN message ; la dégradation qui dure en
+    envoie un rappel toutes les 24 h.
     """
     maintenant = maintenant or _maintenant()
     avant = l["state"]
@@ -457,6 +579,7 @@ def _appliquer_sonde(connection: sqlite3.Connection, l: sqlite3.Row, rapport: s3
         " last_ok_at = CASE WHEN ? THEN ? ELSE last_ok_at END, last_check_report = ?, updated_at = ? WHERE id = 1",
         (suivant, depuis, cause, _iso(maintenant), _iso(maintenant + SONDE_INTERVALLE),
          1 if rapport.reussi else 0, _iso(maintenant), rapport.json(), _iso(maintenant)))
+    _transition(connection, l, avant, suivant, cause, rapport, maintenant)
 
 
 def sonder(connection: sqlite3.Connection, cle_forge: "bytes | Callable[[], bytes]", *,
