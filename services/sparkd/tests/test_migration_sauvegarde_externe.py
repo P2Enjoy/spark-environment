@@ -126,6 +126,8 @@ def test_l_ancienne_table_backup_n_existe_plus(db):
 
 def test_le_retour_arriere_rend_la_base_a_l_etat_d_avant(db):
     forge(db)
+    while max(migrations.applied(db)) > 25:            # la 026 (générations) se défait d'abord
+        migrations.downgrade(db)
     assert migrations.downgrade(db) == [25]
     assert "backup_target" not in tables(db) and "backup" in tables(db)
     colonnes = {r["name"] for r in db.execute("PRAGMA table_info(forge)")}

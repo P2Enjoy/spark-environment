@@ -124,6 +124,22 @@ ce qui n'a pas encore été reversé (`docs/CONTINGENCE.md` §2.2).
 
 ## 3. Opérations en attente
 
+### OP-55 · Les générations de la sauvegarde externe : migration 026 (SPK-162, livraison A)
+
+```
+État          : EN ATTENTE — à jouer sur instruction du responsable, avec OP-54 (qui doit la précéder). Éprouvée sur la pile de preuve.
+Quoi          : la migration 026 : `backup_generation` et `backup_generation_snapshot`, sans clé étrangère vers `spark`, au plus une
+                génération `en_cours` sur la Forge (index unique partiel). La fiche, le manifeste et la règle de remplacement existent dans le
+                code ; AUCUNE génération n'est encore produite ni envoyée (livraison B) : les tables restent vides.
+Migration     : 026_generations_sauvegarde.sql. Retour arrière : supprime les deux tables ; le S3 n'est pas touché.
+À redéployer  : sparkd.
+Variables     : AUCUNE.
+Effet à connaître : aucun, tant que rien n'écrit dans ces tables.
+Vérifier      : `sqlite3 <registre> "SELECT COUNT(*) FROM backup_generation;"` rend 0 ; sparkd démarre.
+Retour arrière: `downgrade` de la 026, puis redéployer le code précédent.
+Risques       : aucun connu.
+```
+
 ### OP-54 · La destination de la sauvegarde externe : migration 025, client S3, routes, sonde et onglet (SPK-161, livraisons A, B et C)
 
 ```

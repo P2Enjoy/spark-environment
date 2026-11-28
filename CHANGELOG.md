@@ -3,6 +3,12 @@
 ## [Non publié]
 
 ### Ajouté
+- **SPK-162 (livraison A) — la fiche d'un Spark, le manifeste et la règle de remplacement.** `sauvegarde_fiche.py` : la fiche (ce que le registre sait
+  du Spark et qu'on ne déduit pas de l'instance : ligne `spark`, clés SSH, routes, ports, réseaux privés, environnement dont les secrets sont déchiffrés
+  pour être rechiffrés par le flux, sélections du catalogue, notes, projets, **sondes de santé et SLA**) avec sa **preuve de complétude** — une table
+  rattachée à un Spark ni couverte ni exclue avec motif échoue —, le manifeste (écrit en dernier, déterministe), l'identifiant de génération triable, la
+  règle de remplacement `⊆` (dont la restauration qui détruit un instantané : l'ancienne est conservée). Migration 026 : `backup_generation` sans clé
+  étrangère vers `spark`, au plus une génération `en_cours` tenue par la base. Rien n'est encore exporté ni envoyé (livraison B) ; OP-55.
 - **SPK-161 — MinIO dans la pile de développement, et la destination seedée.** `make runDev` / `make seed` démarrent un MinIO local (conteneur
   Docker, image épinglée, identifiants jetables, retiré à l'arrêt) ; le seed configure la destination de sauvegarde **par la même API que l'écran**,
   contre ce vrai S3 : la batterie V1–V12 est jouée, la clé est retapée, la destination est saine. Sans Docker la pile démarre et le dit ;

@@ -10812,7 +10812,7 @@ qu'un export optimisé ZFS ne répète pas les blocs partagés avec les instanta
   5 preuves du seed contre un vrai MinIO, la vraie commande rejouée). **Restent** : **la preuve contre le S3 réel du propriétaire — nécessite une action humaine** (§67.13) ; la relecture extérieure de la construction STREAM
   (due avant le `[x]` de SPK-162).
 
-### [ ] SPK-162 · Une génération : fiche, manifeste, chiffrement, export et envoi
+### [~] SPK-162 · Une génération : fiche, manifeste, chiffrement, export et envoi
 
 - Spécification : `docs/DAT.md` §67.2 (le format, la règle de remplacement), §67.3,
   §67.4 (la construction), §67.5 · `docs/SCHEMA.md` §8 bis.
@@ -10841,6 +10841,12 @@ qu'un export optimisé ZFS ne répète pas les blocs partagés avec les instanta
   sur le S3 (lecture directe du bucket) ; **relecture de la construction par une
   personne qui n'en est pas l'auteur** ; preuve sur Incus réel par `make forge-vm`.
   Documents, `@spec` / `@verifies`.
+- **Découpage décidé le 2026-11-28** : **A** — la fiche et sa preuve de complétude, le manifeste, l'identifiant, la règle de remplacement `⊆`, la
+  migration 026 ; **B** — `export_instance` / `import_instance` (protocole `IncusClient`, `FakeIncus`, `UnixSocketIncus`), le flux d'export chiffré
+  envoyé par parts sans passer par le disque, le manifeste en dernier, la validation, le nettoyage manifeste-d'abord, l'attente d'espace, les routes
+  `POST/GET /v1/sparks/{nom}/backup`, le journal `backup.generation`. **Livraison A faite le 2026-11-28** : 31 preuves ; la preuve de complétude a
+  désigné `sla`, `health_check` (apparues depuis le §67.2) et la table `backup_generation` elle-même. **Restent B** ; la preuve sur Incus réel par
+  `make forge-vm` (**nécessite une action humaine**) ; la relecture extérieure de la construction STREAM.
 
 ### [ ] SPK-163 · Sauvegarder d'office, ressayer, prévenir le propriétaire
 

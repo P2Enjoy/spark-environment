@@ -16392,3 +16392,17 @@ donnée, pour que les preuves sans MinIO fassent ce qu'elles faisaient. Les iden
 le script lit : jamais deux copies. Le MinIO éphémère redémarre vide alors que le registre garde sa destination : le bucket est donc préparé à
 chaque démarrage du S3, seed ou pas. Vérifié avec la vraie commande (`dev.sh seed`) : MinIO démarre, le seed configure la destination, le
 conteneur est retiré.
+
+## SPK-162, livraison A : la fiche, le manifeste, la règle de remplacement — 2026-11-28
+
+**Problème.** SPK-162 (une génération : fiche, manifeste, chiffrement, export, envoi) est la plus grosse unité de la chaîne. Découpée en A (ce qui se décide
+et se prouve sans Incus ni S3) et B (l'export, l'envoi, les routes).
+
+**Ce que la preuve de complétude a désigné, avant même d'être branchée sur du code de production.** (1) `sla` et `health_check`, apparues APRÈS la
+spécification du §67.2 : des réglages du Spark, donc dans la fiche — les sondes réduites à leur définition. (2) `backup_generation`, la table que je venais de
+créer : sa colonne `spark_id` est volontairement sans clé étrangère, et la preuve a exigé de le DIRE (exclusion motivée) plutôt que de le laisser passer.
+Une table ajoutée plus tard ne sera pas oubliée en silence — c'était l'objet.
+
+**Deux défauts de preuve, pas de code.** Le test des secrets utilisait la clé d'une autre Forge que celle qui avait scellé les secrets du seed (la fiche a dit
+« illisible », sans valeur : c'est son comportement voulu) ; la migration 025 n'était plus la dernière, donc son test de retour arrière défait maintenant la 026
+d'abord.

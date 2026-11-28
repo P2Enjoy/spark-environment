@@ -17022,6 +17022,17 @@ journal d'audit, l'observation d'amorçage (relevée de nouveau).
 table ajoutée plus tard ne sera pas oubliée en silence — même esprit que la preuve des
 variables d'environnement (CLAUDE.md §3).
 
+**Réalisé (SPK-162, livraison A)** : `sparkd/sauvegarde_fiche.py` et la migration 026. **La preuve de complétude a déjà servi** : elle a
+désigné `sla` et `health_check`, apparues après la spécification ci-dessus — des RÉGLAGES du Spark, donc dans la fiche, avec les sondes réduites
+à leur **définition** (ni état, ni relevés) — et, sur la migration elle-même, `backup_generation` : sa colonne `spark_id` est sans clé étrangère
+**par construction**, et la preuve a exigé qu'on le DISE (exclusion motivée) plutôt que de le laisser passer. Exclus, avec leur motif : les
+instantanés (le manifeste les liste à part), l'historique de métriques, l'observation d'amorçage, les cœurs dédiés (recalculés par l'admission).
+La ligne `spark` n'embarque ni l'instance (`incus_name`), ni l'état courant, ni la dernière erreur ; elle **garde l'adresse**, comme le §67.2 la
+nomme. Les secrets sont déchiffrés avec le coffre au moment de la fiche (la clé de Forge changée est **dite**, sans valeur ni trace) ; la fiche
+ne se montre pas : sa représentation masque son contenu. **La règle de remplacement** est un tableau de cas prouvé, y compris la restauration locale
+qui détruit un instantané — l'ancienne génération est alors conservée. **Au plus une génération `en_cours`** est tenu par la base (index unique
+partiel), et **aucune clé étrangère vers `spark`** : une génération survit à la destruction de son Spark.
+
 #### La règle de remplacement — arbitrée
 
 Quand une nouvelle génération est **validée**, l'ancienne n'est pas supprimée
