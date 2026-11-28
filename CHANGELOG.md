@@ -3,6 +3,9 @@
 ## [Non publié]
 
 ### Ajouté
+- **SPK-165 (livraison C) — « Vérifier en profondeur », et les travaux.** Migration 029 ; `POST /v1/sparks/{nom}/backup/verify-deep` met en file un travail qui **télécharge l'export en flux, le déchiffre, recalcule le SHA-256 et le compare à celui du manifeste** —
+  ce que « Vérifier » (le manifeste et la taille) ne voit pas : un bit changé dans un objet de même taille. Un travail à la fois, **jamais en même temps qu'une génération**, à la demande seulement ; cinq causes distinctes ; le résultat est gardé sur la génération.
+  `GET /v1/backup/jobs` rend ce qui court, ce qui attend et les issues récentes. Nommée au briefing et au runbook ; OP-60. **Change ce que la Forge peut faire** : une lecture complète d'un export, sur demande.
 - **SPK-165 (livraison B) — l'inventaire de la destination.** Migration 028 (le cache) ; `POST /v1/backup/inventory` relit le bucket **sans rien déchiffrer** et rend, par Forge puis par Spark puis par
   génération, les tailles et les dates réelles du S3, ce que les anciennes générations conservées portent seules et les octets retenus, et **le nombre de Sparks sauvegardés qui ne sont pas sur cette
   Forge** ; une génération sans manifeste est dite **incomplète** et jamais comptée ; `GET` rend la dernière lecture datée, et un S3 muet la rend avec l'erreur. La purge atteint aussi un export sans

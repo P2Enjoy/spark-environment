@@ -124,6 +124,21 @@ ce qui n'a pas encore été reversé (`docs/CONTINGENCE.md` §2.2).
 
 ## 3. Opérations en attente
 
+### OP-60 · La vérification en profondeur et les travaux de la sauvegarde externe : migration 029 (SPK-165, livraison C)
+
+```
+État          : EN ATTENTE — à jouer sur instruction du responsable, APRÈS OP-59. Éprouvée sur la pile de preuve (contre un vrai MinIO) ; PAS sur la Forge.
+Quoi          : la migration 029 (`backup_generation.deep_verified_at`, `deep_result`) ; `POST /v1/sparks/{nom}/backup/verify-deep` ; `GET /v1/backup/jobs`.
+Migration     : 029_verification_profonde.sql (deux colonnes). Retour arrière : `downgrade` retire les colonnes ; le S3 n'est pas touché.
+À redéployer  : sparkd.
+Variables     : AUCUNE.
+Effet à connaître : **UNE VÉRIFICATION EN PROFONDEUR TÉLÉCHARGE L'EXPORT ENTIER** (plusieurs Gio) : le lien de la Forge est tenu, le fournisseur peut facturer la sortie de données. Elle ne part
+                que sur demande, une à la fois, jamais en même temps qu'une génération ; rien ne la déclenche seul. Elle n'écrit rien sur le S3.
+Vérifier      : sur un Spark de TEST sauvegardé, `POST /v1/sparks/<nom>/backup/verify-deep` : `202` ; `GET /v1/backup/jobs` montre le travail ; puis `GET /v1/sparks/<nom>/backup` porte `deep_result.ok: true`.
+Retour arrière: voir ci-dessus.
+Risques       : le temps et le coût de sortie d'un export volumineux (non mesurés sur un S3 réel).
+```
+
 ### OP-59 · L'inventaire de la sauvegarde externe : migration 028 (SPK-165, livraison B)
 
 ```

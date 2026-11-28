@@ -16485,3 +16485,9 @@ n'était pas dans la spécification — « purger une génération » suppose qu
 mêmes deux barrières, et l'identifiant est validé avant de composer un préfixe (une clé d'objet n'est jamais construite de ce qu'on ne reconnaît pas) ; (3) le cache est un JSON dans la ligne unique de `backup_target` :
 une photographie reconstruite à chaque lecture, pas une table — elle n'est jamais interrogée par morceaux.
 
+**SPK-165, livraison C faite (2026-11-29).** La vérification en profondeur. Décisions tenues : le résultat vit sur la **génération**, pas sur le travail (une ligne de la file qui se termine) — un fait de l'archive survit à la
+demande qui l'a produit ; **un travail par pas**, donc jamais concurrent d'une génération, sans fil de plus (un second fil aurait permis deux transferts lourds sur le même lien) ; une génération en cours la RETIENT plutôt que de
+lui prendre le lien ; pas de reprise automatique (à la demande : un échec de lecture se constate, il ne se rejoue pas tout seul sur un fournisseur qui facture la sortie). La lecture du flux est enveloppée pour rendre
+toujours la taille demandée : un segment chiffré a une taille exacte, une lecture courte désalignerait les segments et ferait croire à une altération. Les travaux (`GET /v1/backup/jobs`) sont écrits ici parce que la
+section *Travaux* de la fenêtre n'a pas d'autre source ; ils ne portent aucun secret.
+

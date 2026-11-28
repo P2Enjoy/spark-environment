@@ -292,7 +292,7 @@ archive disparaîtrait avec son Spark, au moment précis où on en a besoin. Le 
 de la sauvegarde externe la remplace (§8 bis, `docs/DAT.md` §67.5) ; la migration qui
 le livre la supprime.
 
-## 8 bis. La sauvegarde externe : `backup_target`, `backup_generation`, `backup_generation_snapshot`, `backup_job` (contrat, SPK-161 à SPK-163 — `forge.uid` et `backup_target` livrés par la migration 025, `backup_generation` et `backup_generation_snapshot` par la 026, `backup_job` par la 027, le cache de l'inventaire de `backup_target` par la 028)
+## 8 bis. La sauvegarde externe : `backup_target`, `backup_generation`, `backup_generation_snapshot`, `backup_job` (contrat, SPK-161 à SPK-163 — `forge.uid` et `backup_target` livrés par la migration 025, `backup_generation` et `backup_generation_snapshot` par la 026, `backup_job` par la 027, le cache de l'inventaire de `backup_target` par la 028, le résultat de la vérification en profondeur de `backup_generation` par la 029)
 
 Contrat écrit le 2026-11-10 avant le code. Les décisions et leurs motifs sont à
 `docs/DAT.md` §67 ; cette section est la **seule source des colonnes**. Les numéros de
@@ -344,6 +344,7 @@ l'environnement d'un Spark (`docs/DAT.md` §43.6).
 | `incus_version`, `zfs_version`, `spark_state` | relevés à l'export |
 | `error_cause`, `error_message` | cause typée ; message borné et caviardé |
 | `attempts`, `next_attempt_at` | la reprise (§67.7) |
+| `deep_verified_at`, `deep_result` | **le résultat de la dernière vérification en profondeur** (SPK-165, migration 029) : quand, et un JSON borné (`ok`, `cause`, `message`, `bytes_read`, `sha256`, `size_plain`). Un fait de la GÉNÉRATION — elle survit au travail de la file, qui se termine. `NULL` : jamais vérifiée en profondeur |
 
 Index : `(spark_id, state, id)` pour « la dernière génération validée d'un Spark ».
 Une preuve garde l'invariant : **au plus une génération `en_cours` à la fois** sur la

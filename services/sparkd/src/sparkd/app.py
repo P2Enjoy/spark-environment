@@ -3171,6 +3171,29 @@ def create_app(config: Config) -> FastAPI:
         except cible_service.CibleError as erreur:
             raise _refus_sauvegarde(erreur) from erreur
 
+    @app.post("/v1/sparks/{name}/backup/verify-deep", tags=["sauvegarde externe"], status_code=202)
+    def verify_deep_backup(name: str, body: dict = Body(default={})) -> dict:
+        """« Vérifier en profondeur » (SPK-165, §67.10) : un travail de la file qui télécharge l'export, le déchiffre et compare le SHA-256 au manifeste.
+        Coûteux, à la demande : `202`, le fil le sert — jamais en même temps qu'une génération. Ne restaure rien, n'écrit rien sur le S3."""
+        try:
+            with registry() as connection:
+                rendu = verification_service.demander_profonde(connection, name, audit_service.current_actor()[0], (body or {}).get("generation"))
+        except verification_service.Introuvable as erreur:
+            raise HTTPException(status_code=404, detail={"error": "backup_verify_not_found", "message": str(erreur)}) from erreur
+        except verification_service.Occupee as erreur:
+            raise HTTPException(status_code=409, detail={"error": "backup_verify_busy", "message": str(erreur)}) from erreur
+        except verification_service.VerificationError as erreur:
+            raise HTTPException(status_code=409, detail={
+                "error": "backup_nothing_to_verify" if "rien à vérifier" in str(erreur) else "backup_state", "message": str(erreur)}) from erreur
+        app.state.generateur.reveiller()
+        return rendu
+
+    @app.get("/v1/backup/jobs", tags=["sauvegarde externe"])
+    def read_backup_jobs() -> dict:
+        """Les travaux de la sauvegarde externe (SPK-165, §67.10) : ce qui court (avec ses octets), ce qui attend (heure, essais, dernière cause), les issues récentes."""
+        with registry() as connection:
+            return file_service.travaux(connection, dict(app.state.generateur.progression))
+
     @app.get("/v1/backup/target", tags=["sauvegarde externe"])
     def read_backup_target() -> dict:
         """L'état de la destination. **Aucun secret n'en sort** : ni la clé secrète, ni la clé de sauvegarde."""

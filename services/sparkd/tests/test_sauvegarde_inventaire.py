@@ -266,6 +266,8 @@ def test_la_migration_028_ajoute_le_cache_et_le_retour_arriere_le_retire(tmp_pat
     colonnes = {r["name"] for r in db.execute("PRAGMA table_info(backup_target)")}
     assert {"inventory", "inventory_at"} <= colonnes
     assert tuple(db.execute("SELECT inventory, inventory_at FROM backup_target").fetchone()) == (None, None), "aucune lecture : le cache est vide, dit"
+    while max(migrations.applied(db)) > 28:                 # la 029 (vérification en profondeur) se défait d'abord
+        migrations.downgrade(db)
     assert migrations.downgrade(db) == [28]
     assert not {"inventory", "inventory_at"} & {r["name"] for r in db.execute("PRAGMA table_info(backup_target)")}
     assert db.execute("SELECT state FROM backup_target").fetchone()[0] == "non_configuree", "le retour arrière ne touche pas au reste de la ligne"

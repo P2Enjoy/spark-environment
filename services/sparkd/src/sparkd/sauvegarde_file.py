@@ -14,12 +14,13 @@ Ce module décide ; `sauvegarde_generation.executer` fait. Il se prouve sans S3 
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from . import audit, cible_sauvegarde as cible, sauvegarde_generation as gen
+from . import audit, cible_sauvegarde as cible, sauvegarde_generation as gen, sauvegarde_verification as verification
 
 #: Le calme : une génération est planifiée après 10 minutes SANS nouvel instantané — plusieurs instantanés voisins partagent un
 #: export (§67.7). Une constante écrite par la décision, pas un réglage (§67.13).
@@ -156,6 +157,69 @@ def reprendre_apres_redemarrage(connection: sqlite3.Connection, *, maintenant: d
     return len(reprises)
 
 
+def _verifier_en_profondeur(connection: sqlite3.Connection, cle_forge: "bytes | Callable[[], bytes]", travail: sqlite3.Row, quand: datetime,
+                            coutures: dict) -> dict | None:
+    """Sert une vérification en profondeur — UN travail par pas, donc jamais en même temps qu'une génération (§67.7).
+
+    Une génération `en_cours` (d'un autre fil ou d'un pas interrompu) la RETIENT : elle ne prend pas le lien d'un export qui court. Une destination qui
+    n'est plus active abandonne le travail (rien à lire) ; une vérification se redemande, elle ne se reprend pas toute seule.
+    """
+    if connection.execute("SELECT 1 FROM backup_generation WHERE state = 'en_cours' LIMIT 1").fetchone():
+        connection.execute("UPDATE backup_job SET not_before = ? WHERE id = ?", (_iso(quand + RETARD_OCCUPEE), travail["id"]))
+        return None
+    ident = travail["generation_id"]
+    if not cible.peut_sauvegarder(connection):
+        connection.execute("UPDATE backup_job SET state = 'echoue', last_error = 'destination' WHERE id = ?", (travail["id"],))
+        return {"etat": "abandonnee", "id": ident, "cause": "destination"}
+    connection.execute("UPDATE backup_job SET state = 'en_cours' WHERE id = ?", (travail["id"],))
+    try:
+        resultat = verification.verifier_en_profondeur(
+            connection, cle_forge() if callable(cle_forge) else cle_forge, ident, travail["requested_by"],
+            **{k: v for k, v in coutures.items() if k in ("client_factory", "ca_bundle", "progres")})
+    except Exception as erreur:  # noqa: BLE001 — une génération disparue, une clé illisible : le travail échoue, il ne se perd pas
+        connection.execute("UPDATE backup_job SET state = 'echoue', last_error = ? WHERE id = ?", (str(erreur)[:300], travail["id"]))
+        return {"etat": "echouee", "id": ident, "cause": "interne", "message": str(erreur)}
+    connection.execute("UPDATE backup_job SET state = 'termine', last_error = ? WHERE id = ?", (resultat.get("cause"), travail["id"]))
+    return {"etat": "verifiee", "id": ident, "ok": resultat["ok"], "cause": resultat["cause"]}
+
+
+def travaux(connection: sqlite3.Connection, progression: dict[str, int] | None = None) -> dict:
+    """Ce que la fenêtre montre de la file (§67.10) : ce qui COURT (avec ses octets), ce qui ATTEND (heure, essais, dernière cause), et les issues RÉCENTES.
+
+    Rien d'inventé : les lignes de la file, des générations et des vérifications. Aucun secret.
+    """
+    progression = progression or {}
+    lignes = connection.execute(
+        "SELECT j.*, g.spark_name, g.attempts, g.step, g.started_at FROM backup_job j LEFT JOIN backup_generation g ON g.id = j.generation_id "
+        "WHERE j.state IN ('en_cours', 'en_attente') ORDER BY j.requested_at, j.id").fetchall()
+    courent, attendent = [], []
+    for j in lignes:
+        base = {"kind": j["kind"], "spark": j["spark_name"], "generation": j["generation_id"], "requested_by": j["requested_by"],
+                "requested_at": j["requested_at"]}
+        if j["state"] == "en_cours":
+            octets = progression.get(j["generation_id"])
+            courent.append({**base, "step": j["step"], "started_at": j["started_at"], "attempts": j["attempts"],
+                            "progress": ({("bytes_read" if j["kind"] == "verification_profonde" else "bytes_sent"): octets} if octets is not None else None)})
+        else:
+            attendent.append({**base, "not_before": j["not_before"], "attempts": j["attempts"], "last_error": j["last_error"]})
+    recents = []
+    for g in connection.execute(
+            "SELECT id, spark_name, state, committed_at, started_at, requested_at, error_cause, error_message, attempts, next_attempt_at, size_encrypted "
+            "FROM backup_generation WHERE state IN ('validee', 'echouee') ORDER BY rowid DESC LIMIT 10"):
+        recents.append({"kind": "generation", "spark": g["spark_name"], "generation": g["id"], "state": g["state"],
+                        "at": g["committed_at"] or g["started_at"] or g["requested_at"], "cause": g["error_cause"], "message": g["error_message"],
+                        "attempts": g["attempts"], "next_attempt_at": g["next_attempt_at"], "bytes": g["size_encrypted"], "ok": g["state"] == "validee"})
+    for g in connection.execute(
+            "SELECT id, spark_name, deep_verified_at, deep_result FROM backup_generation WHERE deep_verified_at IS NOT NULL "
+            "ORDER BY deep_verified_at DESC, rowid DESC LIMIT 10"):
+        r = json.loads(g["deep_result"] or "{}")
+        recents.append({"kind": "verification_profonde", "spark": g["spark_name"], "generation": g["id"], "state": "verifiee",
+                        "at": g["deep_verified_at"], "ok": bool(r.get("ok")), "cause": r.get("cause"), "message": r.get("message"),
+                        "bytes": r.get("bytes_read")})
+    recents.sort(key=lambda x: (x["at"] or "", x["kind"] == "verification_profonde"), reverse=True)
+    return {"running": courent, "queued": attendent, "recent": recents[:15]}
+
+
 def un_pas(connection: sqlite3.Connection, incus, cle_forge: "bytes | Callable[[], bytes]", *,
            maintenant: datetime | None = None, **coutures: Any) -> dict | None:
     """Sert la plus ancienne demande échue, UNE à la fois (§67.7). Rend son résultat, ou `None` s'il n'y avait rien à faire.
@@ -165,10 +229,12 @@ def un_pas(connection: sqlite3.Connection, incus, cle_forge: "bytes | Callable[[
     """
     quand = maintenant or _maintenant()
     travail = connection.execute(
-        "SELECT * FROM backup_job WHERE kind = 'generation' AND state = 'en_attente' AND not_before <= ? "
+        "SELECT * FROM backup_job WHERE kind IN ('generation', 'verification_profonde') AND state = 'en_attente' AND not_before <= ? "
         "ORDER BY requested_at, id LIMIT 1", (_iso(quand),)).fetchone()
     if travail is None:
         return None
+    if travail["kind"] == "verification_profonde":
+        return _verifier_en_profondeur(connection, cle_forge, travail, quand, coutures)
     connection.execute("UPDATE backup_job SET state = 'en_cours' WHERE id = ?", (travail["id"],))
     ident = travail["generation_id"]
     g = connection.execute("SELECT state FROM backup_generation WHERE id = ?", (ident,)).fetchone()

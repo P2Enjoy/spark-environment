@@ -149,6 +149,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/backup/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Backup Jobs
+         * @description Les travaux de la sauvegarde externe (SPK-165, §67.10) : ce qui court (avec ses octets), ce qui attend (heure, essais, dernière cause), les issues récentes.
+         */
+        get: operations["read_backup_jobs_v1_backup_jobs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/backup/purge": {
         parameters: {
             query?: never;
@@ -1217,6 +1237,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sparks/{name}/backup/verify-deep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify Deep Backup
+         * @description « Vérifier en profondeur » (SPK-165, §67.10) : un travail de la file qui télécharge l'export, le déchiffre et compare le SHA-256 au manifeste.
+         *     Coûteux, à la demande : `202`, le fil le sert — jamais en même temps qu'une génération. Ne restaure rien, n'écrit rien sur le S3.
+         */
+        post: operations["verify_deep_backup_v1_sparks__name__backup_verify_deep_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sparks/{name}/bootstrap": {
         parameters: {
             query?: never;
@@ -2277,6 +2318,28 @@ export interface operations {
         };
     };
     refresh_backup_inventory_v1_backup_inventory_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    read_backup_jobs_v1_backup_jobs_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -4232,6 +4295,45 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    verify_deep_backup_v1_sparks__name__backup_verify_deep_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };

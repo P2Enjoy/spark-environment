@@ -361,6 +361,30 @@
         ]
       }
     },
+    "/v1/backup/jobs": {
+      "get": {
+        "description": "Les travaux de la sauvegarde externe (SPK-165, §67.10) : ce qui court (avec ses octets), ce qui attend (heure, essais, dernière cause), les issues récentes.",
+        "operationId": "read_backup_jobs_v1_backup_jobs_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Read Backup Jobs V1 Backup Jobs Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read Backup Jobs",
+        "tags": [
+          "sauvegarde externe"
+        ]
+      }
+    },
     "/v1/backup/purge": {
       "post": {
         "description": "La purge (SPK-165, §67.10) : une génération, ou toutes celles d'un Spark. DEUX barrières côté serveur — le mot de passe de garde\n(`403`) ET la frappe du nom du Spark (`422`) —, jamais l'écran seul. Une Forge ne purge que ses générations ; une génération en cours,\njamais (`409`). Le manifeste d'abord. Journalisée et notifiée (`backup.purge`).",
@@ -2845,6 +2869,63 @@
           }
         },
         "summary": "Verify Backup",
+        "tags": [
+          "sauvegarde externe"
+        ]
+      }
+    },
+    "/v1/sparks/{name}/backup/verify-deep": {
+      "post": {
+        "description": "« Vérifier en profondeur » (SPK-165, §67.10) : un travail de la file qui télécharge l'export, le déchiffre et compare le SHA-256 au manifeste.\nCoûteux, à la demande : `202`, le fil le sert — jamais en même temps qu'une génération. Ne restaure rien, n'écrit rien sur le S3.",
+        "operationId": "verify_deep_backup_v1_sparks__name__backup_verify_deep_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Verify Deep Backup V1 Sparks  Name  Backup Verify Deep Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Verify Deep Backup",
         "tags": [
           "sauvegarde externe"
         ]

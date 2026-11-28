@@ -582,7 +582,7 @@ pour constater que la projection a suivi.
 `POST /v1/sparks/<nom>/backup` demande un export chiffré du Spark (réponse `202`, la génération est produite en fond, une à la fois ; **la Forge en fait aussi d'elle-même
 10 minutes après un instantané**, et réessaie après un échec — `POST …/backup/retry` n'attend pas le délai) et
 `GET /v1/sparks/<nom>/backup` dit s'il est **à jour**, **en retard** (de N instantanés) ou **jamais sauvegardé**. `POST /v1/sparks/<nom>/backup/verify` **relit** la dernière sauvegarde (manifeste et taille de l'objet : cinq lignes, `ok`, une cause par écart) sans rien écrire ni demander de
-mot de passe ; la réponse d'une **destruction** porte `last_backup` (la dernière sauvegarde du Spark détruit, ou `null`) : dites-la à la personne. **Demandez-la avant un
+mot de passe ; `POST /v1/sparks/<nom>/backup/verify-deep` la relit **en entier** (télécharge, déchiffre, recalcule l'empreinte : un travail de la file, **coûteux** — le lien est tenu, le fournisseur peut facturer la sortie —, à demander une fois, jamais en boucle ; `GET /v1/backup/jobs` dit où il en est) ; la réponse d'une **destruction** porte `last_backup` (la dernière sauvegarde du Spark détruit, ou `null`) : dites-la à la personne. **Demandez-la avant un
 geste qui détruit.** Un Spark protégé se sauvegarde aussi : l'export lit, il ne modifie rien. Sans destination utilisable (non configurée, clé non confirmée,
 désactivée), la demande est refusée `409` ; une destination **en panne** accepte encore la demande, car c'est l'envoi qui aboutit qui la rétablit. **Une demande qui échoue est
 reprise par la Forge** (5 min, 15 min, 1 h, puis toutes les 6 h) et **le propriétaire est prévenu d'une panne par ses canaux d'alerte** — une fois à la panne, une fois au

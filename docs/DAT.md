@@ -17608,6 +17608,15 @@ n'y entre (prouvé : ni la clé secrète, ni l'identifiant d'accès, ni la clé 
 les mêmes deux barrières ; l'identifiant est validé (`g` + horodatage + 6 hexadécimaux) AVANT de composer un préfixe. **Prouvé** : 10 preuves contre un vrai MinIO — dont l'écriture directe de l'identité et des objets d'une autre Forge, d'un export orphelin, la taille relue au S3, le S3 vidé sous le produit, le S3 muet —,
 4 de plus pour la purge d'un orphelin, et la migration 028 (retour arrière compris).
 
+**Réalisé (SPK-165, livraison C)** : la migration 029 et `sauvegarde_verification.verifier_en_profondeur`. `POST /v1/sparks/{nom}/backup/verify-deep` (`202`, `generation` optionnelle) **met en file** un travail `verification_profonde` ; le fil qui sert les générations le sert, **UN travail par pas** —
+donc jamais en même temps qu'une génération —, la plus ancienne demande d'abord ; une génération `en_cours` le **retient** (il ne prend pas le lien d'un export qui court) ; il ne se reprend pas tout seul (à la demande). Il lit le **manifeste** (l'autorité sur l'empreinte), télécharge l'export **en flux**
+(une lecture qui rend toujours la taille demandée : un segment chiffré a une taille exacte), le déchiffre vers un puits qui jette le clair, recalcule le SHA-256 et la taille du clair, et les compare à ceux du manifeste. **Cinq causes, toutes distinctes** : `manifeste` (absent ou qui ne s'ouvre pas), `export_absent`,
+`dechiffrement` (un octet altéré, tronqué ou prolongé, ou une autre clé — toujours le même message, §67.4), `empreinte` (il se déchiffre, mais ce n'est pas ce qui a été envoyé), `destination` (le S3 ne répond pas, ou se coupe en route : un résultat, pas un incident du fil). Le résultat est gardé **sur la génération**
+(`deep_verified_at`, `deep_result`) et journalisé `backup.verify_deep` (ne notifie pas) ; la progression (`bytes_read`) vit en mémoire du fil, comme celle de l'envoi. **Ce que cela attrape que « Vérifier » ne voit pas** : prouvé par un bit changé au milieu d'un export — même taille, « Vérifier » le déclare conforme
+(il relit le manifeste et la taille), la vérification en profondeur rougit. `GET /v1/backup/jobs` rend **les travaux** : ce qui court (étape, octets), ce qui attend (heure, essais, dernière cause), les issues récentes (générations validées ou échouées avec leur cause et leur prochaine tentative, vérifications en profondeur) —
+de quoi remplir la section *Travaux*. `404 backup_verify_not_found`, `409 backup_verify_busy` (une seule demande ouverte par génération), `409 backup_nothing_to_verify`, `409 backup_state`. **Prouvé** : 12 preuves contre un vrai MinIO. **Limite dite** : la lecture complète d'un export de plusieurs Gio sur un S3 réel n'est pas mesurée
+(le temps, le coût de sortie du fournisseur) : c'est pourquoi elle est à la demande.
+
 - **Vérifier** relit le manifeste et la taille de l'objet. **Vérifier en profondeur**
   (*proposé*) télécharge, déchiffre et recalcule le SHA-256 : coûteux, à la demande, il
   ne restaure rien.

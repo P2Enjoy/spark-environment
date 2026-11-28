@@ -489,7 +489,7 @@ def lister(connection: sqlite3.Connection, spark_id: str, limite: int = 50) -> l
     """Les générations d'un Spark, de la plus récente à la plus ancienne. Aucun secret : les clés d'objets sont des chemins."""
     return [dict(r) for r in connection.execute(
         "SELECT id, state, step, origin, requested_at, started_at, committed_at, size_plain, size_encrypted, key_id, "
-        "incus_version, zfs_version, spark_state, error_cause, error_message, attempts, next_attempt_at, "
+        "incus_version, zfs_version, spark_state, error_cause, error_message, attempts, next_attempt_at, deep_verified_at, deep_result, "
         "(SELECT COUNT(*) FROM backup_generation_snapshot s WHERE s.generation_id = g.id) AS snapshots "
         "FROM backup_generation g WHERE spark_id = ? ORDER BY rowid DESC LIMIT ?", (spark_id, limite))]
 
