@@ -10883,7 +10883,7 @@ qu'un export optimisé ZFS ne répète pas les blocs partagés avec les instanta
   des canaux ne bloque rien), E2E avec capture observée. **Restent** : la preuve sur une Forge RÉELLE (OP-56, **nécessite une action humaine**) ; le réglage du plafond de débit
   par le propriétaire (SPK-165) ; le vocabulaire du journal n'est pas traduit par décision (§21.5 bis).
 
-### [ ] SPK-164 · La coche « Sauvegarde externe » de chaque instantané, et la destruction qui la lit
+### [~] SPK-164 · La coche « Sauvegarde externe » de chaque instantané, et la destruction qui la lit
 
 - Spécification : `docs/DAT.md` §67.8 · §19.5 · DESIGN_SYSTEM §1.5, §6.22, §6.23 ;
   DESIGN_SYSTEM_APP SPK-DS-29, SPK-DS-26 · `docs/SCHEMA.md` §8 bis
@@ -10909,6 +10909,9 @@ qu'un export optimisé ZFS ne répète pas les blocs partagés avec les instanta
   « Vérifier » ; le seed ; M9 ; la règle SPK-DS. **C** — la destruction : la confirmation qui liste les marques, « Prendre un dernier instantané et le sauvegarder » (geste
   séparé, avec sa progression dans le flux), le message de sortie qui nomme la dernière sauvegarde. Le lien vers la **récupération** n'est offert qu'avec SPK-166 : le message
   de sortie nomme la sauvegarde et dit que la récupération n'est pas encore offerte par la console.
+- **Livraison A faite le 2026-11-28** : le service (marques et détail dérivés, destination, génération courante, progression en mémoire, `POST /v1/sparks/{nom}/backup/verify` en cinq
+  lignes, `last_backup` dans la réponse d'une destruction) ; 25 preuves du registre seul, 14 contre un vrai MinIO abîmé par lecture/écriture directe, 10 par l'API ; contrat, briefing et
+  runbook de l'agent, OP-57. **Restent** : B (l'onglet *Instantanés*, le seed, M9, la règle SPK-DS) et C (la destruction).
 
 ### [ ] SPK-165 · La fenêtre de gestion complète : inventaire, vérification, réglages, purge
 

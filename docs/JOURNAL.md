@@ -16436,3 +16436,10 @@ l'instantané — une marque stockée périmerait à la moindre panne ; elle est
 progression d'un envoi ne survit de toute façon pas à un redémarrage (ce qui était en cours repart de zéro), la garder en mémoire du fil suffit et ne touche pas au schéma. Le pourcentage est
 écarté : l'estimation est une borne haute, un pourcentage ne finirait jamais à 100. Le lien vers la récupération n'est pas offert avant SPK-166 : promettre un geste qui n'existe pas serait pire
 que de le dire. Décisions écrites au DAT §67.8 (« Décisions d'écriture ») avant le code.
+
+**SPK-164, livraison A faite (2026-11-28).** Le service des marques. Choix vus à l'écriture : (1) la **priorité** `sauvegarde` > `en_cours` > `destination_en_panne` > `non_sauvegarde` — une génération
+qui envoie l'emporte sur la panne qu'elle va rétablir, et une archive existante reste verte quand la destination tombe ensuite ; (2) les instantanés s'horodatent `…+00:00` et les générations `…Z` :
+comparer les chaînes entières aurait donné un faux « en cours » pour un instantané pris dans la même seconde — la borne compare les dix-neuf premiers caractères, et la limite est dite au DAT ;
+(3) « Vérifier » est une LECTURE qui peut échouer de plusieurs façons distinctes, donc cinq lignes, chacune avec sa cause (`manifeste_absent`, `manifeste_illisible`, `identite`, `instantanes`, `export_absent`,
+`taille`, `destination`) plutôt qu'un booléen ; un manifeste d'une autre génération ne s'ouvre pas — le chiffrement le lie à SA génération —, ce que la preuve établit en le substituant ;
+(4) `last_backup` est lu AVANT la destruction : si la lecture échouait, ce serait avant que rien de destructif n'ait eu lieu. Aucune migration, aucune variable.

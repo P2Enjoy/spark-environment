@@ -124,6 +124,23 @@ ce qui n'a pas encore été reversé (`docs/CONTINGENCE.md` §2.2).
 
 ## 3. Opérations en attente
 
+### OP-57 · Les marques de sauvegarde et « Vérifier » une génération (SPK-164, livraison A)
+
+```
+État          : EN ATTENTE — à jouer sur instruction du responsable, APRÈS OP-56. Éprouvée sur la pile de preuve (contre un vrai MinIO) ; PAS sur la Forge.
+Quoi          : `GET /v1/sparks/{nom}/backup` rend, pour chaque instantané, sa marque (`sauvegarde` / `non_sauvegarde` / `en_cours` / `destination_en_panne`) et son détail, la
+                destination (état, visible), la génération courante et, pendant l'envoi, les octets envoyés ; `POST /v1/sparks/{nom}/backup/verify` relit le manifeste et la taille
+                de l'objet d'export ; la réponse d'une DESTRUCTION porte `last_backup` (la dernière génération validée du Spark détruit, ou `null`).
+Migration     : AUCUNE. Retour arrière : redéployer le code précédent ; rien n'est écrit au registre ni au S3 par ces ajouts.
+À redéployer  : sparkd (et la console, livraison B).
+Variables     : AUCUNE.
+Effet à connaître : « Vérifier » LIT le S3 (deux requêtes : le manifeste, la taille de l'export) ; c'est une lecture sans mot de passe, journalisée `backup.verify`, qui ne notifie pas.
+                La réponse de `POST /v1/sparks/{nom}/delete` gagne une clé : un client qui comparait la réponse entière à `{"deleted": nom}` doit être adapté.
+Vérifier      : sur un Spark de TEST déjà sauvegardé, `POST /v1/sparks/<nom>/backup/verify` rend `ok: true` et cinq lignes ; supprimer l'objet d'export au S3 (compte de TEST) : `ok: false`,
+                cause `export_absent`.
+Risques       : aucun nouveau ; la lecture du S3 est de deux requêtes.
+```
+
 ### OP-56 · Sauvegarder d'office, et prévenir : la file de la sauvegarde externe, migration 027, les alertes de panne (SPK-163, livraisons A et B)
 
 ```

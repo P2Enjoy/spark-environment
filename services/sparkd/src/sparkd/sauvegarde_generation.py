@@ -118,9 +118,10 @@ class _EnvoiParts:
     """
 
     def __init__(self, client, bucket: str, cle: str, taille_part: int, debit_mbit: int = 0,
-                 apres_premiere_part: Callable[[], None] | None = None) -> None:
+                 apres_premiere_part: Callable[[], None] | None = None,
+                 progres: Callable[[int], None] | None = None) -> None:
         self._c, self._bucket, self._cle, self._taille = client, bucket, cle, taille_part
-        self._debit, self._rappel = debit_mbit, apres_premiere_part
+        self._debit, self._rappel, self._progres = debit_mbit, apres_premiere_part, progres
         self._tampon = bytearray()
         self._parts: list[dict] = []
         self._id = client.create_multipart_upload(Bucket=bucket, Key=cle)["UploadId"]
@@ -139,6 +140,8 @@ class _EnvoiParts:
         etag = self._c.upload_part(Bucket=self._bucket, Key=self._cle, UploadId=self._id, PartNumber=numero, Body=part)["ETag"]
         self._parts.append({"ETag": etag, "PartNumber": numero})
         self.envoyes += len(part)
+        if self._progres:      # les octets envoyés : ce que la fenêtre montre (§67.7) — jamais un pourcentage
+            self._progres(self.envoyes)
         if numero == 1 and self._rappel:
             self._rappel()
         if self._debit:       # le plafond de débit se tient DANS l'envoi (§67.7)
@@ -218,11 +221,12 @@ def _journaliser(connection: sqlite3.Connection, ident: str, nom: str, spark_id:
 def executer(connection: sqlite3.Connection, incus, cle_forge: "bytes | Callable[[], bytes]", ident: str, *,
              client_factory: Callable[[s3.Reglages], Any] | None = None, ca_bundle: str | None = None,
              espace_libre: Callable[[], int] | None = None, estimation: Callable[[sqlite3.Row], int | None] | None = None,
-             taille_part: int | None = None, maintenant: Callable[[], datetime] | None = None) -> dict | None:
+             taille_part: int | None = None, maintenant: Callable[[], datetime] | None = None,
+             progres: Callable[[str, int], None] | None = None) -> dict | None:
     """Produit UNE génération `planifiée`. Rend son résultat, ou `None` si la Forge est occupée (une génération est déjà en cours).
 
     Les paramètres nommés sont des COUTURES pour les preuves — le client S3, l'espace libre, l'estimation, la taille de part ;
-    la production n'en passe aucun. Ne lève jamais pour une panne d'Incus ou du S3 : une panne est UN RÉSULTAT (la génération
+    la production n'en passe aucun, hormis `progres(génération, octets envoyés)` que le fil branche pour montrer l'envoi (§67.7). Ne lève jamais pour une panne d'Incus ou du S3 : une panne est UN RÉSULTAT (la génération
     passe à `échouée`, avec sa cause), pas un incident du fil qui l'a constatée.
     """
     maintenant = maintenant or _maintenant
@@ -295,7 +299,8 @@ def executer(connection: sqlite3.Connection, incus, cle_forge: "bytes | Callable
         with incus.export_instance(spark["incus_name"] or nom) as flux:
             envoi = _EnvoiParts(client, reglages.bucket, cle_export, taille_part or taille_de_part(requis),
                                 int(l["bandwidth_limit_mbit"] or 0),
-                                lambda: connection.execute("UPDATE backup_generation SET step = 'envoi' WHERE id = ?", (ident,)))
+                                lambda: connection.execute("UPDATE backup_generation SET step = 'envoi' WHERE id = ?", (ident,)),
+                                (lambda octets: progres(ident, octets)) if progres else None)
             resultat = chiffrement.chiffrer_flux(cle, "export", ident, flux, envoi)
             envoi.terminer()
         envoi = None
@@ -370,15 +375,69 @@ def _remplacer_les_anciennes(connection: sqlite3.Connection, client, reglages: s
 # --- ce que l'on dit d'une génération ---------------------------------------------------------------------------------------
 
 
+#: Les états de la destination où les marques sont rendues : elle a été FINALISÉE (§67.8). Masquer la marque en cas de panne cacherait
+#: justement la croix qui prévient ; `non configurée` et `à finaliser` n'ont rien pu promettre.
+DESTINATIONS_A_MARQUES = frozenset({"saine", "degradee", "desactivee"})
+#: Les quatre marques (§67.8). Jamais de vert par anticipation (SPK-DS-29) : seule `sauvegarde` est verte.
+MARQUES = ("sauvegarde", "non_sauvegarde", "en_cours", "destination_en_panne")
+
+
+def _generation_courante(connection: sqlite3.Connection, spark_id: str, derniere_id: str | None) -> dict | None:
+    """Le TRAVAIL d'un Spark : sa génération la plus récente qui n'est pas validée, postérieure à la dernière validée.
+
+    Un échec plus ancien que la dernière génération validée n'est plus le travail du Spark : elle l'a dépassé.
+    """
+    ligne = connection.execute(
+        "SELECT id, state, step, requested_at, started_at, attempts, error_cause, error_message, next_attempt_at "
+        "FROM backup_generation WHERE spark_id = ? AND state IN ('planifiee', 'en_cours', 'echouee') AND id > ? "
+        "ORDER BY id DESC LIMIT 1", (spark_id, derniere_id or "")).fetchone()
+    return dict(ligne) if ligne else None
+
+
+def _marque(instantane: dict, derniere: sqlite3.Row | None, courante: dict | None, destination: sqlite3.Row) -> tuple[str, dict]:
+    """La marque d'UN instantané et son détail. Priorité : `sauvegarde` > `en_cours` > `destination_en_panne` > `non_sauvegarde`.
+
+    Un instantané couvert reste vert même si la destination tombe ensuite : l'archive existe. Une génération en cours l'emporte sur
+    la panne : elle envoie, et c'est ce qui rétablira la destination (§67.9).
+    """
+    if instantane["saved"]:
+        return "sauvegarde", {"generation": derniere["id"], "committed_at": derniere["committed_at"],
+                              "size_encrypted": derniere["size_encrypted"], "key_id": derniere["key_id"]}
+    en_cours = courante is not None and courante["state"] == "en_cours"
+    # Les deux horodatages n'ont pas la même forme (`…+00:00` au registre des instantanés, `…Z` à celui des générations) : on compare
+    # la seconde, les dix-neuf premiers caractères — la précision de la borne, dite au DAT §67.8.
+    if en_cours and courante["started_at"] and (instantane["created_at"] or "")[:19] <= courante["started_at"][:19]:
+        return "en_cours", {"generation": courante["id"], "step": courante["step"], "started_at": courante["started_at"],
+                            "attempts": courante["attempts"]}
+    if destination["state"] == "degradee":
+        return "destination_en_panne", {"cause": destination["state_cause"], "since": destination["state_since"]}
+    if destination["state"] == "desactivee":
+        return "non_sauvegarde", {"raison": "desactivee"}
+    if courante is None:
+        return "non_sauvegarde", {"raison": "non_demande"}
+    if en_cours:       # pris PENDANT l'export : la génération qui court ne le couvre pas, la suivante le fera (§67.7)
+        return "non_sauvegarde", {"raison": "suivant", "generation": courante["id"]}
+    if courante["state"] == "echouee":
+        return "non_sauvegarde", {"raison": "echec", "generation": courante["id"], "cause": courante["error_cause"],
+                                  "message": courante["error_message"], "next_attempt_at": courante["next_attempt_at"],
+                                  "attempts": courante["attempts"]}
+    if courante["error_cause"] == "espace":
+        return "non_sauvegarde", {"raison": "espace", "generation": courante["id"], "message": courante["error_message"],
+                                  "next_attempt_at": courante["next_attempt_at"]}
+    return "non_sauvegarde", {"raison": "planifie", "generation": courante["id"], "next_attempt_at": courante["next_attempt_at"]}
+
+
 def couverture(connection: sqlite3.Connection, spark_id: str) -> dict:
     """Ce que la dernière génération VALIDÉE d'un Spark couvre (§67.8) : à jour, en retard (de N instantanés), ou jamais.
 
     La coche d'un instantané est DÉRIVÉE, jamais stockée sur lui : il est sauvegardé si son identifiant figure dans la
-    dernière génération validée de son Spark.
+    dernière génération validée de son Spark — et une génération n'est validée que lorsque son manifeste existe (écrit en
+    dernier) : **rien n'est vert avant le manifeste**. Chaque instantané porte aussi sa MARQUE (`mark`) et son détail ; elles
+    valent `None` tant que la destination n'est pas finalisée (`destination.visible`).
     """
     derniere = connection.execute(
-        "SELECT id, committed_at FROM backup_generation WHERE spark_id = ? AND state = 'validee' ORDER BY id DESC LIMIT 1",
-        (spark_id,)).fetchone()
+        "SELECT id, committed_at, size_encrypted, key_id FROM backup_generation WHERE spark_id = ? AND state = 'validee' "
+        "ORDER BY id DESC LIMIT 1", (spark_id,)).fetchone()
     instantanes = [dict(r) for r in connection.execute(
         "SELECT id, incus_name AS name, created_at FROM snapshot WHERE spark_id = ? ORDER BY created_at, id", (spark_id,))]
     couverts = {r[0] for r in connection.execute(
@@ -390,8 +449,34 @@ def couverture(connection: sqlite3.Connection, spark_id: str) -> dict:
         statut = "jamais"
     else:
         statut = "en_retard" if retard else "a_jour"
+
+    destination = connection.execute("SELECT state, state_cause, state_since FROM backup_target WHERE id = 1").fetchone()
+    visible = destination["state"] in DESTINATIONS_A_MARQUES
+    courante = _generation_courante(connection, spark_id, derniere["id"] if derniere else None)
+    for i in instantanes:
+        i["mark"], i["detail"] = _marque(i, derniere, courante, destination) if visible else (None, None)
     return {"status": statut, "late_snapshots": len(retard), "last_generation": derniere["id"] if derniere else None,
-            "last_committed_at": derniere["committed_at"] if derniere else None, "snapshots": instantanes}
+            "last_committed_at": derniere["committed_at"] if derniere else None, "snapshots": instantanes,
+            "destination": {"state": destination["state"], "visible": visible, "cause": destination["state_cause"],
+                            "since": destination["state_since"]},
+            "current": courante}
+
+
+def derniere_sauvegarde(connection: sqlite3.Connection, spark_id: str) -> dict | None:
+    """La dernière génération VALIDÉE d'un Spark — y compris d'un Spark qui n'existe plus : une génération vit aussi longtemps que son
+    archive, pas que son Spark (§67.5). `None` si rien n'a jamais été validé. Aucun secret : des noms, des dates, des tailles.
+
+    C'est ce que le message de sortie d'une destruction nomme (§67.8), et ce que la récupération rendra (§67.11).
+    """
+    g = connection.execute(
+        "SELECT id, spark_id, spark_name, committed_at, size_encrypted, key_id FROM backup_generation "
+        "WHERE spark_id = ? AND state = 'validee' ORDER BY id DESC LIMIT 1", (spark_id,)).fetchone()
+    if g is None:
+        return None
+    return {"generation": g["id"], "spark_id": g["spark_id"], "spark_name": g["spark_name"], "committed_at": g["committed_at"],
+            "size_encrypted": g["size_encrypted"], "key_id": g["key_id"],
+            "snapshots": [r["name"] for r in connection.execute(
+                "SELECT name FROM backup_generation_snapshot WHERE generation_id = ? ORDER BY created_at, name", (g["id"],))]}
 
 
 def lister(connection: sqlite3.Connection, spark_id: str, limite: int = 50) -> list[dict]:
@@ -428,6 +513,12 @@ class Generateur(threading.Thread):
         self._reveil = threading.Event()
         self.dernier: dict | None = None
         self.erreurs = 0
+        #: La progression de l'envoi de la génération EN COURS : `{identifiant: octets envoyés}`. En mémoire du fil — elle ne survit pas
+        #: à un redémarrage, et ce qui était en cours repart de zéro de toute façon (§67.7) : aucune colonne, aucune migration.
+        self.progression: dict[str, int] = {}
+
+    def _noter(self, ident: str, octets: int) -> None:
+        self.progression[ident] = octets
 
     def arreter(self) -> None:
         self._arret.set()
@@ -445,12 +536,14 @@ class Generateur(threading.Thread):
         try:
             connexion = self._ouvrir()
             with audit.acting_as(ACTEUR, audit.RUNTIME):
-                self.dernier = file.un_pas(connexion, self._incus, self._cle, maintenant=maintenant, **self._coutures)
+                self.dernier = file.un_pas(connexion, self._incus, self._cle, maintenant=maintenant,
+                                           **{"progres": self._noter, **self._coutures})
             return self.dernier
         except Exception:  # noqa: BLE001 — le fil survit, l'erreur est comptée
             self.erreurs += 1
             return None
         finally:
+            self.progression.clear()        # une seule génération à la fois : ce pas est fini, sa progression n'a plus d'objet
             if connexion is not None:
                 connexion.close()
 

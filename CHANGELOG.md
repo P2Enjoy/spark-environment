@@ -3,6 +3,11 @@
 ## [Non publié]
 
 ### Ajouté
+- **SPK-164 (livraison A) — la marque de chaque instantané, « Vérifier » une génération, la dernière sauvegarde d'un Spark détruit.** `GET /v1/sparks/{nom}/backup` rend, pour chaque
+  instantané, sa **marque** (`sauvegarde` / `non_sauvegarde` / `en_cours` / `destination_en_panne`) et son détail — dérivée à chaque lecture, jamais stockée : **rien n'est vert avant que le
+  manifeste existe** — ; les octets envoyés pendant l'envoi (jamais un pourcentage). `POST /v1/sparks/{nom}/backup/verify` relit le manifeste et la taille de l'objet (cinq lignes, une
+  cause typée par écart, sans mot de passe, sans rien écrire). La réponse d'une destruction porte `last_backup`. L'onglet et la destruction suivent (B, C). Nommé dans le briefing de
+  l'agent et le runbook ; OP-57.
 - **SPK-163 (livraison B) — la destination dit sa panne, une fois, et son rétablissement, une fois.** `backup.degraded` et `backup.healed` sont émises **sur transition**, jamais
   à chaque tentative, avec **un rappel toutes les 24 h** tant que la panne dure ; elles entrent dans la liste fermée des alertes comme exception nommée du runtime
   (`notification.RUNTIME_NOTIFIABLES`). La destination bascule par la **sonde** (une ligne bloquante échoue) ou par **trois échecs d'envoi consécutifs, tous Sparks confondus** —

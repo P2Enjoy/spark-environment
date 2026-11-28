@@ -251,7 +251,7 @@ def test_parcours_complet_par_http(tmp_path):
     assert c.post("/v1/sparks/crm-production/apply").json()["state"] == "stopped"
     assert c.post("/v1/sparks/crm-production/start").json()["state"] == "running"
     assert c.post("/v1/sparks/crm-production/stop").json()["state"] == "stopped"
-    assert c.post("/v1/sparks/crm-production/delete").json() == {"deleted": "crm-production"}
+    assert c.post("/v1/sparks/crm-production/delete").json() == {"deleted": "crm-production", "last_backup": None}   # SPK-164 : jamais sauvegardé
     assert c.get("/v1/sparks").json()["sparks"] == []
 
 

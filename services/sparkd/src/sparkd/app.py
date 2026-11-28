@@ -46,6 +46,7 @@ from . import canaux as canaux_service
 from . import cible_sauvegarde as cible_service
 from . import sauvegarde_generation as generation_service
 from . import sauvegarde_file as file_service
+from . import sauvegarde_verification as verification_service
 from . import bootstrap as bootstrap_service
 from . import identity as identity_service
 from . import briefing as briefing_service
@@ -3140,8 +3141,33 @@ def create_app(config: Config) -> FastAPI:
             spark = connection.execute("SELECT id FROM spark WHERE name = ?", (name,)).fetchone()
             if spark is None:
                 raise HTTPException(status_code=404, detail={"error": "spark_not_found", "message": f"Le Spark « {name} » est introuvable."})
-            return {"coverage": generation_service.couverture(connection, spark["id"]),
-                    "generations": generation_service.lister(connection, spark["id"])}
+            couverture = generation_service.couverture(connection, spark["id"])
+            # La progression de l'envoi vit en mémoire du fil (§67.7) : des octets, jamais un pourcentage — l'estimation est une borne haute.
+            courante = couverture["current"]
+            if courante and courante["state"] == "en_cours":
+                octets = app.state.generateur.progression.get(courante["id"])
+                if octets is not None:
+                    courante["progress"] = {"bytes_sent": octets}
+            return {"coverage": couverture, "generations": generation_service.lister(connection, spark["id"])}
+
+    @app.post("/v1/sparks/{name}/backup/verify", tags=["sauvegarde externe"])
+    def verify_backup(name: str) -> dict:
+        """« Vérifier » la dernière sauvegarde d'un Spark : relit le manifeste et la taille de l'objet (§67.8, §67.10).
+
+        Un geste de LECTURE : aucun mot de passe, rien n'est écrit au bucket ni au registre hors la ligne de journal `backup.verify`
+        (qui ne notifie pas, §67.9). Un écart n'est pas une erreur de requête : il se rend en `200`, avec `ok: false` et la cause de chaque ligne.
+        """
+        try:
+            with registry() as connection:
+                return verification_service.verifier_generation(connection, _cle_de_forge(), name, audit_service.current_actor()[0])
+        except verification_service.VerificationError as erreur:
+            introuvable = "introuvable" in str(erreur)
+            vide = "rien à vérifier" in str(erreur)
+            raise HTTPException(status_code=404 if introuvable else 409, detail={
+                "error": "spark_not_found" if introuvable else ("backup_nothing_to_verify" if vide else "backup_state"),
+                "message": str(erreur)}) from erreur
+        except cible_service.CibleError as erreur:
+            raise _refus_sauvegarde(erreur) from erreur
 
     @app.get("/v1/backup/target", tags=["sauvegarde externe"])
     def read_backup_target() -> dict:
@@ -4656,6 +4682,9 @@ def create_app(config: Config) -> FastAPI:
                 # l'admission, et le seul recours était d'ouvrir la base à la
                 # main — ce que la console existe précisément pour éviter.
                 instance_absente = False
+                # §67.8 : la dernière sauvegarde du Spark est LUE avant la destruction — rien de destructif n'a encore eu lieu, et une
+                # génération vit aussi longtemps que son archive (§67.5) : elle survit à la ligne `spark`.
+                derniere_sauvegarde = generation_service.derniere_sauvegarde(connection, apres["id"])
                 try:
                     if apres["incus_name"]:
                         try:
@@ -4711,7 +4740,7 @@ def create_app(config: Config) -> FastAPI:
                     pass
                 # La ressource est rendue : la tranche doit peser moins (§32.2).
                 _reponderer_la_tranche(connection)
-                return {"deleted": name}
+                return {"deleted": name, "last_backup": derniere_sauvegarde}
 
             return service.by_name(connection, name)
 

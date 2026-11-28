@@ -1127,6 +1127,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sparks/{name}/backup/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify Backup
+         * @description « Vérifier » la dernière sauvegarde d'un Spark : relit le manifeste et la taille de l'objet (§67.8, §67.10).
+         *
+         *     Un geste de LECTURE : aucun mot de passe, rien n'est écrit au bucket ni au registre hors la ligne de journal `backup.verify`
+         *     (qui ne notifie pas, §67.9). Un écart n'est pas une erreur de requête : il se rend en `200`, avec `ok: false` et la cause de chaque ligne.
+         */
+        post: operations["verify_backup_v1_sparks__name__backup_verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sparks/{name}/bootstrap": {
         parameters: {
             query?: never;
@@ -3991,6 +4014,39 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    verify_backup_v1_sparks__name__backup_verify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -17474,6 +17474,18 @@ mène à sa récupération (§67.11).
   montre la progression — un instantané, puis « Sauvegarder maintenant » — et le bouton destructif reste celui du §6.23. Jamais de destruction différée. La réponse de la
   destruction porte `last_backup` (la dernière génération validée du Spark détruit, lue au registre : une génération vit aussi longtemps que son archive, §67.5).
 
+**Réalisé (SPK-164, livraison A)** : le service. `sauvegarde_generation.couverture` rend pour chaque instantané `mark` et `detail` (quatre marques, `None` tant que la destination
+n'est pas finalisée), la `destination` (état, visible, cause, depuis quand) et la génération `current` du Spark ; `GET /v1/sparks/{nom}/backup` y ajoute `progress.bytes_sent`
+pendant l'envoi (`Generateur.progression`, en mémoire, vidée à chaque pas) ; `sauvegarde_verification.verifier_generation` et `POST /v1/sparks/{nom}/backup/verify` : **cinq
+lignes** — G1 manifeste (présent, ouvert par la clé de sauvegarde, lisible), G2 identité (il nomme la génération du registre), G3 instantanés (ceux du manifeste sont ceux du registre),
+G4 export (présent), G5 taille (relue, égale à celle du registre ET à celle du manifeste) —, chacune avec sa cause typée et son remède ; ce qui dépend d'un manifeste illisible n'est pas
+jugé sans lui. Un écart est un `200` avec `ok: false` ; `404` (Spark inconnu), `409 backup_nothing_to_verify` (aucune génération validée), `409 backup_state` (destination ni saine ni dégradée).
+La réponse de `POST /v1/sparks/{nom}/delete` porte `last_backup` (`generation`, `spark_id`, `spark_name`, `committed_at`, `size_encrypted`, `key_id`, `snapshots` — ou `null`), lu AVANT la
+destruction. **Prouvé** : 25 preuves du registre seul (la priorité, la visibilité, rien n'est vert avant le manifeste, les formes d'horodatage), 14 contre un vrai MinIO où l'on abîme le
+bucket par lecture/écriture directe (export supprimé ou remplacé, manifeste supprimé, remplacé par du hasard, ou venu d'une autre génération, ou nommant une autre génération, registre
+divergent, S3 muet), 10 par l'API (marques de bout en bout, la progression observée pendant un envoi ralenti, « Vérifier » et ses refus, la destruction et la survie de la génération).
+**Reste à SPK-164** : l'onglet (B) et la destruction (C).
+
 ### 67.9 Le propriétaire est prévenu : journal et canaux
 
 Le §47.2 tient une liste **fermée**, et la sauvegarde externe y ajoute les gestes qui

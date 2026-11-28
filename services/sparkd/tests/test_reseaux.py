@@ -200,7 +200,7 @@ def test_supprimer_un_spark_emporte_ses_adhesions():
     c.post("/v1/networks", json={"name": "backoffice"})
     c.post("/v1/networks/backoffice/members", json={"spark": "web"})
     assert c.post("/v1/sparks/web/stop").status_code == 200
-    assert c.post("/v1/sparks/web/delete").json() == {"deleted": "web"}
+    assert c.post("/v1/sparks/web/delete").json() == {"deleted": "web", "last_backup": None}   # SPK-164 : jamais sauvegardé
     assert c.get("/v1/networks/backoffice").json()["members"] == []
     assert c.delete("/v1/networks/backoffice").status_code == 200
 

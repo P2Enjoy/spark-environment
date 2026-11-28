@@ -80,7 +80,7 @@ def test_une_instance_DEJA_ABSENTE_fait_reussir_la_suppression(tmp_path):
 
     reponse = client.post(f"/v1/sparks/{nom}/delete")
     assert reponse.status_code == 200, reponse.text
-    assert reponse.json() == {"deleted": nom}
+    assert reponse.json() == {"deleted": nom, "last_backup": None}   # SPK-164 : jamais sauvegardé
     assert client.get(f"/v1/sparks/{nom}").status_code == 404, "la ligne doit partir"
 
 

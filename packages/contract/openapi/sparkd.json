@@ -2667,6 +2667,51 @@
         ]
       }
     },
+    "/v1/sparks/{name}/backup/verify": {
+      "post": {
+        "description": "« Vérifier » la dernière sauvegarde d'un Spark : relit le manifeste et la taille de l'objet (§67.8, §67.10).\n\nUn geste de LECTURE : aucun mot de passe, rien n'est écrit au bucket ni au registre hors la ligne de journal `backup.verify`\n(qui ne notifie pas, §67.9). Un écart n'est pas une erreur de requête : il se rend en `200`, avec `ok: false` et la cause de chaque ligne.",
+        "operationId": "verify_backup_v1_sparks__name__backup_verify_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Verify Backup V1 Sparks  Name  Backup Verify Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Verify Backup",
+        "tags": [
+          "sauvegarde externe"
+        ]
+      }
+    },
     "/v1/sparks/{name}/bootstrap": {
       "get": {
         "description": "Relevé de l'amorçage. N'écrit RIEN (docs/DAT.md §42.7).\n\n@spec docs/BACKLOG.md#SPK-54 · docs/DAT.md §42.1, §42.6, §42.7\n\nDeux routes plutôt qu'une, et la séparation n'est pas décorative : on\npeut regarder sans agir. Faire de la détection l'effet de bord d'une\nécriture obligerait à amorcer pour savoir s'il y a lieu d'amorcer.",
