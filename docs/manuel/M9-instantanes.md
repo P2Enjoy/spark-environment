@@ -125,3 +125,45 @@ l'alerte : la suppression est définitive. Sans suppression, il dit simplement *
 - Pour l'instant, un échec de SLA **n'envoie pas d'alerte hors bande** : il se lit ici et au
   Journal.
 
+## Savoir si un instantané est aussi sauvegardé hors de la Forge
+
+Quand une destination de sauvegarde externe est en place ([M15](M15-sauvegarde-externe.md)), **chaque instantané** de l'onglet
+*Instantanés* porte, à côté de son nom, une marque **Sauvegarde externe**. Elle dit son état en toutes lettres — et par la forme de son
+icône : la couleur ne fait que le renforcer. Rien n'est affiché tant que la destination n'est pas finalisée.
+
+| Marque | Ce que cela veut dire |
+|---|---|
+| **✓ Sauvegardé** (vert) | une sauvegarde **complète et validée** de ce Spark existe sur le S3 et porte cet instantané. Elle n'est verte qu'une fois son **manifeste** écrit : rien n'est présenté comme sauvegardé avant. |
+| **✗ Non sauvegardé** (rouge) | aucune sauvegarde validée ne le porte encore : elle est **planifiée** (dix minutes après le dernier instantané), **en attente de place**, **en échec** (la cause et la prochaine tentative sont dites), ou **pas demandée**. |
+| **Sauvegarde en cours** (neutre) | une sauvegarde de ce Spark est en route : son étape (préparation, export, envoi, validation) et, pendant l'envoi, le nombre d'octets envoyés. **Jamais un pourcentage** : la taille totale n'est pas connue d'avance. |
+| **✗ Destination en panne** (rouge) | la destination est dégradée : la cause et depuis quand sont dites, avec un lien vers son état. |
+
+![Un instantané pris pendant une panne de la destination](images/m9-instantane-destination-en-panne.jpg)
+
+**Cliquer sur une marque** déplie son détail sous la ligne ; **Fermer** (ou la même marque) le replie, et le focus revient à la marque.
+
+- **Sur ✗ — « Sauvegarder maintenant ».** Le geste sauvegarde **le Spark entier** : tous ses instantanés en attente partent ensemble,
+  pas celui-ci seul — l'écran le dit. Après la demande, l'écran **relit** l'état : la marque ne change que lorsque la Forge le dit.
+
+  ![Un instantané planifié, et ce que fait « Sauvegarder maintenant »](images/m9-instantane-planifie.jpg)
+
+- **Sur « en cours ».** L'écran se relit tout seul tant que la sauvegarde court.
+
+  ![Une sauvegarde en cours : l'étape, sans pourcentage](images/m9-instantane-en-cours.jpg)
+
+- **Sur ✓ — le détail et « Vérifier ».** Le détail donne la génération, la date, la taille chiffrée et l'identifiant de la clé.
+  **« Vérifier »** relit sur le S3 le manifeste (présent, ouvert par la clé, lisible), son identité, la liste des instantanés qu'il porte,
+  l'objet d'export et sa **taille** — cinq lignes, G1 à G5, chacune avec sa cause et ce qu'il faut faire. C'est une lecture : elle ne
+  demande aucun mot de passe et ne modifie rien.
+
+  ![Une vérification qui constate un écart : l'objet d'export a disparu du S3](images/m9-instantane-ecart.jpg)
+
+  Un écart n'efface pas la marque : **le registre de la Forge garde la sauvegarde pour valide** tant qu'une nouvelle sauvegarde ne l'a
+  pas remplacée, et l'écran le dit. Relancez « Sauvegarder maintenant » pour en produire une autre.
+
+**Une coche globale** sous le titre de la section dit l'état du Spark : *À jour*, *En retard* (de N instantanés) ou *Jamais sauvegardé* ;
+un Spark sans instantané n'a rien à sauvegarder, et l'écran le dit au lieu d'écrire « à jour ».
+
+**Un instantané reste un instantané.** La sauvegarde externe est une archive du Spark entier sur un autre disque ; elle ne remplace ni
+la restauration d'un instantané ni sa suppression. Supprimer un instantané ne supprime pas la sauvegarde qui le porte.
+

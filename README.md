@@ -624,7 +624,7 @@ retour arrière. La marche à suivre complète, avec ses six vérifications, est
 **La destination S3 de la sauvegarde externe (SPK-161, `docs/DAT.md` §67).** `GET/PUT /v1/backup/target` et ses gestes
 (`verify`, `disable`, `enable`, `key/confirm`, `key/reveal`) : toute écriture exige un mot de passe propre, posé au premier usage ; une
 destination n'est enregistrée qu'après avoir passé la batterie V1–V12 ; la clé de sauvegarde se montre une fois, se retape, se
-réaffiche avec le mot de passe. L'onglet **Forge → Sauvegarde** de la console les porte (`docs/manuel/M15-sauvegarde-externe.md`). **Dès que la destination est saine, la Forge sauvegarde d'office** : un instantané déclenche, après 10 minutes de calme, un export chiffré du Spark (SPK-163) ; une génération se demande aussi par `POST /v1/sparks/<nom>/backup` (SPK-162). La console n'a pas encore de bouton ni de coche (SPK-164, SPK-165).
+réaffiche avec le mot de passe. L'onglet **Forge → Sauvegarde** de la console les porte (`docs/manuel/M15-sauvegarde-externe.md`). **Dès que la destination est saine, la Forge sauvegarde d'office** : un instantané déclenche, après 10 minutes de calme, un export chiffré du Spark (SPK-163) ; une génération se demande aussi par `POST /v1/sparks/<nom>/backup` (SPK-162). Chaque instantané porte, dans l'onglet **Instantanés** d'un Spark, la marque de sa sauvegarde externe (SPK-164, `docs/DAT.md` §67.8) et « Vérifier » relit une sauvegarde (`POST /v1/sparks/<nom>/backup/verify`) ; la fenêtre de gestion complète est à SPK-165.
 
 **Un compte par usage (SPK-119, `docs/DAT.md` §46.8).** Une clé à `permitopen` ne peut pas
 joindre une socket : le rebond vers les cellules et le secours de `sparkd` sont donc deux comptes,

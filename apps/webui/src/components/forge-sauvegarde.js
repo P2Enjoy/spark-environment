@@ -85,7 +85,7 @@ function date(iso, absence) {
  * essentiel n'est masqué). `anomaliesSeulement` sert la modale, où douze lignes noieraient la seule qui
  * explique le refus : on n'y garde que les échecs et les avertissements, et on compte le reste.
  */
-export function renderRapport(rapport, { anomaliesSeulement = false } = {}) {
+export function renderRapport(rapport, { anomaliesSeulement = false, libelle = 'Vérifications de la destination, de V1 à V12' } = {}) {
   if (!rapport?.verdicts?.length) {
     return '<p class="absence">Aucune vérification n’a encore été faite.</p>';
   }
@@ -114,7 +114,7 @@ export function renderRapport(rapport, { anomaliesSeulement = false } = {}) {
   if (!gardes.length) {
     return '<p class="absence">Aucune anomalie relevée.</p>';
   }
-  return `<ul class="rapport-liste" aria-label="Vérifications de la destination, de V1 à V12">${lignes}</ul>${reste}`;
+  return `<ul class="rapport-liste" aria-label="${echapper(libelle)}">${lignes}</ul>${reste}`;
 }
 
 // --- les avertissements de coquille ------------------------------------------------------------------------------------

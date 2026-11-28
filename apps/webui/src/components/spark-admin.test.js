@@ -1664,3 +1664,75 @@ test('le refus de la DÉCLARATION reste dans la modale, et seulement là', () =>
   assert.ok(!ligneDe(rendu, 'crm.example.com').includes('Domaine déjà pris.'));
   assert.ok(rendu.includes('Domaine déjà pris.'));
 });
+
+// --- SPK-164 · DAT §67.8 : la marque de sauvegarde externe de chaque instantané ---------------------------------------------------
+// @verifies docs/BACKLOG.md#SPK-164 · docs/DAT.md §67.8, §19.5 (l'instantané reste un instantané) · docs/DESIGN_SYSTEM.md §1.5
+
+const SAUV = (extra = {}) => ({
+  statut: 'ready', spark: SPARK.name, ouvert: null, occupe: false, verification: null, issue: null, erreur: null,
+  coverage: {
+    status: 'en_retard', late_snapshots: 1, current: null,
+    destination: { state: 'saine', visible: true, cause: null, since: null },
+    snapshots: [
+      { name: 'avant-changement', saved: true, mark: 'sauvegarde',
+        detail: { generation: 'g1', committed_at: '2026-08-19T11:00:00Z', size_encrypted: 4096, key_id: 'cle-aaaaaaaaaaaa' } },
+      { name: 'apres-migration', saved: false, mark: 'non_sauvegarde', detail: { raison: 'planifie', next_attempt_at: '2026-08-19T14:40:00Z' } },
+    ],
+  },
+  ...extra,
+});
+
+test('chaque instantané porte sa marque, à côté de son nom, et la coche globale vient sous le titre', () => {
+  const rendu = renderSnapshotsPanel(SPARK, INSTANTANES, ui(), SAUV());
+  assert.equal((rendu.match(/data-sauvegarde-marque=/g) ?? []).length, 2, 'une marque par instantané');
+  assert.ok(rendu.includes('data-sauvegarde-marque="avant-changement"') && rendu.includes('data-sauvegarde-marque="apres-migration"'));
+  assert.match(rendu, /<h2 id="titre-instantanes">Instantanés<\/h2>\s*<div class="sauvegarde-globale"/);
+  assert.match(rendu, /En retard : 1 instantané non sauvegardé/);
+  assert.match(rendu, /Sauvegardé/);
+  assert.match(rendu, /Non sauvegardé/);
+});
+
+test('les gestes existants de la ligne restent, et la marque est AVANT eux : le groupe d’actions garde sa place', () => {
+  const rendu = renderSnapshotsPanel(SPARK, INSTANTANES, ui(), SAUV());
+  const ligne = rendu.split('<li>')[1];
+  assert.ok(ligne.indexOf('data-sauvegarde-marque') < ligne.indexOf('class="actions-ligne"'));
+  assert.ok(ligne.includes('data-restaure') && ligne.includes('data-supprime-instantane'));
+});
+
+test('sans service lu (chargement, erreur, destination non finalisée), aucune marque — et l’écran le dit', () => {
+  const chargement = renderSnapshotsPanel(SPARK, INSTANTANES, ui(), { ...SAUV(), statut: 'loading' });
+  assert.ok(!chargement.includes('data-sauvegarde-marque') && chargement.includes('lecture en cours'));
+  const erreur = renderSnapshotsPanel(SPARK, INSTANTANES, ui(), { ...SAUV(), statut: 'error', erreur: 'indisponible' });
+  assert.ok(!erreur.includes('data-sauvegarde-marque') && erreur.includes('n’a pas pu être lu'));
+  const invisible = SAUV();
+  invisible.coverage.destination = { state: 'a_finaliser', visible: false };
+  invisible.coverage.snapshots.forEach((i) => { i.mark = null; i.detail = null; });
+  const rendu = renderSnapshotsPanel(SPARK, INSTANTANES, ui(), invisible);
+  assert.ok(!rendu.includes('data-sauvegarde-marque') && !rendu.includes('sauvegarde-globale'));
+});
+
+test('par défaut (aucune lecture), le panneau ne marque rien et ne prétend rien', () => {
+  const rendu = renderSnapshotsPanel(SPARK, INSTANTANES, ui());
+  assert.ok(!rendu.includes('data-sauvegarde-marque'));
+});
+
+test('le détail se déplie sous la ligne de l’instantané ouvert, et seulement sous elle', () => {
+  const rendu = renderSnapshotsPanel(SPARK, INSTANTANES, ui(), SAUV({ ouvert: 'apres-migration' }));
+  assert.equal((rendu.match(/class="sauvegarde-detail"/g) ?? []).length, 1);
+  const [premiere, seconde] = rendu.split('<li>').slice(1);
+  assert.ok(!premiere.includes('class="sauvegarde-detail"'));
+  assert.ok(seconde.includes('class="sauvegarde-detail"') && seconde.includes('data-sauvegarde-maintenant'));
+  assert.match(seconde, /aria-expanded="true"/);
+  assert.match(premiere, /aria-expanded="false"/);
+});
+
+test('l’instantané reste un instantané : le libellé de la section ne le rebaptise pas « sauvegarde »', () => {
+  const rendu = renderSnapshotsPanel(SPARK, INSTANTANES, ui(), SAUV({ ouvert: 'avant-changement' }));
+  assert.ok(rendu.includes('Prendre un instantané'));
+  assert.match(rendu, /l’instantané reste un instantané/);
+});
+
+test('la confirmation de suppression d’un instantané reste celle de §26.5 : la marque ne la remplace pas', () => {
+  const rendu = renderSnapshotsPanel(SPARK, INSTANTANES, ui({ confirming: { kind: 'snapshot-delete', id: 'apres-migration' } }), SAUV());
+  assert.ok(rendu.includes('data-confirme-suppression="apres-migration"'));
+});

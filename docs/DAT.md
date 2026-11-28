@@ -17484,7 +17484,16 @@ La réponse de `POST /v1/sparks/{nom}/delete` porte `last_backup` (`generation`,
 destruction. **Prouvé** : 25 preuves du registre seul (la priorité, la visibilité, rien n'est vert avant le manifeste, les formes d'horodatage), 14 contre un vrai MinIO où l'on abîme le
 bucket par lecture/écriture directe (export supprimé ou remplacé, manifeste supprimé, remplacé par du hasard, ou venu d'une autre génération, ou nommant une autre génération, registre
 divergent, S3 muet), 10 par l'API (marques de bout en bout, la progression observée pendant un envoi ralenti, « Vérifier » et ses refus, la destruction et la survie de la génération).
-**Reste à SPK-164** : l'onglet (B) et la destruction (C).
+**Réalisé (SPK-164, livraison B)** : l'onglet *Instantanés*. `instantane-sauvegarde.js` (fonctions pures : la marque, son détail, la coche globale, le rythme de
+suivi), `spark-admin.renderSnapshotsPanel` (une marque par ligne, le détail dans le flux), `app.js` (`chargerSauvegardeSpark`, `brancherSauvegardeSpark` : relecture du
+service après chaque geste, suivi toutes les 3 s tant qu'une sauvegarde court ou qu'une demande est proche, 15 s si elle attend ; une relecture qui ne change rien ne
+repeint pas), le seed (§67.13). **Prouvé** : 28 preuves du composant et 7 du panneau ; le parcours E2E, depuis la liste des Sparks, **pendant une vraie panne** (une
+croix « Destination en panne »), puis planifié, puis **« en cours » avec un S3 réellement gelé** (`docker pause` : le fil attend le S3, que son délai de lecture borne à
+30 s), puis ✓ sans rechargement, « Vérifier » conforme puis en écart quand l'objet est effacé du S3 sans passer par le produit ; le focus revient à la marque ; captures
+observées à 1440 px et 390 px. **Un défaut trouvé en produisant le seed** : « la dernière génération » d'un Spark se décidait à l'identifiant, qui ne se trie qu'à la
+seconde — deux générations de la même seconde se départageaient par un suffixe aléatoire ; l'ordre est désormais celui de la demande (`rowid`), prouvé par deux cas.
+**Limites dites** : la marque ne change pas sur un écart de « Vérifier » (le registre tient la sauvegarde pour valide ; l'écran le dit) ; « Vérifier » relit, il ne
+télécharge pas (la vérification en profondeur est à SPK-165). **Reste à SPK-164** : la destruction (C).
 
 ### 67.9 Le propriétaire est prévenu : journal et canaux
 
@@ -17688,8 +17697,12 @@ refus de la batterie V1–V11 : l'image épinglée démarre en 2 s, accepte `htt
 boucle locale, et se prête aux comptes restreints. **Ce que MinIO ne prouve pas** : le
 comportement d'un fournisseur réel (région imposée, redirections, limites de taille
 d'objet, sommes de contrôle). Le seed configure la destination par **la même API
-que l'écran** et couvre : un instantané ✓, un ✗ planifié, un en échec, un en cours, un
-Spark détruit et récupérable, une ancienne génération conservée.
+que l'écran** puis, **par les vrais chemins** (le fil de la Forge produit les générations, une panne est injectée dans le
+double d'Incus puis consommée, un Spark est vraiment détruit — jamais une ligne écrite en base), montre : un instantané ✓ et un ✗ planifié
+(`crm-production`), un ✗ en échec (`boutique`, cause `export`, reprise à 5 min : le fil du serveur de développement la rejouera, la
+croix deviendra ✓), un Spark détruit dont la sauvegarde reste (`archive-ete`). **Il ne montre pas** « en cours » — un export simulé dure
+des millisecondes et rien ne le retiendrait sans fabriquer un état : le parcours E2E le montre en **gelant réellement** le S3 —, ni une
+ancienne génération conservée (SPK-165).
 
 **`FakeIncus`** gagne `export_instance` et `import_instance` (§28), de sorte que la pile
 de développement joue le parcours entier sans Incus ; la preuve sur un **Incus réel** est

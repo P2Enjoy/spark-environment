@@ -10911,7 +10911,11 @@ qu'un export optimisé ZFS ne répète pas les blocs partagés avec les instanta
   de sortie nomme la sauvegarde et dit que la récupération n'est pas encore offerte par la console.
 - **Livraison A faite le 2026-11-28** : le service (marques et détail dérivés, destination, génération courante, progression en mémoire, `POST /v1/sparks/{nom}/backup/verify` en cinq
   lignes, `last_backup` dans la réponse d'une destruction) ; 25 preuves du registre seul, 14 contre un vrai MinIO abîmé par lecture/écriture directe, 10 par l'API ; contrat, briefing et
-  runbook de l'agent, OP-57. **Restent** : B (l'onglet *Instantanés*, le seed, M9, la règle SPK-DS) et C (la destruction).
+  runbook de l'agent, OP-57. **Livraison B faite le 2026-11-28** : l'onglet *Instantanés* (une marque par ligne aux quatre états, le détail dans le flux, la coche globale,
+  ✗ → « Sauvegarder maintenant », ✓ → détail et « Vérifier », le suivi qui relit tout seul), le seed (✓, ✗ planifié, ✗ échec par une panne réellement injectée, un Spark détruit
+  récupérable), M9 avec captures, SPK-DS-57 ; 35 preuves de composant, un parcours E2E depuis la liste des Sparks (S3 coupé, puis **gelé** pour « en cours »), captures
+  observées à 1440 px et 390 px ; un défaut corrigé (l'ordre des générations se lisait à l'identifiant, trié à la seconde). **Reste** : C (la destruction : la confirmation qui
+  liste les marques, « Prendre un dernier instantané et le sauvegarder », le message de sortie). Le seed ne montre pas « sauvegarde en cours » (voir DAT §67.13) : le E2E, si.
 
 ### [ ] SPK-165 · La fenêtre de gestion complète : inventaire, vérification, réglages, purge
 

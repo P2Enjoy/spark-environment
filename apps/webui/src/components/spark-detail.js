@@ -24,6 +24,7 @@
  */
 
 import { stateOf, formatBytes, formatBps, formatCpu, MEASURE, traduireMessage } from './tokens.js';
+import { SAUVEGARDE_INSTANTANES_VIDE } from './instantane-sauvegarde.js';
 import { renderRoutesPanel, renderKeysPanel, renderSnapshotsPanel,
          renderPortsPanel, ADMIN_VIDE } from './spark-admin.js';
 import { renderTerminal, TERMINAL_VIDE } from './spark-terminal.js';
@@ -1023,6 +1024,8 @@ export function renderSparkDetail({ status, spark = null, usage = null, routes =
                                     // SPK-186 · §75.10 : les sondes (`null` si leur lecture a échoué),
                                     // leur modale, et si un canal d'alerte est configuré (`null` : illisible).
                                     health = null, santeUi = SANTE_VIDE, canalAlerte = null, santeStandard = null,
+                                    // SPK-164 · §67.8 : la marque de sauvegarde externe de chaque instantané.
+                                    sauvegardeSpark = SAUVEGARDE_INSTANTANES_VIDE,
                                     catalogue = [], pools = null, cores = null,
                                     // SPK-109 · §57.3 : l'isolation, lue dans Incus.
                                     isolation = undefined,
@@ -1077,7 +1080,8 @@ export function renderSparkDetail({ status, spark = null, usage = null, routes =
     // SPK-183 · DESIGN_SYSTEM_APP.md SPK-DS-50 : la section du SLA vient AU-DESSUS de la
     // liste — un sujet de plus, donc une carte de plus (§5.4).
     instantanes: () => renderSlaSection(sla, slaUi, { fuseau })
-                       + renderSnapshotsPanel(spark, snapshots, admin),
+                       + renderSnapshotsPanel(spark, snapshots, admin,
+                                              sauvegardeSpark.spark === spark.name ? sauvegardeSpark : SAUVEGARDE_INSTANTANES_VIDE),
     // SPK-93 · §52.11 : la meme lecture que l'ecran de Forge, bornee a CE Spark
     // et comparee a SES quotas.
     mesures: () => renderSupervisionSpark(mesures),

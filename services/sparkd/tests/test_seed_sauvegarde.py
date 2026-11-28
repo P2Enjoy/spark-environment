@@ -1,4 +1,4 @@
-"""@verifies docs/BACKLOG.md#SPK-161 · docs/DAT.md §67.13 (le S3 de développement est un vrai S3 local ; le seed
+"""@verifies docs/BACKLOG.md#SPK-161, docs/BACKLOG.md#SPK-164 · docs/DAT.md §67.8 (le seed montre chaque marque, par les vrais chemins), §67.13 (le S3 de développement est un vrai S3 local ; le seed
            configure la destination PAR LA MÊME API que l'écran), §28.3 (les mêmes chemins que l'application),
            §28.6 (rejouable à l'identique) · CLAUDE.md §8 (un seed qui ne fabrique pas de trace censée représenter un
            processus réel), §3 (aucun réglage caché : une adresse passée en argument nommé, jamais une variable)
@@ -50,6 +50,47 @@ def test_avec_un_s3_le_seed_configure_la_destination_par_l_api_et_la_finalise(co
         assert TestClient(create_app(config)).get("/v1/backup/target").json()["state"] == "saine"
         # Le bucket est préparé par le seed (le S3 neuf n'en a pas), et rien d'autre n'y traîne que l'identité.
         assert client.get("/v1/audit", params={"limit": 200}).status_code == 200
+    finally:
+        s3.retirer(minio.nom)
+
+
+@pytest.mark.skipif(not (s3.docker_pret() and s3.image_presente(s3.IMAGE_MINIO)),
+                    reason="Docker et l'image MinIO épinglée (SPK-160) sont requis : le seed joue un vrai S3")
+def test_le_seed_montre_chaque_marque_par_les_vrais_chemins_et_garde_la_sauvegarde_d_un_spark_detruit(config):
+    """SPK-164 : un ✓ et un ✗ planifié (crm-production), un ✗ échec (boutique), un Spark détruit récupérable (archive-ete)."""
+    from sparkd.db import connect
+
+    s3.retirer("spk164-pytest-seed")
+    minio = s3.demarrer("spk164-pytest-seed")
+    try:
+        assert s3.vivant(minio)
+        compte = seed_module.run(config, s3_url=minio.url, s3_acces=s3.ADMIN[0], s3_secret=s3.ADMIN[1])
+        assert compte["sauvegardes"] >= 3, "crm-production, un autre Spark que la finalisation a fait sauvegarder, et archive-ete"
+        client = TestClient(create_app(config))
+
+        crm = client.get("/v1/sparks/crm-production/backup").json()["coverage"]
+        marques = {i["name"]: i for i in crm["snapshots"]}
+        assert {n: marques[n]["mark"] for n in ("avant-deploiement", "apres-migration", "apres-mise-a-jour")} == {
+            "avant-deploiement": "sauvegarde", "apres-migration": "sauvegarde", "apres-mise-a-jour": "non_sauvegarde"}
+        assert all(i["mark"] == "sauvegarde" for n, i in marques.items() if n != "apres-mise-a-jour"), "les instantanés du SLA sont couverts aussi"
+        assert marques["avant-deploiement"]["detail"]["size_encrypted"] > 3 * 1024 * 1024, "une génération réellement produite et chiffrée"
+        assert marques["apres-mise-a-jour"]["detail"]["raison"] == "planifie", "le calme de dix minutes retient la suivante"
+        assert crm["status"] == "en_retard" and crm["late_snapshots"] == 1
+
+        boutique = client.get("/v1/sparks/boutique/backup").json()
+        marque = {i["name"]: i for i in boutique["coverage"]["snapshots"]}["avant-soldes"]
+        assert marque["mark"] == "non_sauvegarde" and marque["detail"]["raison"] == "echec" and marque["detail"]["cause"] == "export"
+        assert marque["detail"]["next_attempt_at"], "la reprise est annoncée : la croix n'est pas définitive"
+        assert boutique["generations"][0]["state"] == "echouee" and boutique["generations"][0]["attempts"] == 1
+
+        with connect(config.database) as db:
+            # Un Spark détruit dont la sauvegarde reste (§67.5) : récupérable. La destruction n'a pas laissé de Spark.
+            assert db.execute("SELECT COUNT(*) FROM spark WHERE name = 'archive-ete'").fetchone()[0] == 0
+            restee = db.execute("SELECT * FROM backup_generation WHERE spark_name = 'archive-ete' AND state = 'validee'").fetchone()
+            assert restee is not None and restee["size_encrypted"] > 0
+            # Aucune trace fabriquée : la panne de « boutique » est une ligne du fil, avec sa cause, écrite par `executer`.
+            ligne = db.execute("SELECT * FROM audit_log WHERE action = 'backup.generation' AND result = 'error'").fetchone()
+            assert ligne is not None and "boutique" in ligne["message"]
     finally:
         s3.retirer(minio.nom)
 

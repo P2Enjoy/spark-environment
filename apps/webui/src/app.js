@@ -50,6 +50,7 @@ import { DEPOT_VIDE, libelleEngagement, libelleIndication }
 import { renderJournalForgePage, FILTRES_VIDES } from './components/forge-journal.js';
 import { ALERTES_VIDE, renderAlertes, renderApercu, saisieAlertes, saisieSmtp } from './components/forge-alertes.js';
 import { SAUVEGARDE_VIDE, renderSauvegarde, saisieConfig } from './components/forge-sauvegarde.js';
+import { SAUVEGARDE_INSTANTANES_VIDE, delaiDeSuivi } from './components/instantane-sauvegarde.js';
 import { PROPOSITIONS_FORGE_VIDE, renderPropositionsForge }
   from './components/forge-propositions.js';
 import { ongletsSparks, renderProjetsGestion, PROJETS_UI_VIDE, ADRESSE_GESTION,
@@ -178,6 +179,8 @@ const etat = { status: 'loading', sparks: [], usage: {}, error: null, forgeListe
                alertes: { ...ALERTES_VIDE },
                // SPK-161 · §67.10 : la destination de la sauvegarde externe.
                sauvegarde: { ...SAUVEGARDE_VIDE },
+               // SPK-164 · §67.8 : la marque de sauvegarde externe des instantanés d'UN Spark.
+               sauvegardeSpark: { ...SAUVEGARDE_INSTANTANES_VIDE },
                catalogue: { status: 'loading', images: [], error: null,
                             ui: { ...CATALOGUE_VIDE, values: { ...CATALOGUE_VIDE.values } } },
                // SPK-92 · §33.6 : ce que le DÉPÔT publie, lu à l'ouverture de la
@@ -400,6 +403,7 @@ function peindre() {
                             notes: etat.notes,
                             propositions: etat.propositions,
                             mesures: etat.mesures,
+                            sauvegardeSpark: etat.sauvegardeSpark,
                             ...etat.detail })
       : etat.route === 'projets'
       ? renderOnglets(ongletsSparks(etat.projets), ADRESSE_GESTION, 'Sections des Sparks')
@@ -717,6 +721,7 @@ function brancher() {
   brancherSla();
   brancherSante();
   brancherSauvegarde();
+  brancherSauvegardeSpark();
   brancherTerminal();
   brancherAmorcage();
   // §6.27 : le contrat de la modale est tenu à UN SEUL endroit — focus entrant,
@@ -4465,6 +4470,10 @@ async function chargerDetail(nom, facette = '') {
     etat.propositions = { ...PROPOSITIONS_VIDE, items: [], exclues: {},
                          secrets: {}, tls: {}, valeurs: {} };
   }
+  // SPK-164 · §67.8 : la marque de sauvegarde externe ne se lit que sur la facette qui la montre, APRÈS la peinture — la
+  // lecture du service n'a pas à retarder l'affichage des instantanés eux-mêmes.
+  if (facette === 'instantanes' && etat.status === 'ready') chargerSauvegardeSpark(nom);
+  else arreterSuiviSauvegardeSpark();
   if (facette === 'notes' && etat.status === 'ready') {
     await chargerNotes(nom);
     peindre();
@@ -5901,6 +5910,113 @@ async function chargerAlertes() {
 }
 
 // --- SPK-161 · l'onglet « Sauvegarde externe » (docs/DAT.md §67.6, §67.10) ----------------------------------------
+
+// --- SPK-164 · la marque « Sauvegarde externe » de chaque instantané (docs/DAT.md §67.8) --------------------------------------
+
+let minuterieSauvegardeSpark = null;
+
+function arreterSuiviSauvegardeSpark() {
+  clearTimeout(minuterieSauvegardeSpark);
+  minuterieSauvegardeSpark = null;
+}
+
+/** La lecture appartient à l'écran qui l'a demandée : un chargement tardif ne se peint pas sous un autre Spark ni sur une autre facette. */
+const lectureToujoursUtile = (nom) => etat.route === 'detail' && etat.spark?.name === nom && etat.facette === 'instantanes';
+
+/**
+ * Lit `GET /v1/sparks/{nom}/backup` : les marques et leur détail viennent du SERVICE, l'écran n'en calcule aucune (DESIGN_SYSTEM.md §1.2).
+ * `silencieux` : une relecture de suivi, qui ne repeint que si quelque chose a changé — sans quoi un suivi toutes les 3 s repeindrait
+ * la page pour rien, au risque de gêner une saisie.
+ *
+ * @spec docs/BACKLOG.md#SPK-164 · docs/DAT.md §67.8 · docs/DESIGN_SYSTEM.md §6.13 (chargement, erreur : dits), §14.3 (le focus ne se perd pas)
+ */
+async function chargerSauvegardeSpark(nom, { silencieux = false } = {}) {
+  const avant = etat.sauvegardeSpark;
+  if (!silencieux || avant.spark !== nom) {
+    etat.sauvegardeSpark = { ...SAUVEGARDE_INSTANTANES_VIDE, statut: 'loading', spark: nom };
+    peindre();
+  }
+  try {
+    const corps = await api(`/v1/sparks/${encodeURIComponent(nom)}/backup`);
+    if (!lectureToujoursUtile(nom)) return;
+    const courant = etat.sauvegardeSpark;
+    if (silencieux && courant.statut === 'ready'
+        && JSON.stringify(courant.coverage) === JSON.stringify(corps.coverage)) {
+      suivreSauvegardeSpark(nom);
+      return;
+    }
+    etat.sauvegardeSpark = { ...courant, statut: 'ready', spark: nom, coverage: corps.coverage, erreur: null };
+  } catch (erreur) {
+    if (!lectureToujoursUtile(nom)) return;
+    etat.sauvegardeSpark = { ...etat.sauvegardeSpark, statut: 'error', spark: nom, erreur: erreur.message };
+  }
+  peindre();
+  suivreSauvegardeSpark(nom);
+}
+
+/** Tant qu'une sauvegarde court ou qu'une demande est proche, l'écran relit vite ; une attente lointaine, lentement : jamais un état deviné. */
+function suivreSauvegardeSpark(nom) {
+  arreterSuiviSauvegardeSpark();
+  const s = etat.sauvegardeSpark;
+  const delai = delaiDeSuivi(s.coverage?.current);
+  if (!delai || s.statut !== 'ready') return;
+  minuterieSauvegardeSpark = setTimeout(() => {
+    if (lectureToujoursUtile(nom)) chargerSauvegardeSpark(nom, { silencieux: true });
+  }, delai);
+}
+
+/** Le refus RÉEL du serveur, mot pour mot, ou la phrase qui dit qu'il n'en a pas donné (DESIGN_SYSTEM.md §1.3, §1.5 bis). */
+const refusDuService = (corps, statut) => corps?.detail?.message ?? corps?.message
+  ?? `La Forge a répondu ${statut ?? '?'} sans donner de raison.`;
+
+/**
+ * Les commandes de la marque : ouvrir/fermer le détail, « Sauvegarder maintenant », « Vérifier ». Aucune n'est optimiste : l'issue
+ * se dit à côté du geste, et l'écran relit ensuite l'état du service.
+ *
+ * @spec docs/BACKLOG.md#SPK-164 · docs/DAT.md §67.8 (cliquer sur ✗ engage « Sauvegarder maintenant » ; sur ✓ : le détail et
+ *       « Vérifier ») · docs/DESIGN_SYSTEM.md §14.3 (le focus revient à la commande qui a ouvert le détail)
+ */
+function brancherSauvegardeSpark() {
+  const nom = etat.spark?.name;
+  for (const bouton of racine.querySelectorAll('[data-sauvegarde-marque]')) {
+    bouton.addEventListener('click', () => {
+      const instantane = bouton.dataset.sauvegardeMarque;
+      etat.sauvegardeSpark = { ...etat.sauvegardeSpark, issue: null, verification: null,
+                               ouvert: etat.sauvegardeSpark.ouvert === instantane ? null : instantane };
+      peindre();
+    });
+  }
+  racine.querySelector('[data-sauvegarde-ferme]')?.addEventListener('click', () => {
+    const instantane = etat.sauvegardeSpark.ouvert;
+    etat.sauvegardeSpark = { ...etat.sauvegardeSpark, ouvert: null, issue: null, verification: null };
+    peindre();
+    racine.querySelector(`[data-sauvegarde-marque="${CSS.escape(instantane ?? '')}"]`)?.focus();
+  });
+  racine.querySelector('[data-sauvegarde-maintenant]')?.addEventListener('click', async () => {
+    if (!nom) return;
+    etat.sauvegardeSpark = { ...etat.sauvegardeSpark, occupe: true, issue: null };
+    peindre();
+    const { ok, statut, corps } = await appel('POST', `/v1/sparks/${encodeURIComponent(nom)}/backup`);
+    if (!lectureToujoursUtile(nom)) return;
+    etat.sauvegardeSpark = { ...etat.sauvegardeSpark, occupe: false, issue: ok
+      ? { ton: 'success', texte: 'Sauvegarde demandée : elle part maintenant et couvre le Spark entier.' }
+      : { ton: 'danger', texte: refusDuService(corps, statut) } };
+    peindre();
+    // L'écran relit l'état du service : la marque ne change que lorsque le SERVICE le dit.
+    await chargerSauvegardeSpark(nom, { silencieux: true });
+  });
+  racine.querySelector('[data-sauvegarde-verifie]')?.addEventListener('click', async () => {
+    if (!nom) return;
+    etat.sauvegardeSpark = { ...etat.sauvegardeSpark, occupe: true, issue: null, verification: null };
+    peindre();
+    const { ok, statut, corps } = await appel('POST', `/v1/sparks/${encodeURIComponent(nom)}/backup/verify`);
+    if (!lectureToujoursUtile(nom)) return;
+    etat.sauvegardeSpark = { ...etat.sauvegardeSpark, occupe: false,
+      verification: ok ? corps : null,
+      issue: ok ? null : { ton: 'danger', texte: refusDuService(corps, statut) } };
+    peindre();
+  });
+}
 
 /**
  * Charge la destination, et si un canal d'alerte veille (une destination dégradée n'est vue hors de cette

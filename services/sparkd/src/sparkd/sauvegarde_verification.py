@@ -42,7 +42,7 @@ def verifier_generation(connection: sqlite3.Connection, cle_forge: bytes, nom: s
     if spark is None:
         raise VerificationError(f"Le Spark « {nom} » est introuvable.")
     g = connection.execute(
-        "SELECT * FROM backup_generation WHERE spark_id = ? AND state = 'validee' ORDER BY id DESC LIMIT 1", (spark["id"],)).fetchone()
+        "SELECT * FROM backup_generation WHERE spark_id = ? AND state = 'validee' ORDER BY rowid DESC LIMIT 1", (spark["id"],)).fetchone()
     if g is None:
         raise VerificationError(f"Aucune sauvegarde validée de « {nom} » : il n'y a rien à vérifier.")
     l = connection.execute("SELECT * FROM backup_target WHERE id = 1").fetchone()

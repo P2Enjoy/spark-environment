@@ -16443,3 +16443,18 @@ comparer les chaînes entières aurait donné un faux « en cours » pour un ins
 (3) « Vérifier » est une LECTURE qui peut échouer de plusieurs façons distinctes, donc cinq lignes, chacune avec sa cause (`manifeste_absent`, `manifeste_illisible`, `identite`, `instantanes`, `export_absent`,
 `taille`, `destination`) plutôt qu'un booléen ; un manifeste d'une autre génération ne s'ouvre pas — le chiffrement le lie à SA génération —, ce que la preuve établit en le substituant ;
 (4) `last_backup` est lu AVANT la destruction : si la lecture échouait, ce serait avant que rien de destructif n'ait eu lieu. Aucune migration, aucune variable.
+
+**SPK-164, livraison B faite (2026-11-28).** L'onglet *Instantanés*. Ce que la production du seed et du parcours a révélé : (1) **l'ordre des générations** — « la dernière » et « la
+postérieure à la dernière validée » se lisaient à l'identifiant, trié à la seconde ; le seed produit plusieurs générations en moins d'une seconde, et la planifiée d'un Spark a été
+jugée antérieure à la validée de la même seconde (donc « aucune demande ») une fois sur deux. Les deux preuves ont rougi avant la correction (`rowid`, l'ordre de la demande) ; (2) le seed
+croyait servir « la génération de crm-production » alors que la finalisation avait demandé **une génération par Spark à instantané non couvert** — l'injection de panne tombait sur un
+autre Spark : le seed sert d'abord tout ce qui est dû, puis demande ce qu'il veut démontrer ; (3) **« en cours »** n'est ni seedable ni observable avec un export simulé qui dure des
+millisecondes : plutôt que de le fabriquer, le parcours E2E **gèle réellement le S3** (`docker pause`) — le fil attend, son délai de lecture (30 s) borne l'attente, la marque dit « en
+cours » et l'étape —, puis le dégèle et voit la marque verdir sans rechargement. Le seed dit qu'il ne montre pas cet état. Choix : un écart de « Vérifier » ne change pas la marque (le
+registre tient la sauvegarde pour valide), mais le détail le dit — un vert contredit sans explication serait un faux. Capture observée : les liens héritaient du bleu du navigateur et
+l'état déplié ne se voyait pas sans le bloc ; corrigés (teinte de marque, contour).
+Observé en jouant la campagne complète à 23 h 47 (heure de Paris), **sans rapport avec SPK-164 et laissé tel quel** : le parcours « un certificat qui ne vient pas dit pourquoi… » attend
+`jusqu’à hh:mm:ss`, or l'écran écrit « jusqu’à le 29 novembre à 00:21:24 » quand la limite de débit tombe le lendemain — la preuve échoue entre 23 h et minuit (rouge reproduit seul, `make e2e-un`),
+et la phrase de l'écran est fautive (« jusqu'à le » pour « jusqu'au »). À reprendre dans une tâche à part : corriger la phrase, accepter la forme datée dans la preuve.
+Le parcours « l'onglet Santé montre les sondes… » a échoué une fois dans la campagne (« Aucun relevé pour l'instant ») et passe seul : probablement une course avec le premier relevé des sondes (hypothèse non vérifiée : elle ne s'est pas reproduite).
+

@@ -386,11 +386,17 @@ def _generation_courante(connection: sqlite3.Connection, spark_id: str, derniere
     """Le TRAVAIL d'un Spark : sa génération la plus récente qui n'est pas validée, postérieure à la dernière validée.
 
     Un échec plus ancien que la dernière génération validée n'est plus le travail du Spark : elle l'a dépassé.
+
+    **« Postérieure » se lit à l'ORDRE DE LA DEMANDE (`rowid`), jamais à l'identifiant** : un identifiant se trie à la seconde, et
+    deux générations de la même seconde ne se départagent que par un suffixe ALÉATOIRE — les ordonner par identifiant désignait au
+    hasard « la dernière ». Un Spark n'a qu'une demande ouverte à la fois (la base le tient) et la Forge ne produit qu'une génération à
+    la fois : l'ordre d'insertion est celui des demandes, et celui des validations.
     """
     ligne = connection.execute(
         "SELECT id, state, step, requested_at, started_at, attempts, error_cause, error_message, next_attempt_at "
-        "FROM backup_generation WHERE spark_id = ? AND state IN ('planifiee', 'en_cours', 'echouee') AND id > ? "
-        "ORDER BY id DESC LIMIT 1", (spark_id, derniere_id or "")).fetchone()
+        "FROM backup_generation WHERE spark_id = ? AND state IN ('planifiee', 'en_cours', 'echouee') "
+        "AND rowid > COALESCE((SELECT rowid FROM backup_generation WHERE id = ?), 0) "
+        "ORDER BY rowid DESC LIMIT 1", (spark_id, derniere_id)).fetchone()
     return dict(ligne) if ligne else None
 
 
@@ -437,7 +443,7 @@ def couverture(connection: sqlite3.Connection, spark_id: str) -> dict:
     """
     derniere = connection.execute(
         "SELECT id, committed_at, size_encrypted, key_id FROM backup_generation WHERE spark_id = ? AND state = 'validee' "
-        "ORDER BY id DESC LIMIT 1", (spark_id,)).fetchone()
+        "ORDER BY rowid DESC LIMIT 1", (spark_id,)).fetchone()
     instantanes = [dict(r) for r in connection.execute(
         "SELECT id, incus_name AS name, created_at FROM snapshot WHERE spark_id = ? ORDER BY created_at, id", (spark_id,))]
     couverts = {r[0] for r in connection.execute(
@@ -470,7 +476,7 @@ def derniere_sauvegarde(connection: sqlite3.Connection, spark_id: str) -> dict |
     """
     g = connection.execute(
         "SELECT id, spark_id, spark_name, committed_at, size_encrypted, key_id FROM backup_generation "
-        "WHERE spark_id = ? AND state = 'validee' ORDER BY id DESC LIMIT 1", (spark_id,)).fetchone()
+        "WHERE spark_id = ? AND state = 'validee' ORDER BY rowid DESC LIMIT 1", (spark_id,)).fetchone()
     if g is None:
         return None
     return {"generation": g["id"], "spark_id": g["spark_id"], "spark_name": g["spark_name"], "committed_at": g["committed_at"],
@@ -485,7 +491,7 @@ def lister(connection: sqlite3.Connection, spark_id: str, limite: int = 50) -> l
         "SELECT id, state, step, origin, requested_at, started_at, committed_at, size_plain, size_encrypted, key_id, "
         "incus_version, zfs_version, spark_state, error_cause, error_message, attempts, next_attempt_at, "
         "(SELECT COUNT(*) FROM backup_generation_snapshot s WHERE s.generation_id = g.id) AS snapshots "
-        "FROM backup_generation g WHERE spark_id = ? ORDER BY id DESC LIMIT ?", (spark_id, limite))]
+        "FROM backup_generation g WHERE spark_id = ? ORDER BY rowid DESC LIMIT ?", (spark_id, limite))]
 
 
 # --- le fil : une génération à la fois ------------------------------------------------------------------------------------------

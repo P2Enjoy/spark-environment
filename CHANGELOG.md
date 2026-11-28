@@ -3,6 +3,13 @@
 ## [Non publié]
 
 ### Ajouté
+- **SPK-164 (livraison B) — l'onglet *Instantanés* dit la sauvegarde externe de chaque instantané.** À côté de chaque instantané, une marque **Sauvegarde externe** : *Sauvegardé* (vert),
+  *Non sauvegardé* (rouge), *Sauvegarde en cours* (neutre), *Destination en panne* (rouge) — une icône ET un mot, jamais la couleur seule, **jamais de vert par anticipation**. Un
+  clic déplie le détail dans le flux : ✓ la génération, la date, la taille, la clé et **Vérifier** (cinq lignes G1–G5, une cause par écart) ; ✗ la raison (planifié, échec avec sa cause,
+  attente de place, destination désactivée…) et **Sauvegarder maintenant**, avec la phrase qui dit que le geste couvre le Spark entier ; en cours, l'étape et les octets envoyés
+  (jamais un pourcentage). Une coche globale par Spark (*À jour* · *En retard* · *Jamais sauvegardé*). L'écran se relit tout seul tant qu'une sauvegarde court. Le seed montre ✓, ✗ planifié,
+  ✗ échec (panne réellement injectée) et un Spark détruit récupérable. **Défaut corrigé** : « la dernière génération » d'un Spark se décidait à l'identifiant, trié à la seconde — deux
+  générations de la même seconde se départageaient au hasard ; l'ordre est celui de la demande. Manuel M9, SPK-DS-57.
 - **SPK-164 (livraison A) — la marque de chaque instantané, « Vérifier » une génération, la dernière sauvegarde d'un Spark détruit.** `GET /v1/sparks/{nom}/backup` rend, pour chaque
   instantané, sa **marque** (`sauvegarde` / `non_sauvegarde` / `en_cours` / `destination_en_panne`) et son détail — dérivée à chaque lecture, jamais stockée : **rien n'est vert avant que le
   manifeste existe** — ; les octets envoyés pendant l'envoi (jamais un pourcentage). `POST /v1/sparks/{nom}/backup/verify` relit le manifeste et la taille de l'objet (cinq lignes, une

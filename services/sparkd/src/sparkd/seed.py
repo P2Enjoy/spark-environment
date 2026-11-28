@@ -1196,6 +1196,95 @@ def _declarer_sauvegarde(client: TestClient, url: str, acces: str, secret: str) 
     return {"sauvegarde": 1}
 
 
+def _declarer_marques_de_sauvegarde(app, client: TestClient) -> dict[str, int]:
+    """De quoi montrer chaque marque de l'onglet Instantanés (SPK-164, docs/DAT.md §67.8) — par les VRAIS chemins.
+
+    @spec docs/BACKLOG.md#SPK-164 · docs/DAT.md §67.8, §28.3 (les mêmes chemins que l'application) · CLAUDE.md §8
+
+    Rien n'est écrit en base : une génération est PRODUITE par le fil de la Forge (ici, l'instance en cours du seed, pas
+    le fil du serveur de développement), une panne est INJECTÉE dans le double d'Incus puis consommée — la génération échoue
+    par la route qui échouerait en production —, un Spark est vraiment détruit. La finalisation de la destination a demandé,
+    comme en production, une génération pour **chaque** Spark à instantané non couvert : le seed les sert toutes d'abord.
+    Ce que le registre montre ensuite :
+
+    - **✓ sauvegardé** et **✗ planifié** sur `crm-production` : ses deux instantanés d'origine sont couverts par une
+      génération validée, le troisième, pris ensuite, attend les dix minutes de calme ;
+    - **✗ échec** sur `boutique` : l'export a échoué (cause `export`), la reprise est à 5 minutes — le fil du serveur de
+      développement la rejouera, et la croix deviendra ✓ : c'est le comportement réel, pas une simulation figée ;
+    - un **Spark détruit, récupérable** : `archive-ete`, dont la dernière sauvegarde survit à sa destruction (§67.5).
+
+    **Ce que le seed ne montre PAS** : « sauvegarde en cours ». Un export simulé dure des millisecondes, et rien ne le
+    retiendrait jusqu'à l'ouverture de l'écran sans fabriquer un état ; le parcours E2E le montre en ralentissant réellement
+    l'envoi.
+    """
+    incus, generateur = app.state.incus, app.state.generateur
+    generateur._coutures = {**generateur._coutures, "espace_libre": lambda: 10**15}   # le disque de la machine de développement n'est pas le sujet
+    incus.export_octets = 3 * MIO
+    validees = 0
+
+    def servir() -> list[dict]:
+        """Sert au fil de la Forge TOUT ce qui est dû, la plus ancienne demande d'abord."""
+        rendus: list[dict] = []
+        for _ in range(50):
+            resultat = generateur.un_pas()
+            if resultat is None:
+                return rendus
+            rendus.append(resultat)
+        raise SeedError("sauvegarde : le fil de la Forge n'a pas fini de servir les demandes du seed")
+
+    def produire(nom: str) -> dict:
+        """« Sauvegarder maintenant », puis le fil : la génération du Spark nommé (seule demande due)."""
+        _attendu(client.post(f"/v1/sparks/{nom}/backup"), 202, quoi=f"sauvegarde : la demande de « {nom} »")
+        rendus = servir()
+        if len(rendus) != 1:
+            raise SeedError(f"sauvegarde : la génération de « {nom} » devait être la seule due : {rendus}")
+        return rendus[0]
+
+    try:
+        # ✓ : la finalisation a demandé une génération pour chaque Spark à instantané non couvert.
+        premiers = servir()
+        validees += sum(1 for r in premiers if r.get("etat") == "validee")
+        if validees < 1:
+            raise SeedError(f"sauvegarde : la finalisation devait faire sauvegarder « crm-production » : {premiers}")
+        # ✗ planifié : un instantané PRIS APRÈS, que le calme de dix minutes retient.
+        _attendu(client.post("/v1/sparks/crm-production/snapshots", json={"name": "apres-mise-a-jour"}), 201,
+                 quoi="sauvegarde : l'instantané pris après la sauvegarde")
+
+        # ✗ échec : l'export de « boutique » est refusé par Incus — la panne est injectée, puis consommée.
+        _attendu(client.post("/v1/sparks/boutique/snapshots", json={"name": "avant-soldes"}), 201,
+                 quoi="sauvegarde : l'instantané de « boutique »")
+        incus.fail_next["export_instance"] = "Incus a refusé l'export (panne injectée par le seed)."
+        echec = produire("boutique")
+        if echec.get("etat") != "echouee":
+            raise SeedError(f"sauvegarde : la génération de « boutique » devait échouer pour être démontrée : {echec}")
+
+        # Un Spark détruit, dont la dernière sauvegarde reste.
+        _attendu(client.post("/v1/sparks", json={"name": "archive-ete", "image": "images:debian/13", "cpu_mode": "shared",
+                                                  "cpu_reservation": 0.25, "memory_bytes": 256 * MIO, "storage_bytes": 2 * GIO,
+                                                  "network_bps": 10 * MBIT}), 201, quoi="sauvegarde : le Spark à détruire")
+        _attendu(client.post("/v1/sparks/archive-ete/apply"), 200, quoi="sauvegarde : l'application du Spark à détruire")
+        _attendu(client.post("/v1/sparks/archive-ete/snapshots", json={"name": "dernier-etat"}), 201,
+                 quoi="sauvegarde : l'instantané du Spark à détruire")
+        validee = produire("archive-ete")
+        if validee.get("etat") != "validee":
+            raise SeedError(f"sauvegarde : « archive-ete » devait être sauvegardé avant sa destruction : {validee}")
+        validees += 1
+        detruit = _attendu(client.post("/v1/sparks/archive-ete/delete"), 200, quoi="sauvegarde : la destruction du Spark").json()
+        if not detruit.get("last_backup"):
+            raise SeedError("sauvegarde : la destruction aurait dû nommer la dernière sauvegarde du Spark détruit")
+    finally:
+        incus.export_octets = 0
+        incus.fail_next.pop("export_instance", None)
+
+    # `crm-production` porte aussi les instantanés du SLA (SPK-182) : couverts eux aussi, ils ne sont pas l'objet de cette vérification.
+    marques = {i["name"]: i["mark"] for i in client.get("/v1/sparks/crm-production/backup").json()["coverage"]["snapshots"]}
+    attendues = {"avant-deploiement": "sauvegarde", "apres-migration": "sauvegarde", "apres-mise-a-jour": "non_sauvegarde"}
+    soldes = {i["name"]: i["mark"] for i in client.get("/v1/sparks/boutique/backup").json()["coverage"]["snapshots"]}
+    if {n: marques.get(n) for n in attendues} != attendues or soldes.get("avant-soldes") != "non_sauvegarde":
+        raise SeedError(f"sauvegarde : les marques de démonstration ne sont pas celles attendues : {marques} · {soldes}")
+    return {"sauvegardes": validees}      # les Sparks dont une génération a été VALIDÉE (dont `archive-ete`, détruit ensuite)
+
+
 def run(config: Config | None = None, *, s3_url: str | None = None, s3_acces: str = S3_DEV_ACCES,
         s3_secret: str = S3_DEV_SECRET) -> dict[str, int]:
     """Recrée le registre et le peuple. Rejouable à l'identique (§28.6).
@@ -1230,6 +1319,8 @@ def run(config: Config | None = None, *, s3_url: str | None = None, s3_acces: st
     # SPK-161 · §67.13 : la destination de sauvegarde, contre le vrai S3 local quand on en donne l'adresse.
     if s3_url:
         compte.update(_declarer_sauvegarde(client, s3_url, s3_acces, s3_secret))
+        # SPK-164 · §67.8 : les marques de l'onglet Instantanés, par les vrais chemins.
+        compte.update(_declarer_marques_de_sauvegarde(app, client))
     return compte
 
 
@@ -1263,7 +1354,7 @@ def main(argv: list[str] | None = None) -> int:
         f"{compte['refus']} refus d'admission réel, "
         f"{compte.get('proteges', 0)} Spark protégé, "
         f"{compte.get('mesures', 0)} relevés d'usage, "
-        + ("destination de sauvegarde externe configurée (S3 local)."
+        + (f"destination de sauvegarde externe configurée (S3 local), {compte.get('sauvegardes', 0)} sauvegardes produites."
            if compte.get("sauvegarde") else "sans destination de sauvegarde externe (aucun S3 local fourni).")
     )
     return 0

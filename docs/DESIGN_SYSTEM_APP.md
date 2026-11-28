@@ -2321,6 +2321,49 @@ sa cause, son remède et depuis quand — jamais une pastille rouge seule.
 dans le premier champ modifiable et revient à la commande qui a ouvert la modale, retrouvée par son type ; les états portent leur
 libellé ; aucun débordement horizontal à 390 px (assertion de mesure dans le parcours).
 
+### SPK-DS-57 · La marque « Sauvegarde externe » d'un instantané : une icône et un mot, quatre états, un détail dans le flux
+
+**Date** : 2026-11-28 · **Règles communes appliquées** : §1.2 (l'écran n'est pas l'autorité), §1.3 (pas de succès simulé), §1.5 (la couleur
+ne porte pas seule), §6.8 (pastilles), §6.13 (chargement, erreur), §6.22 (le détail vit dans le flux), §8.1, §10 (Lucide) · SPK-DS-29
+(jamais de vert par anticipation), SPK-DS-26 (un texte que le produit ne vérifie pas le dit) · `docs/DAT.md` §67.8 ·
+`docs/manuel/M9-instantanes.md`
+
+**Où.** Dans la ligne de chaque instantané de l'onglet *Instantanés* d'un Spark, entre la date et le groupe d'actions : un **bouton**
+(`bouton bouton--compact`) qui porte une **icône Lucide** (coche, croix, cercle en rotation ; trait de 2 px, 14 px, `aria-hidden`) ET un
+**libellé** (*Sauvegardé*, *Non sauvegardé*, *Sauvegarde en cours*, *Destination en panne*). La teinte renforce, elle ne porte jamais :
+vert `success-soft` pour le seul *Sauvegardé*, rouge `danger-soft` pour les deux croix, neutre pour *en cours* — **jamais de vert par
+anticipation**. L'état déplié se voit par un **contour** (`aria-expanded="true"`), pas par une couleur de plus. Le nom accessible dit de
+quoi il s'agit (« Sauvegarde externe de l'instantané avant : sauvegardé ») et contient le libellé visible.
+
+**L'écran ne calcule aucune marque.** Elle vient du service (`GET /v1/sparks/{nom}/backup`) : une marque verte exige un manifeste, que seul
+le service peut constater. Rien ne s'affiche tant que la destination n'est pas finalisée ; chargement et erreur se **disent** (l'erreur
+ajoute que les instantanés ne disent rien de leur sauvegarde plutôt que de laisser croire qu'il n'y en a pas).
+
+**Le détail se déplie dans le flux**, sous la ligne, pleine largeur, sur le fond neutre des lignes survolées (§6.22 : ni voile ni piège de
+focus). *Sauvegardé* : génération, date, taille chiffrée, clé, puis **Vérifier** ; *Non sauvegardé* : la raison en clair (planifié, échec avec
+sa cause typée et le message du serveur tel quel, attente de place, pris pendant une sauvegarde, destination désactivée, aucune demande),
+puis **Sauvegarder maintenant** et la phrase qui dit que ce geste couvre **le Spark entier**, pas l'instantané seul ; *en cours* : l'étape et,
+si connus, les octets envoyés — **jamais un pourcentage**, et l'écran dit pourquoi ; *destination en panne* : la cause, depuis quand, le lien
+vers l'état de la destination. Un geste dit son issue **à côté de lui** (`role="status"` pour un succès, `role="alert"` pour un refus), et
+l'écran **relit** ensuite le service : aucune marque n'est changée par optimisme.
+
+**« Vérifier »** rend le rapport en **liste** (SPK-DS-56) — G1 à G5, verdict en toutes lettres, cause, « À faire ». Quand il constate un écart,
+la marque **reste verte** (le registre tient la sauvegarde pour valide) et le détail le **dit** : un vert qui contredirait le rapport sans
+explication serait un faux (§1.3).
+
+**La coche globale** vient sous le titre de la section : *À jour* (succès), *En retard : N instantanés non sauvegardés* ou *Jamais
+sauvegardé* (accent — un risque, pas une panne), *Rien à sauvegarder : aucun instantané* (neutre : un Spark sans instantané n'est pas « à
+jour »). Une destination dégradée ou désactivée se dit juste dessous, avec le lien.
+
+**Accessibilité.** Tout se fait au clavier (le parcours E2E ouvre une marque par Entrée, ferme le détail par Entrée sur *Fermer*, et le focus
+**revient à la marque**). La progression se lit en `aria-live="polite"`. L'icône tournante de *en cours* ne tourne que si l'utilisateur n'a pas
+demandé moins de mouvement (`prefers-reduced-motion`). À 390 px les marques passent à la ligne avec leur actions, sans défilement horizontal.
+
+**Écarts constatés à la capture et corrigés** : les liens du détail héritaient du bleu du navigateur (désormais la teinte de marque), et l'état
+déplié ne se voyait que par la présence du bloc.
+
+Preuves observées : `e2e/captures/spk164-instantane-destination-en-panne.jpg`, `-planifie`, `-en-cours`, `-verifie`, `-verifie-mobile`, `-ecart`.
+
 ### SPK-DS-E01 · Pas de Tailwind
 
 **Date** : 2026-08-19

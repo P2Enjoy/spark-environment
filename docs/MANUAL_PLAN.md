@@ -126,9 +126,11 @@ SPK-114, SPK-115, SPK-131, SPK-132, SPK-150.
 ## M9 · Sauvegarder et restaurer
 
 La différence entre un instantané et une sauvegarde, et pourquoi elle compte le
-jour où le pool de stockage est perdu. Procédure de restauration complète.
+jour où le pool de stockage est perdu. Procédure de restauration complète. La marque
+« Sauvegarde externe » de chaque instantané : ses quatre états, ce que fait « Sauvegarder
+maintenant » (le Spark entier, pas l'instantané seul) et ce que « Vérifier » relit.
 
-Unités : SPK-13.
+Unités : SPK-13, SPK-164.
 
 ## M10 · Supprimer un Spark
 

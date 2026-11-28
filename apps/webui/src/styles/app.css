@@ -1644,3 +1644,38 @@ textarea.controle { resize: vertical; }
 .sla-autre__champs .champ { margin: 0; }
 .sla-autre__champs .controle { width: 5rem; }
 #sla-autre-champs[hidden], #sla-autre-refus[hidden] { display: none; }
+
+/* --- SPK-164 · SPK-DS-57 : la marque « Sauvegarde externe » de chaque instantané (DESIGN_SYSTEM.md §1.5, §6.8, §6.22) ---------
+   Un bouton dans la ligne : une icône (forme) ET un libellé (texte) disent l'état ; la teinte n'est qu'un renfort. Seule la marque
+   « sauvegardé » est verte — jamais de vert par anticipation (SPK-DS-29). Le détail s'ouvre dans le flux, pleine largeur. */
+.marque-sauvegarde { gap: var(--space-1); font-weight: 600; }
+.marque-sauvegarde--success { background: var(--color-success-soft); color: var(--color-success-on-soft); border-color: transparent; }
+.marque-sauvegarde--danger  { background: var(--color-danger-soft);  color: var(--color-danger-on-soft);  border-color: transparent; }
+.marque-sauvegarde--neutral { background: var(--color-hover);        color: var(--color-text-2); }
+.marque-sauvegarde:hover { filter: brightness(0.96); }
+.icone-marque { flex: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .marque-sauvegarde--neutral .icone-marque { animation: rotation-marque 1.2s linear infinite; }
+}
+@keyframes rotation-marque { to { transform: rotate(360deg); } }
+
+/* L'état déplié se VOIT sans la couleur : un contour (§1.5). Les liens de la section prennent la teinte de marque, lisible sur le fond du détail. */
+.marque-sauvegarde[aria-expanded="true"] { box-shadow: inset 0 0 0 2px currentColor; }
+.sauvegarde-globale a, .sauvegarde-detail a { color: var(--color-brand); }
+
+.sauvegarde-globale { margin: 0 0 var(--space-3); }
+.sauvegarde-globale p { margin: 0; }
+.sauvegarde-globale p + p { margin-top: var(--space-1); }
+
+.liste-administrable > li > .sauvegarde-detail { flex-basis: 100%; margin-top: var(--space-2); }
+.sauvegarde-detail {
+  padding: var(--space-3); border-radius: var(--radius-sm);
+  background: var(--color-hover); color: var(--color-ink);
+}
+.sauvegarde-detail p { margin: 0; }
+.sauvegarde-detail > * + * { margin-top: var(--space-2); }
+.sauvegarde-detail__def { margin: 0; }
+.sauvegarde-detail__def .technique { overflow-wrap: anywhere; }
+.sauvegarde-detail__issue--danger { color: var(--color-danger-on-soft); font-weight: 600; }
+.sauvegarde-detail__issue--success { color: var(--color-success-on-soft); font-weight: 600; }
+.sauvegarde-detail__verification { border-top: 1px solid var(--color-border); padding-top: var(--space-2); }

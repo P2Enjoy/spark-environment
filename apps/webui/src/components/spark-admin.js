@@ -50,6 +50,7 @@
 
 import { formatBytes } from './tokens.js';
 import { badgeSla } from './sla-view.js';
+import { SAUVEGARDE_INSTANTANES_VIDE, renderMarque, renderDetailMarque, renderSauvegardeGlobale } from './instantane-sauvegarde.js';
 import { renderModale } from './modale.js';
 
 const echapper = (v) =>
@@ -1521,11 +1522,22 @@ export function renderBlockedRestore(refusal) {
   </div>`;
 }
 
-/** Instantanés. `stateful` n'est pas proposé : il échoue sur cette Forge (§19.3). */
-export function renderSnapshotsPanel(spark, snapshots = [], ui = ADMIN_VIDE) {
+/**
+ * Instantanés. `stateful` n'est pas proposé : il échoue sur cette Forge (§19.3).
+ *
+ * @spec docs/BACKLOG.md#SPK-164 · docs/DAT.md §67.8 : chaque instantané porte, à côté de son nom, la marque de sa sauvegarde externe
+ *       — rendue par `instantane-sauvegarde.js` d'après ce que le SERVICE dit —, et une coche globale du Spark vient sous le titre.
+ *       Le libellé garde la distinction du §19.5 : l'instantané reste un instantané.
+ */
+export function renderSnapshotsPanel(spark, snapshots = [], ui = ADMIN_VIDE, sauv = SAUVEGARDE_INSTANTANES_VIDE) {
+  const parNom = new Map((sauv.statut === 'ready' ? sauv.coverage?.snapshots ?? [] : []).map((i) => [i.name, i]));
   const lignes = snapshots.length
-    ? `<ul class="liste-administrable">${snapshots.map((s) => {
+    ? `<ul class="liste-administrable">${snapshots.map((s, indice) => {
         const nom = s.incus_name;
+        const info = parNom.get(nom);
+        const ouvert = sauv.ouvert === nom && Boolean(info?.mark);
+        const marque = renderMarque(info, nom, indice, ouvert);
+        const detail = ouvert ? renderDetailMarque(info, nom, indice, sauv, { courante: sauv.coverage?.current ?? null }) : '';
         const taille = s.size_bytes != null ? ` — ${formatBytes(s.size_bytes)}` : '';
         const confirmeSuppression = ui.confirming?.kind === 'snapshot-delete' && ui.confirming.id === nom
           ? `<div class="confirmation" role="group" aria-label="Confirmer la suppression">
@@ -1556,10 +1568,11 @@ export function renderSnapshotsPanel(spark, snapshots = [], ui = ADMIN_VIDE) {
         // du nom. Un instantané manuel ne change pas.
         return `<li><span class="technique">${echapper(nom)}</span>${badgeSla(s)}` +
           `<span class="absence"> — ${echapper(formatDate(s.created_at))}${echapper(taille)}</span>` +
+          marque +
           `<span class="actions-ligne">` +
           `<button type="button" class="bouton bouton--compact" data-restaure="${echapper(nom)}">Restaurer</button>` +
           `<button type="button" class="bouton bouton--compact" data-supprime-instantane="${echapper(nom)}">Supprimer</button>` +
-          `</span>${confirmeSuppression}${confirmeRestauration}${bloque}</li>`;
+          `</span>${detail}${confirmeSuppression}${confirmeRestauration}${bloque}</li>`;
       }).join('')}</ul>`
     : '<p class="absence">Aucun instantané.</p>';
 
@@ -1582,6 +1595,7 @@ export function renderSnapshotsPanel(spark, snapshots = [], ui = ADMIN_VIDE) {
   return `
 <section class="carte bloc" aria-labelledby="titre-instantanes">
   <h2 id="titre-instantanes">Instantanés</h2>
+  ${renderSauvegardeGlobale(sauv)}
   ${lignes}
   ${declencheur('snapshot', 'Prendre un instantané')}
   ${modale}

@@ -215,3 +215,30 @@ def test_les_horodatages_de_formes_differentes_se_comparent_a_la_seconde(db):
     generation(db, "g1", "en_cours", debut="2026-11-28T10:30:00Z", etape="export")
     m, _ = marques(db)
     assert m == {"avant": "en_cours", "apres": "non_sauvegarde"}
+
+
+# --- l'ordre des générations : celui de la demande, jamais celui d'un suffixe aléatoire -----------------------------------------------
+
+
+def test_deux_generations_de_la_meme_seconde_se_departagent_par_l_ordre_de_la_demande_pas_par_leur_suffixe(db):
+    """Les identifiants se trient par le temps, à la seconde : deux générations de la même seconde ne se départagent que par un suffixe
+    ALÉATOIRE. Les ordonner par identifiant désignait au hasard « la dernière » — vu en produisant le seed (une génération planifiée
+    jugée antérieure à la validée de la même seconde, donc « aucune demande »)."""
+    instantane(db, "a", "2026-11-28T10:00:00Z")
+    instantane(db, "b", "2026-11-28T10:00:05Z")
+    generation(db, "g20261128T100000Z-zzzzzz", "validee", couvre=["a"], validee_le="2026-11-28T10:00:03Z", octets=1)
+    generation(db, "g20261128T100000Z-aaaaaa", "planifiee", prochaine="2026-11-28T10:10:00Z")
+    m, c = marques(db)
+    assert c["last_generation"] == "g20261128T100000Z-zzzzzz"
+    assert c["current"] is not None and c["current"]["id"] == "g20261128T100000Z-aaaaaa", "la planifiée est POSTÉRIEURE : elle a été demandée après"
+    assert m == {"a": "sauvegarde", "b": "non_sauvegarde"} and c["snapshots"][1]["detail"]["raison"] == "planifie"
+
+
+def test_la_derniere_validee_est_la_derniere_demandee_meme_quand_les_suffixes_disent_l_inverse(db):
+    instantane(db, "a", "2026-11-28T10:00:00Z")
+    instantane(db, "b", "2026-11-28T10:00:01Z")
+    generation(db, "g20261128T100000Z-zzzzzz", "validee", couvre=["a"], validee_le="2026-11-28T10:00:03Z")
+    generation(db, "g20261128T100000Z-aaaaaa", "validee", couvre=["a", "b"], validee_le="2026-11-28T10:00:04Z")
+    m, c = marques(db)
+    assert c["last_generation"] == "g20261128T100000Z-aaaaaa", "la seconde demandée est la dernière"
+    assert m == {"a": "sauvegarde", "b": "sauvegarde"} and c["status"] == "a_jour"

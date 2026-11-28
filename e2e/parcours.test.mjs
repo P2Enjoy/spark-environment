@@ -8422,7 +8422,46 @@ async function portLibre() {
   return port;
 }
 
+/** Lit (sans rien écrire) que chaque Spark à instantanés est couvert par une génération validée : la finalisation les a demandées (§67.7). */
+async function attendreSauvegardesAJour() {
+  const limite = Date.now() + 90_000;
+  for (;;) {
+    const noms = (await pile.lireSparkd('/v1/sparks')).corps.sparks.map((s) => s.name);
+    let enRetard = 0;
+    for (const nom of noms) {
+      const c = (await pile.lireSparkd(`/v1/sparks/${encodeURIComponent(nom)}/backup`)).corps?.coverage;
+      if (c && c.snapshots.length > 0 && c.late_snapshots > 0) enRetard += 1;
+    }
+    if (enRetard === 0) return;
+    assert.ok(Date.now() < limite, `${enRetard} Spark(s) ne sont pas encore couverts : la finalisation ne les a pas sauvegardés`);
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+}
+
+/** Sparks → crm-production → Instantanés, PAR LES LIENS, jusqu'à ce que la coche globale du Spark soit lue. */
+async function ouvrirInstantanesDeCrm() {
+  await page.click('nav a[href="#/sparks"]');
+  await page.waitForSelector('tbody a', { timeout: 20000 });
+  await page.click('tbody a:has-text("crm-production")');
+  await page.waitForSelector('.entete-entite', { timeout: 10000 });
+  await page.click('.onglet[href$="/instantanes"]');
+  await page.waitForSelector('.onglet[href$="/instantanes"][aria-current="page"]', { timeout: 10000 });
+  await page.waitForSelector('[data-sauvegarde-globale]', { timeout: 20000 });
+}
+
+/** Prend un instantané par la modale de l'onglet — le geste de l'exploitant. */
+async function prendreUnInstantane(nom) {
+  await page.click('[data-ouvre="snapshot"]');
+  await page.waitForSelector('#instantane-nom', { timeout: 10000 });
+  await page.fill('#instantane-nom', nom);
+  await page.click('dialog.modale[open] [data-engage="snapshot"]');
+  await page.waitForSelector('dialog.modale[open]', { state: 'detached', timeout: 20000 });
+}
+
 test('la sauvegarde externe : de l’état vide à une destination finalisée, contre un vrai S3, depuis l’accueil', async () => {
+  // @verifies docs/BACKLOG.md#SPK-164 · docs/DAT.md §67.8 (la marque de chaque instantané : en panne, planifié, en cours — un S3 réellement gelé —,
+  //           sauvegardé ; « Vérifier » et son écart ; le geste n'est pas par instantané ; le focus revient à la marque) ·
+  //           docs/DESIGN_SYSTEM_APP.md SPK-DS-57 · docs/DESIGN_SYSTEM.md §1.5 (la couleur ne porte pas seule), §14.3
   // @verifies docs/BACKLOG.md#SPK-163 · docs/DAT.md §67.9 (la destination dégradée se dit, avec sa cause et depuis quand ; le S3 coupé puis relancé)
   // @verifies docs/BACKLOG.md#SPK-161 · docs/DAT.md §67.6 (configurer, vérifier, le mot de passe de garde à chaque
   //           geste), §67.4 (la clé montrée une fois, retapée, réaffichée), §67.10 (l'état vide et la modale
@@ -8624,6 +8663,9 @@ test('la sauvegarde externe : de l’état vide à une destination finalisée, c
       assert.equal((await pile.lireSparkd('/v1/backup/target')).corps.state, 'saine', 'revérifiée avant d’être déclarée saine');
 
       // --- 11 ter. Le S3 est COUPÉ : la destination se dit dégradée — sa cause, depuis quand —, puis se rétablit ---
+      // Les générations que la finalisation a demandées (§67.7) sont produites AVANT la coupure : on le constate (lecture seule),
+      // sans quoi la panne tomberait sur une génération en route et le parcours dépendrait de la course.
+      await attendreSauvegardesAJour();
       docker('stop', nom);
       await page.click('[data-sauvegarde-ouvre="verifier"]');
       await modale.waitFor({ timeout: 10000 });
@@ -8638,6 +8680,37 @@ test('la sauvegarde externe : de l’état vide à une destination finalisée, c
       assert.equal((await pile.lireSparkd('/v1/backup/target')).corps.state, 'degradee');
       assert.ok(await page.locator('.avertissement[role="status"]').count() >= 1, 'un avertissement de coquille, jamais role=alert');
       await capturer('spk163-sauvegarde-degradee', { hauteur: 1500 });
+
+      // --- 11 quater. SPK-164 · docs/DAT.md §67.8 : pendant la panne, les instantanés d'un Spark DISENT leur sauvegarde ---
+      // Depuis la liste, comme un exploitant : Sparks → crm-production → Instantanés. Aucune adresse n'est tapée.
+      await ouvrirInstantanesDeCrm();
+      assert.match(await page.locator('[data-sauvegarde-globale]').innerText(), /Sauvegarde externe[\s\S]*À jour/,
+        'tout ce qui existait avant la panne est couvert : la coche globale le dit');
+      assert.match(await page.locator('[data-sauvegarde-globale]').innerText(), /Destination dégradée : connexion/);
+      // Une marque par instantané : ceux que le registre porte à cet instant (les parcours précédents en ont supprimé).
+      const nbMarques = await page.locator('[data-sauvegarde-marque]').count();
+      const attendus = (await pile.lireSparkd('/v1/sparks/crm-production/snapshots')).corps.snapshots.length;
+      assert.ok(attendus >= 1 && nbMarques === attendus, `une marque par instantané (${attendus} au registre), pas ${nbMarques}`);
+      assert.equal(await page.locator('.marque-sauvegarde--success').count(), nbMarques, 'tous sauvegardés avant la panne');
+      assert.ok((await page.locator('.marque-sauvegarde--success').first().innerText()).includes('Sauvegardé'),
+        'la marque dit son état en TEXTE, pas par la seule couleur (§1.5)');
+      // Un instantané pris PENDANT la panne : la destination dégradée l'accepte, et la croix dit pourquoi elle n'est pas verte.
+      await prendreUnInstantane('pendant-la-panne');
+      const panne = page.locator('[data-sauvegarde-marque="pendant-la-panne"]');
+      await panne.waitFor({ timeout: 20000 });
+      assert.match(await panne.innerText(), /Destination en panne/);
+      assert.ok(await panne.evaluate((el) => el.classList.contains('marque-sauvegarde--danger')));
+      assert.equal(await panne.getAttribute('aria-expanded'), 'false');
+      await panne.click();
+      const detailPanne = page.locator('.sauvegarde-detail');
+      await detailPanne.waitFor({ timeout: 10000 });
+      assert.match(await detailPanne.innerText(), /Destination dégradée : connexion/);
+      assert.equal(await panne.getAttribute('aria-expanded'), 'true');
+      await capturer('spk164-instantane-destination-en-panne', { hauteur: 1300 });
+      // Le lien du détail MÈNE à la destination : c'est par lui que le parcours retourne sur la Forge pour la rétablir.
+      await page.click('.sauvegarde-detail a[href="#/forge/sauvegarde"]');
+      await page.waitForSelector('[data-sauvegarde-ouvre="verifier"]', { timeout: 20000 });
+
       docker('start', nom);
       assert.ok(minioVivant(port, 60), 'MinIO doit revenir');
       await page.click('[data-sauvegarde-ouvre="verifier"]');
@@ -8648,6 +8721,85 @@ test('la sauvegarde externe : de l’état vide à une destination finalisée, c
       await page.waitForSelector('text=Saine', { timeout: 15000 });
       assert.equal((await pile.lireSparkd('/v1/backup/target')).corps.state, 'saine', 'rétablie : l\'écran montre l\'état RELU');
       assert.equal(await page.locator('text=La destination ne répond plus comme attendu').count(), 0, 'l\'avertissement s\'efface avec sa cause');
+
+      // --- 11 quinquies. La destination est rétablie : l'instantané pris pendant la panne attend sa sauvegarde, puis l'obtient ---
+      await ouvrirInstantanesDeCrm();
+      const attente = page.locator('[data-sauvegarde-marque="pendant-la-panne"]');
+      await attente.waitFor({ timeout: 20000 });
+      assert.match(await attente.innerText(), /Non sauvegardé/, 'rétablie : la croix n\'est plus « destination en panne »');
+      assert.match(await page.locator('[data-sauvegarde-globale]').innerText(), /En retard : 1 instantané non sauvegardé/);
+      // Au clavier : Entrée ouvre le détail, « Fermer » le ferme et le focus REVIENT à la marque (§14.3).
+      await attente.focus();
+      await page.keyboard.press('Enter');
+      await page.locator('.sauvegarde-detail').waitFor({ timeout: 10000 });
+      assert.match(await page.locator('.sauvegarde-detail').innerText(), /Planifié\.[\s\S]*La sauvegarde part vers/);
+      assert.match(await page.locator('.sauvegarde-detail').innerText(), /Spark entier[\s\S]*pas celui-ci seul/,
+        'le geste n\'est pas par instantané, et l\'écran le dit');
+      await capturer('spk164-instantane-planifie', { hauteur: 1300 });
+      await page.locator('[data-sauvegarde-ferme]').focus();
+      await page.keyboard.press('Enter');
+      await page.locator('.sauvegarde-detail').waitFor({ state: 'detached', timeout: 10000 });
+      assert.equal(await page.evaluate(() => document.activeElement?.dataset?.sauvegardeMarque), 'pendant-la-panne',
+        'le focus revient à la marque qui a ouvert le détail');
+
+      // « Sauvegarder maintenant » alors que le S3 est GELÉ (`docker pause`) : la génération part, et la marque dit « en cours » —
+      // un état RÉEL (le fil attend le S3, que son délai de lecture borne à 30 s), pas un état simulé.
+      docker('pause', nom);
+      try {
+        await attente.click();
+        await page.click('[data-sauvegarde-maintenant]');
+        await page.waitForSelector('.sauvegarde-detail__issue--success', { timeout: 10000 });
+        assert.match(await page.locator('.sauvegarde-detail__issue').innerText(), /Sauvegarde demandée/);
+        await page.waitForFunction(() => /Sauvegarde en cours/.test(
+          document.querySelector('[data-sauvegarde-marque="pendant-la-panne"]')?.textContent ?? ''), null, { timeout: 25000 });
+        const enCours = page.locator('[data-sauvegarde-marque="pendant-la-panne"]');
+        assert.ok(await enCours.evaluate((el) => el.classList.contains('marque-sauvegarde--neutral')), 'ni verte ni rouge : un état en train de se faire');
+        if (await page.locator('.sauvegarde-detail').count() === 0) await enCours.click();
+        await page.locator('.sauvegarde-detail').waitFor({ timeout: 10000 });
+        assert.match(await page.locator('.sauvegarde-detail').innerText(), /Sauvegarde en cours — étape : /);
+        assert.doesNotMatch(await page.locator('.sauvegarde-detail').innerText(), /%/, 'jamais un pourcentage');
+        assert.equal((await pile.lireSparkd('/v1/sparks/crm-production/backup')).corps.coverage.current.state, 'en_cours',
+          'le service dit la même chose que l\'écran');
+        await capturer('spk164-instantane-en-cours', { hauteur: 1300 });
+      } finally {
+        docker('unpause', nom);
+      }
+      assert.ok(minioVivant(port, 60), 'MinIO doit reprendre');
+      // La génération aboutit : la marque devient verte QUAND le service le dit — l'écran se relit tout seul, sans rechargement.
+      await page.waitForFunction(() => /Sauvegardé/.test(
+        document.querySelector('[data-sauvegarde-marque="pendant-la-panne"]')?.textContent ?? ''), null, { timeout: 60000 });
+      assert.match(await page.locator('[data-sauvegarde-globale]').innerText(), /À jour/);
+      assert.equal((await pile.lireSparkd('/v1/sparks/crm-production/backup')).corps.coverage.status, 'a_jour');
+
+      // ✓ : le détail dit la génération, la date, la taille, la clé ; « Vérifier » relit le manifeste et la taille de l'objet.
+      const coche = page.locator('[data-sauvegarde-marque="pendant-la-panne"]');
+      if ((await coche.getAttribute('aria-expanded')) !== 'true') await coche.click();
+      await page.locator('.sauvegarde-detail').waitFor({ timeout: 10000 });
+      const detailOk = await page.locator('.sauvegarde-detail').innerText();
+      assert.match(detailOk, /Sauvegardé le 2026-/);
+      assert.match(detailOk, /Génération\s+g\d{8}T\d{6}Z-[0-9a-f]{6}/);
+      assert.match(detailOk, /Taille chiffrée/);
+      assert.match(detailOk, /Clé de sauvegarde\s+[0-9a-f]{12}/);
+      assert.match(detailOk, /l’instantané reste un instantané/, 'le §19.5 : l\'archive n\'est pas l\'instantané');
+      await page.click('[data-sauvegarde-verifie]');
+      await page.waitForSelector('.sauvegarde-detail__verification', { timeout: 30000 });
+      const verifie = await page.locator('.sauvegarde-detail__verification').innerText();
+      assert.match(verifie, /Conforme/);
+      for (const g of ['G1', 'G2', 'G3', 'G4', 'G5']) assert.match(verifie, new RegExp(g));
+      await capturer('spk164-instantane-verifie', { hauteur: 1500 });
+      await capturer('spk164-instantane-verifie-mobile', { largeur: 390, hauteur: 2200 });
+
+      // Un OBJET DISPARU du S3 (on l'efface par le S3, sans passer par le produit) : « Vérifier » le DIT, avec sa cause.
+      jouerMc(port, "mc find l/archives-e2e --name 'export.enc' --path '*crm-production*' --exec 'mc rm {}' >/dev/null");
+      await page.click('[data-sauvegarde-verifie]');
+      await page.waitForFunction(() => /Écart constaté/.test(
+        document.querySelector('.sauvegarde-detail__verification')?.textContent ?? ''), null, { timeout: 30000 });
+      const ecart = await page.locator('.sauvegarde-detail__verification').innerText();
+      assert.match(ecart, /G4[\s\S]*Export[\s\S]*Échec[\s\S]*export_absent/);
+      assert.match(ecart, /À faire :[\s\S]*Sauvegarder maintenant/);
+      await capturer('spk164-instantane-ecart', { hauteur: 1500 });
+      // Aucune marque n'a changé de couleur sur une simple vérification : la coche se relit à la génération, pas à l'humeur.
+      assert.equal(await page.locator('[data-sauvegarde-marque="pendant-la-panne"]').innerText().then((t) => /Sauvegardé/.test(t)), true);
 
       // --- 12. Le journal dit les gestes, sans clé ni secret ni mot de passe ---
       const journal = (await pile.lireSparkd('/v1/audit?limit=100')).corps;
