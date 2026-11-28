@@ -16474,3 +16474,8 @@ autre Forge qui partage le bucket — un geste destructif sur ce qu'une autre Fo
 générations à chaque ouverture — coûteux, et inutile : dates, tailles et identifiants sont dans les clés et les métadonnées) ; la vérification en profondeur est un travail de la file **jamais concurrent d'une
 génération** (écarté : un fil de plus — deux transferts lourds simultanés sur un lien partagé). Les décisions sont persistées AVANT le code, par un commit dédié.
 
+**SPK-165, livraison A faite (2026-11-29).** Les réglages et la purge. Deux écarts de preuve vus en l'écrivant : (1) le test du plafond de débit échouait en `echouee` — des parts de 1 Mio sont refusées par le S3
+(`EntityTooSmall` : une part non finale fait au moins 5 Mio, SPK-160) ; les parts sont de 5 Mio et l'export de 11 Mio ; (2) la purge est volontairement **registre d'abord, S3 ensuite, registre encore** : le manifeste est
+supprimé, la génération passe `supprimee` AVANT que l'export ne soit touché — une panne au milieu ne laisse jamais une génération « validée » dont le manifeste n'existe plus. Décision tenue : une Forge ne
+purge que ses générations (une ligne `distante` n'est jamais trouvée), et la frappe du nom est appliquée par le serveur — l'écran seul ne suffit pas (CLAUDE.md §10).
+

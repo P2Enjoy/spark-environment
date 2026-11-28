@@ -124,6 +124,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/backup/purge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Purge Backup
+         * @description La purge (SPK-165, §67.10) : une génération, ou toutes celles d'un Spark. DEUX barrières côté serveur — le mot de passe de garde
+         *     (`403`) ET la frappe du nom du Spark (`422`) —, jamais l'écran seul. Une Forge ne purge que ses générations ; une génération en cours,
+         *     jamais (`409`). Le manifeste d'abord. Journalisée et notifiée (`backup.purge`).
+         */
+        post: operations["purge_backup_v1_backup_purge_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/backup/target": {
         parameters: {
             query?: never;
@@ -225,6 +247,26 @@ export interface paths {
          * @description Réaffiche la clé de sauvegarde. Gardée, **journalisée et notifiée** : c'est le seul geste qui la rend.
          */
         post: operations["reveal_backup_key_v1_backup_target_key_reveal_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/backup/target/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Settings Backup Target
+         * @description Le plafond de débit de l'envoi (SPK-165, §67.10). Gardé : `403` sans le mot de passe, `422` pour une valeur hors bornes.
+         */
+        put: operations["settings_backup_target_v1_backup_target_settings_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2187,6 +2229,43 @@ export interface operations {
             };
         };
     };
+    purge_backup_v1_backup_purge_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_backup_target_v1_backup_target_get: {
         parameters: {
             query?: never;
@@ -2365,6 +2444,43 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    settings_backup_target_v1_backup_target_settings_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
             content: {
                 "application/json": {
                     [key: string]: unknown;

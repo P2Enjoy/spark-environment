@@ -408,6 +408,31 @@ def desactiver(connection: sqlite3.Connection, mot: str, acteur: str | None) -> 
     return etat(connection)
 
 
+#: Le plafond de débit de l'envoi, en Mbit/s : `0` = illimité. Une borne haute pour refuser une faute de frappe, pas une politique.
+PLAFOND_MAX_MBIT = 100_000
+
+
+def regler_plafond(connection: sqlite3.Connection, mot: str, mbit: object, acteur: str | None) -> dict:
+    """Le plafond de débit de l'envoi (§67.6, §67.10). Gardé ; vaut dès la génération suivante ; ne notifie pas (§67.9).
+
+    Il ne change ni vers où partent les disques ni leur sécurité : un réglage de confort, journalisé (`backup.settings`).
+    """
+    with transaction(connection):
+        exiger(connection, mot)
+        l = _ligne(connection)
+        if l["state"] == "non_configuree":
+            raise EtatIncompatible("Aucune destination n'est configurée : il n'y a pas de plafond à régler.")
+        if not isinstance(mbit, int) or isinstance(mbit, bool) or not 0 <= mbit <= PLAFOND_MAX_MBIT:
+            raise CibleError(f"Le plafond de débit est un entier de 0 (illimité) à {PLAFOND_MAX_MBIT} Mbit/s.")
+        maintenant = _iso(_maintenant())
+        connection.execute("UPDATE backup_target SET bandwidth_limit_mbit = ?, updated_at = ?, updated_by = ? WHERE id = 1",
+                           (mbit, maintenant, acteur))
+        audit.record(connection, acteur, "backup.settings", "ok",
+                     "Le plafond de débit de la sauvegarde externe est " + (f"réglé à {mbit} Mbit/s." if mbit else "levé (illimité)."),
+                     target_type="forge", target_id="backup", payload={"bandwidth_limit_mbit": mbit, "avant": l["bandwidth_limit_mbit"]})
+    return etat(connection)
+
+
 def reactiver(connection: sqlite3.Connection, cle_forge: bytes, mot: str, acteur: str | None, *,
               client_factory: ClientFactory | None = None, ca_bundle: str | None = None) -> dict:
     """Rétablit une destination désactivée, **après l'avoir revérifiée** : on ne la déclare pas saine sur la foi

@@ -17589,6 +17589,16 @@ exacte est fixée par SPK-165 **après lecture intégrale du design system** ; l
 - **Les cinq sections** (*État*, *Sparks sauvegardés*, *Travaux*, *Réglages*, *Clé*) sont des cartes titrées sur la page de l'onglet ; chacune traite chargement, vide et erreur **seule** : une section qui ne
   peut pas lire le S3 le dit et garde sa dernière lecture datée. Leur composition fine est fixée à la livraison D, après relecture intégrale du design system.
 
+**Réalisé (SPK-165, livraison A)** : `cible_sauvegarde.regler_plafond` (`PUT /v1/backup/target/settings`) et `sauvegarde_purge.purger` (`POST /v1/backup/purge`). **Les réglages** : gardé (`403`), entier de 0 à
+100 000 Mbit/s (`422` sinon : un booléen, un flottant, une chaîne, `null` sont refusés), `409` sans destination ; `backup.settings` journalisé, **ne notifie pas** ; le plafond **ralentit réellement** la
+génération suivante (prouvé : 40 Mbit/s, deux parts de 5 Mio, au moins 2 s). **La purge** : `backup.purge` entre dans la liste fermée des alertes (§67.9) ; les deux barrières sont **appliquées par le
+serveur** — mot de passe absent ou faux `403`, nom absent ou différent (`CRM`, `crm `, un autre nom) `422 backup_purge_name`, **le bucket et le registre intacts** dans chaque cas (prouvé par lecture
+directe du bucket) ; `404 backup_purge_not_found` pour un Spark ou une génération inconnus, ou celle d'un AUTRE Spark nommée sous celui-ci, ou une génération `distante` ; `409 backup_purge_busy` si une
+génération du Spark court ; `409 backup_state` si la destination n'est ni saine ni dégradée. **L'ordre est prouvé par un espion sur le client S3** : le manifeste, puis l'export, puis le registre
+(`supprimee`, écrit AVANT l'export : une panne au milieu ne laisse jamais une génération « validée » sans manifeste) ; un export qui résiste est rapporté (`orphans`), jamais avalé. Après une purge, les
+instantanés perdent leur coche (dérivée) et **aucune sauvegarde n'est redemandée d'office** : le propriétaire l'a voulu. **Limite dite** : la purge s'applique aux générations que LE REGISTRE de cette Forge connaît ;
+celles que le S3 porte sous le préfixe de cette Forge mais que son registre ignore (un registre perdu) se purgeront avec l'inventaire (livraison B). Nommée dans le briefing et le runbook comme un geste du propriétaire.
+
 - **Vérifier** relit le manifeste et la taille de l'objet. **Vérifier en profondeur**
   (*proposé*) télécharge, déchiffre et recalcule le SHA-256 : coûteux, à la demande, il
   ne restaure rien.

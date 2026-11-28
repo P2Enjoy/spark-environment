@@ -3,6 +3,11 @@
 ## [Non publié]
 
 ### Ajouté
+- **SPK-165 (livraison A) — le plafond de débit se règle, et la purge existe.** `PUT /v1/backup/target/settings` (gardé, 0 à 100 000 Mbit/s, `backup.settings` : ne notifie pas ; vaut dès la génération
+  suivante, et ralentit réellement l'envoi). `POST /v1/backup/purge` : **la seule voie d'effacement d'une sauvegarde externe**, une génération ou toutes celles d'un Spark, avec **deux barrières
+  appliquées par le serveur** — le mot de passe de garde (`403`) ET la frappe du nom du Spark (`422`) —, le **manifeste supprimé d'abord**, une Forge qui ne purge que ses propres générations, une
+  génération en cours jamais purgée ; `backup.purge` journalisé et **notifié**. Nommée dans le briefing de l'agent et le runbook comme un geste du propriétaire ; OP-58. **Change ce que la Forge peut
+  faire** : détruire des points de reprise sur le S3 (sur geste du propriétaire seulement).
 - **SPK-164 (livraison C) — détruire un Spark lit la sauvegarde externe.** La confirmation de suppression **liste chaque instantané avec sa marque** et dit ce que la destruction perd ; s'il en
   manque, elle offre **« Prendre un dernier instantané et le sauvegarder »** — un geste à part (l'instantané, la sauvegarde du Spark entier, la progression dans la confirmation) qui **ne détruit
   rien** ; **détruire quand même reste possible**, quoi que dise la sauvegarde. Le message de sortie, en tête de la liste, **nomme la dernière sauvegarde** du Spark détruit (date, génération, taille,

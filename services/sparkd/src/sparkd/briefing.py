@@ -621,8 +621,8 @@ def _lignes_instantanes(model: dict[str, Any], niveau: str = "##") -> list[str]:
         "chiffré immédiat de ce Spark ; `GET /v1/sparks/<nom>/backup` dit s'il est à jour, en retard ou jamais sauvegardé. "
         "`POST /v1/sparks/<nom>/backup/verify` relit la dernière sauvegarde (manifeste et taille) sans rien écrire ; détruire un Spark "
         "rend `last_backup`, sa dernière sauvegarde. Demandez-la AVANT un geste qui détruit. Une demande qui échoue est reprise par la Forge, et une panne de la destination "
-        "est signalée au propriétaire par ses canaux d'alerte : ne la relancez pas en boucle. Régler la destination, ou en lire la "
-        "clé, est un geste du **propriétaire** : vous n'y touchez pas.",
+        "est signalée au propriétaire par ses canaux d'alerte : ne la relancez pas en boucle. Régler la destination, en lire la "
+        "clé, régler son plafond de débit ou **purger** une sauvegarde est un geste du **propriétaire** : vous n'y touchez pas.",
     ])
     return lignes
 

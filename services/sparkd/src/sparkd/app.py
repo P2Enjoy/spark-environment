@@ -47,6 +47,7 @@ from . import cible_sauvegarde as cible_service
 from . import sauvegarde_generation as generation_service
 from . import sauvegarde_file as file_service
 from . import sauvegarde_verification as verification_service
+from . import sauvegarde_purge as purge_service
 from . import bootstrap as bootstrap_service
 from . import identity as identity_service
 from . import briefing as briefing_service
@@ -3218,6 +3219,37 @@ def create_app(config: Config) -> FastAPI:
     def verify_backup_target(body: dict = Body(default={})) -> dict:
         """« Vérifier maintenant » : la batterie entière, à la demande. Gardée."""
         return _geste_sauvegarde(cible_service.verifier_maintenant, body, avec_cle=True)
+
+    @app.put("/v1/backup/target/settings", tags=["sauvegarde externe"])
+    def settings_backup_target(body: dict = Body(...)) -> dict:
+        """Le plafond de débit de l'envoi (SPK-165, §67.10). Gardé : `403` sans le mot de passe, `422` pour une valeur hors bornes."""
+        try:
+            with registry() as connection:
+                return cible_service.regler_plafond(connection, str((body or {}).get("password") or ""),
+                                                    (body or {}).get("bandwidth_limit_mbit"), audit_service.current_actor()[0])
+        except cible_service.CibleError as erreur:
+            raise _refus_sauvegarde(erreur) from erreur
+
+    @app.post("/v1/backup/purge", tags=["sauvegarde externe"])
+    def purge_backup(body: dict = Body(...)) -> dict:
+        """La purge (SPK-165, §67.10) : une génération, ou toutes celles d'un Spark. DEUX barrières côté serveur — le mot de passe de garde
+        (`403`) ET la frappe du nom du Spark (`422`) —, jamais l'écran seul. Une Forge ne purge que ses générations ; une génération en cours,
+        jamais (`409`). Le manifeste d'abord. Journalisée et notifiée (`backup.purge`)."""
+        corps = body or {}
+        try:
+            with registry() as connection:
+                return purge_service.purger(connection, _cle_de_forge(), corps.get("spark_id"), corps.get("generation"),
+                                            corps.get("confirm_name"), str(corps.get("password") or ""), audit_service.current_actor()[0])
+        except purge_service.Introuvable as erreur:
+            raise HTTPException(status_code=404, detail={"error": "backup_purge_not_found", "message": str(erreur)}) from erreur
+        except purge_service.Occupee as erreur:
+            raise HTTPException(status_code=409, detail={"error": "backup_purge_busy", "message": str(erreur)}) from erreur
+        except purge_service.NomRefuse as erreur:
+            raise HTTPException(status_code=422, detail={"error": "backup_purge_name", "message": str(erreur)}) from erreur
+        except purge_service.PurgeError as erreur:
+            raise HTTPException(status_code=502, detail={"error": "backup_purge_failed", "message": str(erreur)}) from erreur
+        except cible_service.CibleError as erreur:
+            raise _refus_sauvegarde(erreur) from erreur
 
     @app.post("/v1/backup/target/disable", tags=["sauvegarde externe"])
     def disable_backup_target(body: dict = Body(default={})) -> dict:

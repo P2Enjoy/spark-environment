@@ -315,6 +315,52 @@
         ]
       }
     },
+    "/v1/backup/purge": {
+      "post": {
+        "description": "La purge (SPK-165, §67.10) : une génération, ou toutes celles d'un Spark. DEUX barrières côté serveur — le mot de passe de garde\n(`403`) ET la frappe du nom du Spark (`422`) —, jamais l'écran seul. Une Forge ne purge que ses générations ; une génération en cours,\njamais (`409`). Le manifeste d'abord. Journalisée et notifiée (`backup.purge`).",
+        "operationId": "purge_backup_v1_backup_purge_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Purge Backup V1 Backup Purge Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Purge Backup",
+        "tags": [
+          "sauvegarde externe"
+        ]
+      }
+    },
     "/v1/backup/target": {
       "get": {
         "description": "L'état de la destination. **Aucun secret n'en sort** : ni la clé secrète, ni la clé de sauvegarde.",
@@ -562,6 +608,52 @@
           }
         },
         "summary": "Reveal Backup Key",
+        "tags": [
+          "sauvegarde externe"
+        ]
+      }
+    },
+    "/v1/backup/target/settings": {
+      "put": {
+        "description": "Le plafond de débit de l'envoi (SPK-165, §67.10). Gardé : `403` sans le mot de passe, `422` pour une valeur hors bornes.",
+        "operationId": "settings_backup_target_v1_backup_target_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Settings Backup Target V1 Backup Target Settings Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Settings Backup Target",
         "tags": [
           "sauvegarde externe"
         ]

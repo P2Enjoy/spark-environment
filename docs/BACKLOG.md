@@ -10945,6 +10945,9 @@ qu'un export optimisé ZFS ne répète pas les blocs partagés avec les instanta
   lu sur le S3, daté, mis en cache (migration 028), avec les anciennes générations conservées, ce qu'elles portent seules, les octets retenus et le compte des Sparks qui ne sont pas sur cette
   Forge ; **C** — « Vérifier en profondeur » (travail de la file, téléchargement, déchiffrement, SHA-256 comparé au manifeste ; résultat gardé) ; **D** — l'onglet : les cinq sections, leurs états
   chargement / vide / erreur, la purge dans le flux, les réglages en modale, le bandeau ; E2E contre un vrai MinIO ; manuel, SPK-DS.
+- **Livraison A faite le 2026-11-29** : `PUT /v1/backup/target/settings` et `POST /v1/backup/purge` ; 20 preuves contre un vrai MinIO — les refus (mot de passe, nom, génération inconnue ou d'un autre Spark, en
+  cours, destination inactive, génération distante) par requête directe avec le bucket relu intact ; l'ordre manifeste → export → registre prouvé par un espion ; le plafond qui ralentit réellement ;
+  `backup.purge` dans la liste fermée des alertes ; briefing, runbook, contrat, OP-58. **Restent** : B (l'inventaire, migration 028), C (la vérification en profondeur), D (l'onglet), E (manuel, SPK-DS).
 
 ### [ ] SPK-166 · Récupérer un Spark depuis la sauvegarde externe
 

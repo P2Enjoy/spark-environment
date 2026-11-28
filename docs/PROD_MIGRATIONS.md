@@ -124,6 +124,22 @@ ce qui n'a pas encore été reversé (`docs/CONTINGENCE.md` §2.2).
 
 ## 3. Opérations en attente
 
+### OP-58 · Le plafond de débit réglable et la purge d'une sauvegarde externe (SPK-165, livraison A)
+
+```
+État          : EN ATTENTE — à jouer sur instruction du responsable, APRÈS OP-57. Éprouvée sur la pile de preuve (contre un vrai MinIO) ; PAS sur la Forge.
+Quoi          : `PUT /v1/backup/target/settings` (le plafond de débit de l'envoi, 0 = illimité) ; `POST /v1/backup/purge` (une génération, ou toutes celles d'un Spark).
+Migration     : AUCUNE. Retour arrière : redéployer le code précédent ; une purge déjà jouée ne se défait pas (voir ci-dessous).
+À redéployer  : sparkd.
+Variables     : AUCUNE.
+Effet à connaître : **LA PURGE DÉTRUIT DES POINTS DE REPRISE SUR LE S3** : le manifeste, puis l'export, de chaque génération visée. Elle exige le mot de passe de garde ET la frappe du nom du Spark
+                (appliqués par le serveur), ne vise que les générations de CETTE Forge, refuse une génération en cours, et notifie (`backup.purge`). Rien ne la déclenche seul. Le plafond
+                de débit vaut dès la génération suivante.
+Vérifier      : sur un Spark de TEST sauvegardé, `POST /v1/backup/purge` sans mot de passe : `403` ; avec le mot de passe et un mauvais nom : `422` ; l'un et l'autre refus laissent le bucket intact (lister le préfixe).
+Retour arrière: une purge ne se défait pas : seule une nouvelle génération (« Sauvegarder maintenant ») recrée un point de reprise.
+Risques       : la destruction elle-même ; une génération purgée dont l'export ne peut être supprimé laisse un objet orphelin (rapporté, `orphans`).
+```
+
 ### OP-57 · Les marques de sauvegarde et « Vérifier » une génération (SPK-164, livraison A)
 
 ```

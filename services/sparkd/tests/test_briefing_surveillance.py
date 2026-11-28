@@ -304,7 +304,7 @@ def test_les_deux_presentations_disent_que_les_sondes_standard_ne_se_proposent_p
 
 
 def test_le_briefing_et_le_dossier_nomment_la_sauvegarde_externe_et_ses_limites():
-    """@verifies docs/BACKLOG.md#SPK-162, docs/BACKLOG.md#SPK-163, docs/BACKLOG.md#SPK-164 · docs/DAT.md §67.8, §67.9, §44.12 (une définition et ses limites, jamais un état)
+    """@verifies docs/BACKLOG.md#SPK-162, docs/BACKLOG.md#SPK-163, docs/BACKLOG.md#SPK-164, docs/BACKLOG.md#SPK-165 · docs/DAT.md §67.8, §67.9, §44.12 (une définition et ses limites, jamais un état)
 
     Un agent peut la demander avant un geste qui détruit ; il ne règle ni la destination ni la clé. Le texte rendu le dit —
     et ne dit RIEN de l'état d'une destination : il périmerait avant d'être lu.
@@ -318,6 +318,7 @@ def test_le_briefing_et_le_dossier_nomment_la_sauvegarde_externe_et_ses_limites(
         assert "reprise par la Forge" in texte and "signalée au propriétaire par ses canaux d'alerte" in texte, "SPK-163 (B) : la reprise et l'alerte sont dites"
         assert "POST /v1/sparks/<nom>/backup/verify" in texte and "last_backup" in texte, "SPK-164 (A) : « Vérifier » et la dernière sauvegarde d'une destruction sont dites"
         assert "geste du **propriétaire**" in texte and "vous n'y touchez pas" in texte
+        assert "**purger** une sauvegarde" in texte, "SPK-165 : la purge est nommée, et réservée au propriétaire"
         assert "saine" in texte and "est à jour, en retard ou jamais sauvegardé" in texte
         for etat in ("a_finaliser", "degradee", "non_configuree"):
             assert etat not in texte, "aucun état de destination : il se commande, il ne se copie pas"
