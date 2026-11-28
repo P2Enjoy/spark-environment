@@ -124,18 +124,23 @@ ce qui n'a pas encore été reversé (`docs/CONTINGENCE.md` §2.2).
 
 ## 3. Opérations en attente
 
-### OP-55 · Les générations de la sauvegarde externe : migration 026 (SPK-162, livraison A)
+### OP-55 · Les générations de la sauvegarde externe : migration 026, export Incus, routes et fil (SPK-162, livraisons A et B)
 
 ```
 État          : EN ATTENTE — à jouer sur instruction du responsable, avec OP-54 (qui doit la précéder). Éprouvée sur la pile de preuve.
-Quoi          : la migration 026 : `backup_generation` et `backup_generation_snapshot`, sans clé étrangère vers `spark`, au plus une
-                génération `en_cours` sur la Forge (index unique partiel). La fiche, le manifeste et la règle de remplacement existent dans le
-                code ; AUCUNE génération n'est encore produite ni envoyée (livraison B) : les tables restent vides.
+Quoi          : la migration 026 (`backup_generation`, `backup_generation_snapshot`, sans clé étrangère vers `spark`, au plus une génération
+                `en_cours` par index unique partiel) ; `export_instance` / `import_instance` dans le client Incus RÉEL (jamais éprouvé contre un vrai
+                Incus : seulement la forme de ses requêtes) ; `POST/GET /v1/sparks/{nom}/backup` ; un fil de plus dans `sparkd` (`Generateur`,
+                connexion propre). Une génération produit un export CHIFFRÉ sur le S3 de la destination (OP-54) : un export et un manifeste, par Spark.
 Migration     : 026_generations_sauvegarde.sql. Retour arrière : supprime les deux tables ; le S3 n'est pas touché.
 À redéployer  : sparkd.
 Variables     : AUCUNE.
-Effet à connaître : aucun, tant que rien n'écrit dans ces tables.
-Vérifier      : `sqlite3 <registre> "SELECT COUNT(*) FROM backup_generation;"` rend 0 ; sparkd démarre.
+Effet à connaître : rien ne part automatiquement : une génération se DEMANDE (`POST /v1/sparks/<nom>/backup`). Un export lit le disque du Spark et tient
+                le lien de la Forge ; Incus écrit d'abord l'archive côté serveur, SUR LA RACINE (`/var/lib/incus/backups`, 200 Gio sur la Forge cible) :
+                pour un gros Spark, **poser `storage.backups_volume` sur le pool est une décision à prendre AVANT le premier export réel** (DAT §67.7). Faute de
+                place, la génération attend ; elle n'échoue pas.
+Vérifier      : sparkd démarre ; sur un Spark de TEST, `POST /v1/sparks/<nom>/backup` puis `GET` : la génération passe `validee`, et le bucket porte
+                `export.enc` et `manifeste.enc` — rien de lisible. À ne PAS jouer d'abord sur un Spark d'un locataire.
 Retour arrière: `downgrade` de la 026, puis redéployer le code précédent.
 Risques       : aucun connu.
 ```

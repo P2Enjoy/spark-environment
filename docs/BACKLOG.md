@@ -10847,6 +10847,10 @@ qu'un export optimisé ZFS ne répète pas les blocs partagés avec les instanta
   `POST/GET /v1/sparks/{nom}/backup`, le journal `backup.generation`. **Livraison A faite le 2026-11-28** : 31 preuves ; la preuve de complétude a
   désigné `sla`, `health_check` (apparues depuis le §67.2) et la table `backup_generation` elle-même. **Restent B** ; la preuve sur Incus réel par
   `make forge-vm` (**nécessite une action humaine**) ; la relecture extérieure de la construction STREAM.
+- **Livraison B faite le 2026-11-28** : `export_instance` / `import_instance` (13 preuves : le double, et la FORME des requêtes du client réel), l'exécuteur et le fil
+  (15 preuves contre un vrai MinIO, lecture directe du bucket), les routes et la couverture (10 preuves d'intégration par l'API, dont le redémarrage qui reprend), le
+  briefing et le runbook de l'agent. **Restent** : la preuve sur un Incus RÉEL par `make forge-vm` (**nécessite une action humaine**) et la décision sur
+  `storage.backups_volume` qui s'y prend ; la relecture extérieure de la construction STREAM (due avant le `[x]`) ; les reprises (SPK-163).
 
 ### [ ] SPK-163 · Sauvegarder d'office, ressayer, prévenir le propriétaire
 

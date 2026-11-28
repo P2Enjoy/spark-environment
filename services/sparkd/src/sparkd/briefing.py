@@ -614,7 +614,12 @@ def _lignes_instantanes(model: dict[str, Any], niveau: str = "##") -> list[str]:
         f"- les instantanés `{s['naming']}` sont pris et supprimés **par la Forge**, jamais par la cellule ;",
         "- un instantané **consomme le quota disque** de ce Spark ; il ne protège ni de la perte du pool ni "
         "de celle de la machine ;",
-        "- leur liste et leur état se lisent à la **console** : la cellule n'a pas de commande pour cela.",
+        "- leur liste et leur état se lisent à la **console** : la cellule n'a pas de commande pour cela ;",
+        # SPK-162 · §67.8 : une DÉFINITION et ses limites — jamais l'état d'une destination, qui se commande et ne se copie pas.
+        "- **hors de la Forge** : quand le propriétaire a réglé une destination S3 de sauvegarde externe et qu'elle est saine, "
+        "`POST /v1/sparks/<nom>/backup` demande un export chiffré de ce Spark, et `GET /v1/sparks/<nom>/backup` dit s'il "
+        "est à jour, en retard ou jamais sauvegardé. Demandez-la AVANT un geste qui détruit. Régler la destination, ou en "
+        "lire la clé, est un geste du **propriétaire** : vous n'y touchez pas.",
     ])
     return lignes
 

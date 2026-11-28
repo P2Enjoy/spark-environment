@@ -17358,6 +17358,27 @@ et ne bloque pas l'arrêt du service.
 ni la configuration d'un Spark, protégé ou non (§35). Un Spark détruit pendant sa
 génération l'annule proprement (`AbortMultipartUpload`, cause `instance_absente`).
 
+**Réalisé (SPK-162, livraison B)** : `sparkd/sauvegarde_generation.py`, `export_instance` / `import_instance` du protocole Incus, et les routes
+`POST /v1/sparks/{nom}/backup` (une génération maintenant : `202`, la demande est posée `planifiée`) et `GET /v1/sparks/{nom}/backup` (les
+générations et la **couverture** — *à jour*, *en retard (N instantanés)*, *jamais* —, la coche DÉRIVÉE de la dernière génération validée).
+
+- **Rien ne passe par le disque de `sparkd`** : l'export est lu en flux, chiffré par segments, envoyé par parts. Une lecture complète (`read(n)`
+  rend `n` octets sauf à la fin) est un invariant que le chiffrement suppose et que le flux d'export garantit.
+- **Le manifeste est écrit en dernier** et c'est lui qui valide ; une suppression écrit **le manifeste d'abord**. Un envoi coupé annule sa part
+  (`AbortMultipartUpload`) : le bucket ne garde ni export, ni manifeste, ni part facturée — vérifié par lecture directe du bucket.
+- **Aucun octet de clair sur le S3**, vérifié sur le contenu des deux objets (des aiguilles longues : une de 3 octets apparaît par hasard dans 12 Mio
+  de chiffré). Le nom du Spark est dans la CLÉ de l'objet, en clair, par décision (§67.3).
+- **Une génération à la fois**, tenu par la base. Faute de place, la génération **attend** (`planifiée`, cause `espace`, les deux chiffres au message,
+  revue dans 10 minutes) : ce n'est pas un échec. L'estimation est une borne haute (usage du disque racine + instantanés).
+- **Le fil** (`Generateur`) prend la plus ancienne demande échue ; la file est la table, un redémarrage de `sparkd` reprend (prouvé : une nouvelle
+  application sur le même registre produit la demande). `planifier` le réveille. Les reprises et leurs délais sont l'objet de SPK-163.
+- **Un Spark protégé se sauvegarde** : l'export lit, il ne modifie ni l'état ni la configuration (§35) — prouvé sur `updated_at`.
+- **Le remplacement** : toute AUTRE génération validée du Spark est plus ancienne (elles sont sérielles) ; comparer les identifiants était fragile
+  — deux générations dans la même seconde ne se départagent que par un suffixe aléatoire (défaut vu en écrivant la preuve).
+- **Ce qui n'est PAS prouvé ici, et ne peut pas l'être** : le client RÉEL d'Incus n'est prouvé que par la forme de ses requêtes (transport simulé) ;
+  un vrai export, la taille d'une part sur un Spark de plusieurs Gio, le comportement sur ZFS : `make forge-vm` (**nécessite une action humaine**).
+  La décision de poser `storage.backups_volume` sur le pool (une Forge dont la racine mesure 200 Gio) **reste à prendre** avec le premier export réel.
+
 ### 67.8 Les coches : ce que dit un instantané
 
 À côté de **chaque instantané** de l'onglet *Instantanés* d'un Spark, un bouton

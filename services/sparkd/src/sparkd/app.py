@@ -44,6 +44,7 @@ from . import notification as notification_service
 from . import audit as audit_service
 from . import canaux as canaux_service
 from . import cible_sauvegarde as cible_service
+from . import sauvegarde_generation as generation_service
 from . import bootstrap as bootstrap_service
 from . import identity as identity_service
 from . import briefing as briefing_service
@@ -161,9 +162,14 @@ def create_app(config: Config) -> FastAPI:
         sonde_sauvegarde = application.state.sonde_sauvegarde
         if not sonde_sauvegarde.is_alive():
             sonde_sauvegarde.start()
+        # SPK-162 · docs/DAT.md §67.7 : les générations de sauvegarde, une à la fois, sur leur propre fil.
+        generateur = application.state.generateur
+        if not generateur.is_alive():
+            generateur.start()
         try:
             yield
         finally:
+            generateur.arreter()
             historien.arreter()
             veilleur.arreter()
             planificateur.arreter()
@@ -328,6 +334,14 @@ def create_app(config: Config) -> FastAPI:
     # la Forge ne se charge qu'à l'échéance d'une destination configurée (la charger la crée).
     app.state.sonde_sauvegarde = cible_service.Sonde(
         ouvrir=lambda: connect(config.database),
+        cle_forge=lambda: env_service.charger_cle(config.secret_key_file),
+    )
+
+    # SPK-162 · docs/DAT.md §67.7 : il ouvre SA connexion, comme les autres fils ; la clé de la Forge ne se charge qu'à
+    # une génération réelle (la charger la crée).
+    app.state.generateur = generation_service.Generateur(
+        ouvrir=lambda: connect(config.database),
+        incus=app.state.incus,
         cle_forge=lambda: env_service.charger_cle(config.secret_key_file),
     )
 
@@ -3082,6 +3096,33 @@ def create_app(config: Config) -> FastAPI:
         if isinstance(erreur, cible_service.EtatIncompatible):
             return HTTPException(status_code=409, detail={"error": "backup_state", "message": str(erreur)})
         return HTTPException(status_code=422, detail={"error": "backup_refused", "message": str(erreur)})
+
+    @app.post("/v1/sparks/{name}/backup", tags=["sauvegarde externe"], status_code=202)
+    def run_backup(name: str) -> dict:
+        """Demande une génération MAINTENANT (§67.8) : la pose `planifiée`, et le fil de la sauvegarde la produit.
+
+        Aucun mot de passe : c'est un geste de construction, pas une ouverture (§67.9 : `backup.run` ne notifie pas). Un Spark
+        protégé se sauvegarde aussi — l'export LIT, il ne modifie ni l'état ni la configuration (§35, §67.7).
+        """
+        try:
+            with registry() as connection:
+                ident = generation_service.planifier(connection, name, audit_service.current_actor()[0])
+        except generation_service.GenerationError as erreur:
+            introuvable = "introuvable" in str(erreur)
+            raise HTTPException(status_code=404 if introuvable else 409, detail={
+                "error": "spark_not_found" if introuvable else "backup_destination_not_ready", "message": str(erreur)}) from erreur
+        app.state.generateur.reveiller()
+        return {"generation": ident, "state": "planifiee"}
+
+    @app.get("/v1/sparks/{name}/backup", tags=["sauvegarde externe"])
+    def read_backup(name: str) -> dict:
+        """Les générations d'un Spark et ce qu'elles couvrent : à jour, en retard (de N instantanés), ou jamais sauvegardé."""
+        with registry() as connection:
+            spark = connection.execute("SELECT id FROM spark WHERE name = ?", (name,)).fetchone()
+            if spark is None:
+                raise HTTPException(status_code=404, detail={"error": "spark_not_found", "message": f"Le Spark « {name} » est introuvable."})
+            return {"coverage": generation_service.couverture(connection, spark["id"]),
+                    "generations": generation_service.lister(connection, spark["id"])}
 
     @app.get("/v1/backup/target", tags=["sauvegarde externe"])
     def read_backup_target() -> dict:

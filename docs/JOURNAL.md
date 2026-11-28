@@ -16406,3 +16406,10 @@ Une table ajoutée plus tard ne sera pas oubliée en silence — c'était l'obje
 **Deux défauts de preuve, pas de code.** Le test des secrets utilisait la clé d'une autre Forge que celle qui avait scellé les secrets du seed (la fiche a dit
 « illisible », sans valeur : c'est son comportement voulu) ; la migration 025 n'était plus la dernière, donc son test de retour arrière défait maintenant la 026
 d'abord.
+
+**SPK-162, livraison B faite (2026-11-28).** L'export lu en flux, chiffré, envoyé par parts, validé par un manifeste écrit en dernier. Trois défauts de preuve ou de
+raisonnement, vus par les preuves elles-mêmes : (1) une aiguille de 3 octets (`crm`) cherchée dans 12 Mio de chiffré aléatoire apparaît une fois sur deux — la preuve
+« aucun octet de clair » exige des aiguilles longues, sinon elle est fausse par hasard ; (2) le remplacement comparait `ancienne.id < nouvelle.id`, or deux générations dans
+la même seconde ne se départagent que par un suffixe aléatoire : toute AUTRE génération validée du Spark est plus ancienne puisqu'elles sont sérielles ; (3) deux
+instantanés pris dans la même seconde n'ont pas d'ordre stable — la couverture se compare par nom. Le client Incus RÉEL est écrit d'après l'API et les mesures de
+SPK-160, mais n'a pas rencontré un vrai Incus : sa preuve est celle de la forme de ses requêtes, et le reste est `make forge-vm`.

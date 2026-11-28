@@ -3,6 +3,12 @@
 ## [Non publié]
 
 ### Ajouté
+- **SPK-162 (livraison B) — produire une génération : l'export d'un Spark, chiffré, envoyé par parts, validé par son manifeste.** `export_instance` /
+  `import_instance` (protocole Incus, double, client réel — ce dernier prouvé par la forme de ses requêtes seulement) ; `sauvegarde_generation.py` : l'export
+  lu en flux sans passer par le disque, chiffré, envoyé par parts, le manifeste écrit EN DERNIER, la règle de remplacement (manifeste supprimé d'abord), une
+  génération à la fois, l'attente d'espace qui n'est pas un échec, les causes typées ; `POST/GET /v1/sparks/{nom}/backup` (la couverture : à jour · en retard ·
+  jamais) ; un fil `Generateur`. Prouvé contre un vrai MinIO — lecture directe du bucket : aucun octet de clair, un envoi coupé ne laisse ni objet ni part ;
+  un Spark protégé se sauvegarde sans rien changer. Nommée dans le briefing de l'agent et le runbook. **Rien ne part automatiquement** (SPK-163) ; OP-55.
 - **SPK-162 (livraison A) — la fiche d'un Spark, le manifeste et la règle de remplacement.** `sauvegarde_fiche.py` : la fiche (ce que le registre sait
   du Spark et qu'on ne déduit pas de l'instance : ligne `spark`, clés SSH, routes, ports, réseaux privés, environnement dont les secrets sont déchiffrés
   pour être rechiffrés par le flux, sélections du catalogue, notes, projets, **sondes de santé et SLA**) avec sa **preuve de complétude** — une table

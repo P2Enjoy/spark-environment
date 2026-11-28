@@ -2534,6 +2534,94 @@
         ]
       }
     },
+    "/v1/sparks/{name}/backup": {
+      "get": {
+        "description": "Les générations d'un Spark et ce qu'elles couvrent : à jour, en retard (de N instantanés), ou jamais sauvegardé.",
+        "operationId": "read_backup_v1_sparks__name__backup_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Read Backup V1 Sparks  Name  Backup Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Backup",
+        "tags": [
+          "sauvegarde externe"
+        ]
+      },
+      "post": {
+        "description": "Demande une génération MAINTENANT (§67.8) : la pose `planifiée`, et le fil de la sauvegarde la produit.\n\nAucun mot de passe : c'est un geste de construction, pas une ouverture (§67.9 : `backup.run` ne notifie pas). Un Spark\nprotégé se sauvegarde aussi — l'export LIT, il ne modifie ni l'état ni la configuration (§35, §67.7).",
+        "operationId": "run_backup_v1_sparks__name__backup_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Run Backup V1 Sparks  Name  Backup Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Backup",
+        "tags": [
+          "sauvegarde externe"
+        ]
+      }
+    },
     "/v1/sparks/{name}/bootstrap": {
       "get": {
         "description": "Relevé de l'amorçage. N'écrit RIEN (docs/DAT.md §42.7).\n\n@spec docs/BACKLOG.md#SPK-54 · docs/DAT.md §42.1, §42.6, §42.7\n\nDeux routes plutôt qu'une, et la séparation n'est pas décorative : on\npeut regarder sans agir. Faire de la détection l'effet de bord d'une\nécriture obligerait à amorcer pour savoir s'il y a lieu d'amorcer.",

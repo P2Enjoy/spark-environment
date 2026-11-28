@@ -2,7 +2,9 @@
 
 @spec docs/BACKLOG.md#SPK-07 · docs/DAT.md §5.1 (Acces a Incus), §5.2 (ce qui
       est lu, et ou) · docs/BACKLOG.md#SPK-60 · docs/DAT.md §44.3 (versions
-      observées à l'amorçage)
+      observées à l'amorçage) · docs/BACKLOG.md#SPK-162 · docs/DAT.md §67.2 (un
+      export complet par Spark), §67.7 (l'export se LIT en flux, sans passer par
+      le disque de `sparkd`)
 
 On ne lance jamais le binaire « incus » : sa sortie est un format d'affichage,
 qui change sans preavis et se parse mal — la commande n'accepte meme aucun
@@ -11,12 +13,15 @@ qui change sans preavis et se parse mal — la commande n'accepte meme aucun
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, BinaryIO, Iterator, Protocol
 
 import base64
+import contextlib
 import hashlib
+import io
 import json
 import math
 import platform
@@ -85,6 +90,43 @@ def _raison(erreur: httpx.HTTPError) -> str:
     return str(erreur)
 
 
+class _SourceIterable(io.RawIOBase):
+    """Un itérateur d'octets vu comme un fichier brut."""
+
+    def __init__(self, morceaux: Iterator[bytes]) -> None:
+        self._morceaux = morceaux
+        self._reste = b""
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, tampon) -> int:
+        while not self._reste:
+            try:
+                self._reste = next(self._morceaux)
+            except StopIteration:
+                return 0
+        n = min(len(tampon), len(self._reste))
+        tampon[:n] = self._reste[:n]
+        self._reste = self._reste[n:]
+        return n
+
+
+def lecteur_complet(morceaux: Iterator[bytes]) -> BinaryIO:
+    """Un flux dont `read(n)` rend TOUJOURS `n` octets, sauf à la fin.
+
+    Une réponse HTTP arrive par morceaux de tailles quelconques. Le chiffrement par segments (§67.4) lit des segments
+    de 1 Mio : si un `read` en rendait moins sans que le flux soit fini, les segments auraient des tailles différentes et
+    le drapeau « dernier segment » tomberait au mauvais endroit — l'archive serait indéchiffrable, ou pire, lisible
+    tronquée. Un `BufferedReader` boucle jusqu'à `n` ou la fin du flux.
+    """
+    return io.BufferedReader(_SourceIterable(iter(morceaux)), buffer_size=1024 * 1024)  # type: ignore[return-value]
+
+
+#: Octets lus à la fois dans un flux d'export ou d'import.
+BLOC_FLUX = 1024 * 1024
+
+
 class IncusClient(Protocol):
     """Contrat minimal attendu par l'inventaire.
 
@@ -140,6 +182,11 @@ class IncusClient(Protocol):
 
     def instance_state(self, name: str) -> dict[str, Any]: ...
 
+    # SPK-162 · §67.2, §67.7 : l'export complet d'une instance, LU en flux ; et son import sous un nom donné.
+    def export_instance(self, name: str) -> "contextlib.AbstractContextManager[BinaryIO]": ...
+
+    def import_instance(self, name: str, source: BinaryIO) -> None: ...
+
 
 @dataclass
 class UnixSocketIncus:
@@ -147,9 +194,14 @@ class UnixSocketIncus:
 
     socket_path: str
     timeout: float = 10.0
+    #: Un transport injectable : les preuves y mettent un hôte simulé (SPK-162). En production : la socket Unix.
+    transport: Any = None
+
+    def _transport(self):
+        return self.transport if self.transport is not None else httpx.HTTPTransport(uds=self.socket_path)
 
     def _get(self, path: str) -> dict[str, Any]:
-        transport = httpx.HTTPTransport(uds=self.socket_path)
+        transport = self._transport()
         try:
             with httpx.Client(transport=transport, timeout=self.timeout) as client:
                 response = client.get(f"http://incus{path}")
@@ -187,7 +239,7 @@ class UnixSocketIncus:
         succes avant que quoi que ce soit ne soit fait, et le registre
         divergerait de la machine.
         """
-        transport = httpx.HTTPTransport(uds=self.socket_path)
+        transport = self._transport()
         try:
             with httpx.Client(transport=transport, timeout=120.0) as client:
                 response = client.request(method, f"http://incus{path}", json=body)
@@ -550,6 +602,68 @@ class UnixSocketIncus:
     def instance_state(self, name: str) -> dict[str, Any]:
         return self._get(f"/1.0/instances/{name}/state")
 
+    # --- SPK-162 · l'export et l'import d'une instance (docs/DAT.md §67.2, §67.7) -------------------------------
+
+    @contextmanager
+    def export_instance(self, name: str) -> Iterator[BinaryIO]:
+        """L'export OPTIMISÉ de l'instance, lu en flux. Incus écrit d'abord l'archive côté serveur, puis la sert.
+
+        **Mesuré sur Incus 7.6.0 (SPK-160, DAT §67.7)** : l'export est écrit sous `/var/lib/incus/backups/` — sur la racine —
+        avant d'être servi, et sa taille est celle du flux complet de l'état le plus ancien ; `sparkd` le lit et l'envoie
+        sans le poser sur son propre disque. La sauvegarde d'Incus est RETIRÉE à la sortie, que la lecture ait abouti ou
+        non : un export abandonné ne laisse pas un fichier de plusieurs Gio sur la racine.
+
+        `compression_algorithm: none` : mesuré sur des données incompressibles, `zstd` gagne 2,6 % et coûte 48 % de durée
+        en plus ; non mesuré sur des données réelles. **Ce client n'a pas été éprouvé contre un vrai Incus par cette
+        livraison** : la forme des requêtes l'est (transport simulé), le comportement non — c'est `make forge-vm`.
+        """
+        sauvegarde = f"spark-export-{hashlib.sha256(str(time.time_ns()).encode()).hexdigest()[:8]}"
+        base = f"/1.0/instances/{name}/backups"
+        self._request("POST", base, {"name": sauvegarde, "instance_only": False, "optimized_storage": True,
+                                     "compression_algorithm": "none"})
+        client = httpx.Client(transport=self._transport(), timeout=httpx.Timeout(self.timeout, read=600.0))
+        try:
+            with client.stream("GET", f"http://incus{base}/{sauvegarde}/export") as reponse:
+                if reponse.status_code == 404:
+                    raise InstanceAbsente(f"Incus ne connaît pas {base}/{sauvegarde}/export.")
+                if reponse.status_code >= 400:
+                    raise IncusError(f"Incus a refusé l'export de « {name} » : HTTP {reponse.status_code}")
+                yield lecteur_complet(reponse.iter_raw(BLOC_FLUX))
+        except httpx.HTTPError as erreur:
+            raise IncusError(f"L'export de « {name} » a été interrompu : {erreur}") from erreur
+        finally:
+            client.close()
+            try:
+                self._request("DELETE", f"{base}/{sauvegarde}", None)
+            except (IncusError, InstanceAbsente):
+                pass   # le nettoyage est au mieux : Incus expire lui-même ses sauvegardes
+
+    def import_instance(self, name: str, source: BinaryIO) -> None:
+        """Importe un export sous `name`, et ATTEND l'aboutissement. Le flux est envoyé tel quel, sans fichier intermédiaire."""
+
+        def morceaux() -> Iterator[bytes]:
+            while (bloc := source.read(BLOC_FLUX)):
+                yield bloc
+
+        transport = self._transport()
+        try:
+            with httpx.Client(transport=transport, timeout=httpx.Timeout(self.timeout, read=600.0, write=600.0)) as client:
+                reponse = client.post("http://incus/1.0/instances", content=morceaux(),
+                                      headers={"Content-Type": "application/octet-stream", "X-Incus-name": name})
+                reponse.raise_for_status()
+                enveloppe = reponse.json()
+                if enveloppe.get("error_code"):
+                    raise IncusError(f"Incus a refusé l'import de « {name} » : {enveloppe.get('error')}")
+                operation = enveloppe.get("operation", "")
+                if enveloppe.get("type") == "async" and operation:
+                    attente = client.get(f"http://incus{operation}/wait", timeout=httpx.Timeout(self.timeout, read=1800.0))
+                    attente.raise_for_status()
+                    resultat = attente.json().get("metadata") or {}
+                    if resultat.get("status_code", 200) >= 400 or resultat.get("err"):
+                        raise IncusError(f"L'import de « {name} » a échoué : {resultat.get('err') or resultat.get('status')}")
+        except httpx.HTTPError as erreur:
+            raise IncusError(f"L'import de « {name} » a été refusé : {_raison(erreur) if isinstance(erreur, httpx.HTTPStatusError) else erreur}") from erreur
+
 
 #: SPK-76 · §42.9 : ce que le doublon répond à `/etc/os-release`, par image du
 #: catalogue (§33).
@@ -891,6 +1005,12 @@ class FakeIncus:
     #: atteigne l'etat `error` par la meme route que celle qui echouerait en
     #: production.
     fail_next: dict[str, str] = field(default_factory=dict)
+    #: SPK-162 · §67.7 : la taille du REMPLISSAGE d'un export simulé, en octets. Le double ne porte pas de vraies données :
+    #: il rend un en-tête JSON (l'instance et ses instantanés) suivi d'octets déterministes de cette longueur — de quoi
+    #: éprouver un export de plusieurs segments chiffrés et de plusieurs parts S3, sans disque.
+    export_octets: int = 0
+    #: Panne À MI-FLUX : l'export lève après autant d'octets servis. C'est le chemin « envoi coupé » du §67.3.
+    fail_export_after: int | None = None
 
     def _maybe_fail(self, operation: str) -> None:
         message = self.fail_next.pop(operation, None)
@@ -1385,6 +1505,57 @@ class FakeIncus:
         self._maybe_fail("snapshots")
         self._recharger()
         return list(self.created.get(name, {}).get("snapshots", []))
+
+    # --- SPK-162 · l'export et l'import (le double ne prouve QUE la forme : jamais un vrai Incus) --------------------
+
+    @contextmanager
+    def export_instance(self, name: str) -> Iterator[BinaryIO]:
+        """Un export SIMULÉ : un en-tête JSON — l'instance et ses instantanés — puis `export_octets` octets déterministes.
+
+        Il imite la FORME de l'export réel (un flux, lu par morceaux, qui peut s'interrompre) et rien d'autre : ni ZFS, ni
+        partage de blocs entre instantanés, ni l'écriture côté serveur du §67.7 (SPK-160). Une preuve verte ici dit que le
+        produit sait lire, chiffrer et envoyer un flux ; elle ne dit rien d'un export Incus (§12.1.3).
+        """
+        self._maybe_fail("export_instance")
+        instance = self._vivante(name)
+        entete = json.dumps({
+            "format": "fake-incus-export/1", "name": name,
+            "instance": {k: instance.get(k) for k in ("config", "devices", "alias", "status")},
+            "snapshots": [dict(s) for s in instance.get("snapshots", [])],
+        }, sort_keys=True).encode("utf-8") + b"\n"
+        total, limite = self.export_octets, self.fail_export_after
+
+        def morceaux() -> Iterator[bytes]:
+            yield entete
+            servis, compteur = 0, 0
+            while servis < total:
+                bloc = hashlib.sha256(f"{name}:{compteur}".encode()).digest() * 512      # 16 Kio déterministes
+                bloc = bloc[: min(len(bloc), total - servis)]
+                if limite is not None and len(entete) + servis + len(bloc) > limite:
+                    raise IncusError(f"L'export de « {name} » a été interrompu (panne injectée après {limite} octets).")
+                yield bloc
+                servis, compteur = servis + len(bloc), compteur + 1
+
+        yield lecteur_complet(morceaux())
+
+    def import_instance(self, name: str, source: BinaryIO) -> None:
+        self._maybe_fail("import_instance")
+        self._recharger()
+        if name in self.created:
+            raise IncusError(f"Instance « {name} » deja presente.")
+        try:
+            description = json.loads(source.readline())
+        except (ValueError, UnicodeDecodeError) as erreur:
+            raise IncusError("L'archive est illisible : ce n'est pas un export Incus.") from erreur
+        if not isinstance(description, dict) or description.get("format") != "fake-incus-export/1":
+            raise IncusError("L'archive est illisible : ce n'est pas un export Incus.")
+        while source.read(BLOC_FLUX):       # le reste est le remplissage : on le consomme, comme le ferait Incus
+            pass
+        instance = description.get("instance") or {}
+        self.created[name] = {"name": name, "status": "Stopped", "config": instance.get("config") or {},
+                              "devices": instance.get("devices") or {}, "alias": instance.get("alias") or "",
+                              "snapshots": description.get("snapshots") or []}
+        self._persist()
 
     def instance_state(self, name: str) -> dict[str, Any]:
         self._maybe_fail("instance_state")

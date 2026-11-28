@@ -298,3 +298,23 @@ def test_les_deux_presentations_disent_que_les_sondes_standard_ne_se_proposent_p
     assert "inutile de les proposer" in texte and "jamais remplacée" in texte
     # une définition, jamais un état : aucune sonde standard n'est dite POSÉE par ce texte
     assert "sont posées par le **propriétaire**" in texte
+
+
+# --- SPK-162 · §67.8 : la sauvegarde externe, nommée dans le briefing et dans le dossier -----------------------------------------
+
+
+def test_le_briefing_et_le_dossier_nomment_la_sauvegarde_externe_et_ses_limites():
+    """@verifies docs/BACKLOG.md#SPK-162 · docs/DAT.md §67.8, §44.12 (une définition et ses limites, jamais un état)
+
+    Un agent peut la demander avant un geste qui détruit ; il ne règle ni la destination ni la clé. Le texte rendu le dit —
+    et ne dit RIEN de l'état d'une destination : il périmerait avant d'être lu.
+    """
+    from test_briefing import _avec_route
+    model = _avec_route(tls=1)
+    for texte in (briefing.markdown(model), briefing.dossier(model, jump=None)):
+        assert "POST /v1/sparks/<nom>/backup" in texte and "GET /v1/sparks/<nom>/backup" in texte
+        assert "AVANT un geste qui détruit" in texte
+        assert "geste du **propriétaire**" in texte and "vous n'y touchez pas" in texte
+        assert "saine" in texte and "est à jour, en retard ou jamais sauvegardé" in texte
+        for etat in ("a_finaliser", "degradee", "non_configuree"):
+            assert etat not in texte, "aucun état de destination : il se commande, il ne se copie pas"

@@ -578,5 +578,11 @@ planificateur, jamais un instantané manuel, et le plus récent est toujours gar
 **Après chaque geste de sonde ou de SLA, le briefing de la cellule est réécrit** : relire `/etc/spark/BRIEFING.md` dans la cellule
 pour constater que la projection a suivi.
 
+**La sauvegarde externe** (`docs/DAT.md` §67) : quand le propriétaire a réglé une destination S3 et qu'elle est **saine**,
+`POST /v1/sparks/<nom>/backup` demande un export chiffré du Spark (réponse `202`, la génération est produite en fond, une à la fois) et
+`GET /v1/sparks/<nom>/backup` dit s'il est **à jour**, **en retard** (de N instantanés) ou **jamais sauvegardé**. **Demandez-la avant un
+geste qui détruit.** Un Spark protégé se sauvegarde aussi : l'export lit, il ne modifie rien. Réglée sans destination saine, la demande est
+refusée `409`. La destination et sa clé sont au propriétaire (section G) : **un agent n'y touche pas**.
+
 **Les canaux d'alerte** (webhook, courriel) sont un réglage de la **Forge**, pas d'un Spark : `PUT /v1/notify/channels`, qui exige
 le mot de passe des canaux (`docs/DAT.md` §47.3.3). Ils ne figurent volontairement pas dans le briefing d'un Spark.

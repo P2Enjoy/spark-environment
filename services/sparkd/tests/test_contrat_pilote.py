@@ -51,7 +51,17 @@ def _appels(pilote):
         "create_snapshot":         lambda: pilote.create_snapshot("absente", "s"),
         "restore_snapshot":        lambda: pilote.restore_snapshot("absente", "s"),
         "delete_snapshot":         lambda: pilote.delete_snapshot("absente", "s"),
+        # SPK-162 · §67.2 : l'export DÉSIGNE une instance. Une instance absente est une absence RAPPORTÉE sur les deux
+        # pilotes ; un refus d'Incus est une panne, jamais une absence (§33.3) — sans quoi une génération conclurait
+        # « le Spark n'existe plus » sur un 500.
+        "export_instance":         lambda: _exporter(pilote),
     }
+
+
+def _exporter(pilote):
+    """Entre dans l'export puis en sort : c'est l'entrée du gestionnaire de contexte qui lève, et seulement elle."""
+    with pilote.export_instance("absente"):
+        pass
 
 
 def _transport_qui_repond(monkeypatch, statut: int, corps=None):
@@ -209,6 +219,9 @@ _HORS_COMPARAISON = {
     "snapshots":              "MESURÉ : Incus rend 200 et une liste vide pour une "
                               "instance inconnue — il ne SAIT PAS rapporter "
                               "l'absence ici (§12.1.2)",
+    # SPK-162 : importer CRÉE sous un nom — la cible ne doit PAS exister, et c'est sa PRÉSENCE qui est l'erreur. Les
+    # deux pilotes le refusent chacun à sa façon (prouvé dans `test_incus_export.py`).
+    "import_instance":        "crée : il n'y a rien dont l'absence serait anormale ; sa présence est l'erreur",
 }
 
 
