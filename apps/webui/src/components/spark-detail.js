@@ -24,7 +24,7 @@
  */
 
 import { stateOf, formatBytes, formatBps, formatCpu, MEASURE, traduireMessage } from './tokens.js';
-import { SAUVEGARDE_INSTANTANES_VIDE } from './instantane-sauvegarde.js';
+import { SAUVEGARDE_INSTANTANES_VIDE, renderSauvegardeAvantSuppression } from './instantane-sauvegarde.js';
 import { renderRoutesPanel, renderKeysPanel, renderSnapshotsPanel,
          renderPortsPanel, ADMIN_VIDE } from './spark-admin.js';
 import { renderTerminal, TERMINAL_VIDE } from './spark-terminal.js';
@@ -88,7 +88,9 @@ export const RESULTATS = {
  * lettres plutôt que d'exposer quatre boutons morts.
  */
 export function renderCommands(spark, { confirming = null, admin = null,
-                                        frappe = '' } = {}) {
+                                        frappe = '',
+                                        // SPK-164 · §67.8 : ce que la destruction perd, lu du service (rien n'est rendu sans destination finalisée).
+                                        sauvegarde = SAUVEGARDE_INSTANTANES_VIDE } = {}) {
   const permises = spark?.allowed_commands ?? [];
 
   // §6.23 : « lorsqu'un objet est protégé, la protection se LÈVE D'ABORD, par un
@@ -134,6 +136,7 @@ export function renderCommands(spark, { confirming = null, admin = null,
          <p><strong>Supprimer « ${echapper(nomFrappe)} » ?</strong></p>
          <p class="confirmation__consequence">La cellule, son disque et ses instantanés
          sont détruits. Les données sauvegardées ailleurs ne sont pas concernées.</p>
+         ${renderSauvegardeAvantSuppression(sauvegarde)}
          <div class="champ">
            <label for="suppression-nom">Frappez <strong>${echapper(nomFrappe)}</strong>
              pour confirmer</label>
@@ -1007,7 +1010,7 @@ export function renderSparkDetail({ status, spark = null, usage = null, routes =
                                     terminal = TERMINAL_VIDE,
                                     docker = DOCKER_VIDE,
                                     amorcage = AMORCAGE_VIDE,
-                                    error = null, confirming = null,
+                                    error = null, confirming = null, frappe = '',
                                     admin = ADMIN_VIDE, facette = '',
                                     quotas = QUOTAS_VIDE,
                                     env = [], envUi = ENV_VIDE,
@@ -1106,7 +1109,8 @@ export function renderSparkDetail({ status, spark = null, usage = null, routes =
     <span class="${classeBadge}"><span class="badge__point" aria-hidden="true"></span>${echapper(label)}</span>
   </div>
   ${spark.last_error ? `<p class="erreur-derniere" role="status">Dernière erreur : ${echapper(spark.last_error)}</p>` : ''}
-  ${renderCommands(spark, { confirming })}
+  ${renderCommands(spark, { confirming, frappe,
+                            sauvegarde: sauvegardeSpark.spark === spark.name ? sauvegardeSpark : SAUVEGARDE_INSTANTANES_VIDE })}
 </header>
 ${renderOngletsSpark(spark.name, facetteRendue, spark)}
 ${(facettes[facetteRendue] ?? facettes[''])()}`;

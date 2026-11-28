@@ -32,6 +32,7 @@ export const SAUVEGARDE_INSTANTANES_VIDE = {
   occupe: false,           // un geste est en cours (« Sauvegarder maintenant », « Vérifier »)
   verification: null,      // le rendu de `POST …/backup/verify`
   issue: null,             // { ton: 'success' | 'danger', texte } : ce que le dernier geste a donné, dit à côté de lui
+  dernier: null,           // « Prendre un dernier instantané et le sauvegarder » : { statut: 'en_cours' | 'ok' | 'echec', texte }
 };
 
 // Lucide, trait de 2 px, 14 px, décoratif (DESIGN_SYSTEM.md §10) : le libellé visible dit déjà l'état.
@@ -52,7 +53,8 @@ export const MARQUES = {
   destination_en_panne: { libelle: 'Destination en panne', ton: 'danger', icone: 'croix' },
 };
 
-const ETAPES = { preparation: 'préparation', export: 'export du disque', envoi: 'envoi vers le S3', validation: 'validation' };
+export const ETAPES_SAUVEGARDE = { preparation: 'préparation', export: 'export du disque', envoi: 'envoi vers le S3', validation: 'validation' };
+const ETAPES = ETAPES_SAUVEGARDE;
 
 /** Ce que dit une cause d'échec d'une génération, en clair ; le message du serveur suit tel quel (§1.3). */
 const CAUSES = {
@@ -223,4 +225,107 @@ export function delaiDeSuivi(courante, maintenant = Date.now()) {
   const echeance = Date.parse(courante.next_attempt_at ?? '');
   if (Number.isNaN(echeance) || echeance - maintenant < 60_000) return 3000;
   return 15_000;
+}
+
+// --- la destruction d'un Spark : ce qui se perd, et ce qui reste (DAT §67.8) ---------------------------------------------------------
+
+/** Le nom d'un « dernier instantané » : minuscules, chiffres et tirets (l'API refuse le reste), daté à la seconde, en UTC. */
+export function nomDuDernierInstantane(maintenant = new Date()) {
+  const p = (n) => String(n).padStart(2, '0');
+  const d = maintenant;
+  return `dernier-${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}-${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())}`;
+}
+
+/** Une marque en LECTURE SEULE (dans la liste de la confirmation) : la même icône et le même mot, sans bouton. */
+function marqueStatique(info) {
+  const m = info?.mark ? MARQUES[info.mark] : null;
+  if (!m) return '';
+  return `<span class="marque-sauvegarde-statique marque-sauvegarde--${m.ton}">${ICONES[m.icone]}<span>${echapper(m.libelle)}</span></span>`;
+}
+
+/**
+ * Ce que la destruction d'un Spark perd, dit DANS la confirmation (§6.22, §6.23) : chaque instantané avec sa marque, et, s'il en manque,
+ * « Prendre un dernier instantané et le sauvegarder » — un geste SÉPARÉ, qui n'engage pas la destruction. Quand tout est ✓, rien n'est
+ * ajouté au geste destructif ; **détruire quand même reste possible**, en connaissance de cause. Rien n'est rendu tant que la destination
+ * n'est pas finalisée ; chargement et erreur se disent (§6.13), sans empêcher la destruction.
+ */
+export function renderSauvegardeAvantSuppression(etat = SAUVEGARDE_INSTANTANES_VIDE) {
+  if (etat.statut === 'idle' || etat.statut === 'loading') {
+    return '<p class="confirmation__consequence" role="status">Sauvegarde externe : lecture en cours…</p>';
+  }
+  if (etat.statut === 'error') {
+    return `<p class="confirmation__consequence" role="status">L’état de la sauvegarde externe n’a pas pu être lu : ${echapper(
+      etat.erreur ?? 'erreur inconnue')}. Rien ne dit si ce Spark est sauvegardé hors de la Forge ; la suppression reste possible.</p>`;
+  }
+  const c = etat.coverage;
+  if (!c?.destination?.visible) return '';
+  const instantanes = c.snapshots ?? [];
+  const manquants = instantanes.filter((i) => i.mark !== 'sauvegarde');
+  const peutEnvoyer = ['saine', 'degradee'].includes(c.destination.state);
+  const dernier = etat.dernier;
+  const enCours = dernier?.statut === 'en_cours';
+
+  const liste = instantanes.length
+    ? `<ul class="sauvegarde-avant-suppression" aria-label="Sauvegarde externe de chaque instantané">${instantanes.map((i) =>
+      `<li><span class="technique">${echapper(i.name)}</span> ${marqueStatique(i)}</li>`).join('')}</ul>`
+    : '';
+
+  let phrase;
+  if (instantanes.length === 0) {
+    phrase = c.last_generation
+      ? `<p><strong>Aucun instantané ne subsiste.</strong> Dernière sauvegarde externe : ${quand(c.last_committed_at, (h) => h, 'date inconnue')}.</p>`
+      : '<p><strong>Ce Spark n’a aucun instantané :</strong> rien de lui n’est sauvegardé hors de la Forge.</p>';
+  } else if (manquants.length === 0) {
+    phrase = `<p><strong>Tous ses instantanés sont sauvegardés hors de la Forge</strong>${
+      quand(c.last_committed_at, (h) => ` (dernière sauvegarde le ${h})`, '')}.</p>`;
+  } else {
+    const n = manquants.length;
+    phrase = n === 1
+      ? '<p><strong>1 instantané n’est pas sauvegardé hors de la Forge :</strong> détruire ce Spark le perd.</p>'
+      : `<p><strong>${n} instantanés ne sont pas sauvegardés hors de la Forge :</strong> détruire ce Spark les perd.</p>`;
+  }
+
+  const offre = (manquants.length > 0 || instantanes.length === 0) && c.status !== 'a_jour';
+  let geste = '';
+  if (offre && peutEnvoyer) {
+    geste = `<p class="confirmation__actions"><button type="button" class="bouton" data-sauvegarde-dernier ${enCours ? 'disabled' : ''}>`
+      + 'Prendre un dernier instantané et le sauvegarder</button></p>'
+      + '<p class="champ__aide">Un geste à part : il ne détruit rien, et la suppression reste à engager ensuite.</p>';
+  } else if (offre && c.destination.state === 'desactivee') {
+    geste = '<p class="champ__aide">La destination est désactivée : rien ne peut être sauvegardé avant la suppression. '
+      + '<a href="#/forge/sauvegarde">Forge → Sauvegarde</a>.</p>';
+  }
+
+  const progression = dernier
+    ? `<p class="sauvegarde-avant-suppression__issue sauvegarde-avant-suppression__issue--${dernier.statut}" role="${
+      dernier.statut === 'echec' ? 'alert' : 'status'}" aria-live="polite">${echapper(dernier.texte)}</p>`
+    : '';
+  return `<div class="sauvegarde-avant-suppression-bloc" data-sauvegarde-avant-suppression>
+    <p class="confirmation__consequence"><strong>Sauvegarde externe</strong></p>${phrase}${liste}${geste}${progression}
+  </div>`;
+}
+
+/**
+ * Le message de sortie d'une destruction : il NOMME la dernière sauvegarde du Spark détruit, ou dit qu'il n'en avait aucune. La
+ * récupération n'est pas encore offerte par la console — le message le dit plutôt que de promettre un geste qui n'existe pas.
+ */
+export function renderSortieSuppression(sortie) {
+  if (!sortie) return '';
+  const d = sortie.derniere;
+  let corps;
+  if (d) {
+    const noms = (d.snapshots ?? []).map((n) => `<span class="technique">${echapper(n)}</span>`).join(', ');
+    corps = `<p>Sa dernière sauvegarde externe reste sur le S3 : ${quand(d.committed_at, (h) => `le ${h}`, 'à une date inconnue')}, `
+      + `génération <span class="technique">${echapper(d.generation)}</span>, ${echapper(formatBytes(d.size_encrypted))} chiffrés`
+      + `${noms ? `, instantanés ${noms}` : ''}.</p>`
+      + '<p class="champ__aide">La console ne sait pas encore la récupérer : elle reste intacte sur la destination.</p>';
+  } else if (sortie.destinationVisible) {
+    corps = '<p>Ce Spark n’avait <strong>aucune sauvegarde externe</strong> : rien de lui ne subsiste hors de la Forge.</p>';
+  } else {
+    corps = '';
+  }
+  return `<div class="carte bloc sortie-suppression" role="status" data-sortie-suppression>
+    <p><strong>« ${echapper(sortie.nom)} » a été supprimé.</strong></p>${corps}
+    <p class="confirmation__actions"><button type="button" class="bouton bouton--compact" data-sortie-ferme>Fermer</button></p>
+  </div>`;
 }

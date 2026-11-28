@@ -21,6 +21,32 @@ rester disponible quand il redémarrera.
 Vos sauvegardes applicatives, si elles sont ailleurs. C'est précisément la raison
 pour laquelle un instantané n'en est pas une (voir [M9](M9-instantanes.md)).
 
+## Quand une sauvegarde externe est en place
+
+Si une destination de sauvegarde externe est finalisée ([M15](M15-sauvegarde-externe.md)), la confirmation
+**liste chaque instantané du Spark avec sa marque** — *Sauvegardé* ou *Non sauvegardé*, en toutes lettres — et dit ce que la
+suppression perd. Elle ne se contente pas d'avertir :
+
+![La confirmation : un instantané n'est pas sauvegardé hors de la Forge](images/m10-suppression-manque.jpg)
+
+- **S'il en manque**, elle offre **« Prendre un dernier instantané et le sauvegarder »**. C'est un **geste à part** : il prend un
+  instantané, demande la sauvegarde du Spark entier, et montre sa progression dans la confirmation — l'étape, puis les octets envoyés.
+  **Il ne détruit rien** : la suppression reste à engager ensuite, avec le nom frappé. Il n'est jamais déclenché pour vous, et il n'y a
+  pas de suppression différée.
+
+  ![Après le geste : tous les instantanés sont sauvegardés, rien n'a été détruit](images/m10-suppression-sauvegarde.jpg)
+
+- **Si tout est sauvegardé**, rien n'est ajouté au geste destructif.
+- **Détruire quand même reste possible**, en connaissance de cause : la confirmation ne bloque jamais la suppression, ni si la
+  sauvegarde échoue, ni si l'état de la sauvegarde n'a pas pu être lu (l'écran le dit).
+
+**Après la destruction**, le message qui s'affiche en tête de la liste des Sparks **nomme la dernière sauvegarde** du Spark détruit :
+sa date, sa génération, sa taille chiffrée et les instantanés qu'elle porte. Elle reste sur la destination — la suppression d'un Spark
+ne l'efface pas. Pour l'instant, **la console ne sait pas encore la récupérer** : le message le dit. Un Spark qui n'avait aucune
+sauvegarde externe le dit aussi (« aucune sauvegarde externe »).
+
+![Le message de sortie nomme la dernière sauvegarde du Spark détruit](images/m10-sortie-suppression.jpg)
+
 ## Irréversible
 
 Il n'y a pas de corbeille. La confirmation nomme le Spark et énonce la

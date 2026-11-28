@@ -136,7 +136,10 @@ Unités : SPK-13, SPK-164.
 
 Ce qui est libéré, ce qui ne l'est pas, ce qui est irréversible.
 
-Unités : SPK-09.
+Quand une sauvegarde externe est en place : la confirmation liste chaque instantané avec sa marque, offre « Prendre un dernier instantané et le
+sauvegarder » (un geste à part, qui ne détruit rien), laisse détruire quand même, et le message de sortie nomme la dernière sauvegarde.
+
+Unités : SPK-09, SPK-164.
 
 ## M11 · Sécurité et limites
 

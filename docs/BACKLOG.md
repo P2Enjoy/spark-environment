@@ -10883,7 +10883,7 @@ qu'un export optimisé ZFS ne répète pas les blocs partagés avec les instanta
   des canaux ne bloque rien), E2E avec capture observée. **Restent** : la preuve sur une Forge RÉELLE (OP-56, **nécessite une action humaine**) ; le réglage du plafond de débit
   par le propriétaire (SPK-165) ; le vocabulaire du journal n'est pas traduit par décision (§21.5 bis).
 
-### [~] SPK-164 · La coche « Sauvegarde externe » de chaque instantané, et la destruction qui la lit
+### [x] SPK-164 · La coche « Sauvegarde externe » de chaque instantané, et la destruction qui la lit
 
 - Spécification : `docs/DAT.md` §67.8 · §19.5 · DESIGN_SYSTEM §1.5, §6.22, §6.23 ;
   DESIGN_SYSTEM_APP SPK-DS-29, SPK-DS-26 · `docs/SCHEMA.md` §8 bis
@@ -10916,6 +10916,10 @@ qu'un export optimisé ZFS ne répète pas les blocs partagés avec les instanta
   récupérable), M9 avec captures, SPK-DS-57 ; 35 preuves de composant, un parcours E2E depuis la liste des Sparks (S3 coupé, puis **gelé** pour « en cours »), captures
   observées à 1440 px et 390 px ; un défaut corrigé (l'ordre des générations se lisait à l'identifiant, trié à la seconde). **Reste** : C (la destruction : la confirmation qui
   liste les marques, « Prendre un dernier instantané et le sauvegarder », le message de sortie). Le seed ne montre pas « sauvegarde en cours » (voir DAT §67.13) : le E2E, si.
+- **Livraison C faite le 2026-11-29 — l'unité est complète** : la confirmation de suppression liste chaque instantané avec sa marque, dit la perte, offre « Prendre un dernier instantané et le
+  sauvegarder » (geste séparé, progression dans le flux, ne détruit rien) et laisse détruire quand même ; le message de sortie nomme la dernière sauvegarde (la récupération n'est pas promise : SPK-166) ;
+  la frappe du nom survit à une repeinture ; 22 preuves de composant, de fiche et de liste ; le parcours E2E au clavier détruit deux Sparks du seed à l'écran, avec un nom d'instantané de 62 caractères
+  à 390 px ; M10, SPK-DS-57. **Ce que `[x]` ne couvre pas** : l'export sur un Incus réel et le S3 réel (SPK-162, SPK-161 : `make forge-vm`, action humaine) ; la récupération (SPK-166).
 
 ### [ ] SPK-165 · La fenêtre de gestion complète : inventaire, vérification, réglages, purge
 

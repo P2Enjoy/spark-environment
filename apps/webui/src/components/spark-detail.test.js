@@ -1324,3 +1324,62 @@ test('une mémoire hors grille, non touchée, n’est jamais réécrite', () => 
   assert.equal(corpsDesQuotas(origine, { ...origine, network_mbps: '20' }).memory_reservation_bytes,
                undefined);
 });
+
+// --- SPK-164 C · la confirmation de suppression lit la sauvegarde externe (docs/DAT.md §67.8) -------------------------------------
+// @verifies docs/BACKLOG.md#SPK-164 · docs/DAT.md §67.8 (la confirmation de suppression liste chaque instantané avec sa marque et offre
+//           « Prendre un dernier instantané et le sauvegarder » ; détruire quand même reste possible) · docs/DESIGN_SYSTEM.md §6.23
+
+import { SAUVEGARDE_INSTANTANES_VIDE } from './instantane-sauvegarde.js';
+
+const SAUVEGARDE_PRETE = (marques) => ({
+  ...SAUVEGARDE_INSTANTANES_VIDE, statut: 'ready', spark: SPARK.name,
+  coverage: {
+    status: marques.every((m) => m === 'sauvegarde') ? 'a_jour' : 'en_retard', late_snapshots: 0, last_generation: 'g1', last_committed_at: '2026-11-28T10:00:00Z',
+    destination: { state: 'saine', visible: true }, current: null,
+    snapshots: marques.map((mark, i) => ({ name: `snap-${i}`, mark, saved: mark === 'sauvegarde', detail: {} })),
+  },
+});
+
+test('la confirmation de suppression dit ce qui se perd : chaque instantané avec sa marque, et le geste séparé', () => {
+  const html = renderCommands(SPARK, { confirming: 'delete', sauvegarde: SAUVEGARDE_PRETE(['sauvegarde', 'non_sauvegarde']) });
+  assert.match(html, /data-sauvegarde-avant-suppression/);
+  assert.match(html, /1 instantané n’est pas sauvegardé hors de la Forge/);
+  assert.match(html, /data-sauvegarde-dernier/);
+  // Le geste destructif reste celui du §6.23 : la frappe du nom, un bouton désactivé tant qu'elle ne correspond pas.
+  assert.match(html, /data-confirme="delete"[^>]*disabled/);
+  assert.match(html, /data-frappe="delete"/);
+});
+
+test('détruire quand même reste possible : le geste destructif n\'attend ni la sauvegarde ni sa lecture', () => {
+  for (const sauvegarde of [SAUVEGARDE_INSTANTANES_VIDE, { ...SAUVEGARDE_INSTANTANES_VIDE, statut: 'error', erreur: 'x' },
+                            SAUVEGARDE_PRETE(['non_sauvegarde'])]) {
+    const html = renderCommands(SPARK, { confirming: 'delete', frappe: SPARK.name, sauvegarde });
+    assert.match(html, /data-confirme="delete"/);
+    assert.doesNotMatch(html, /data-confirme="delete"[^>]*disabled/, 'le nom est frappé : le bouton est engageable, quoi qu\'en dise la sauvegarde');
+  }
+});
+
+test('sans confirmation en cours, la sauvegarde externe n\'est pas rendue dans la barre de commandes', () => {
+  assert.doesNotMatch(renderCommands(SPARK, { sauvegarde: SAUVEGARDE_PRETE(['non_sauvegarde']) }), /data-sauvegarde-avant-suppression/);
+});
+
+test('sans destination finalisée, la confirmation de suppression est celle d\'avant : rien de la sauvegarde externe', () => {
+  const sauvegarde = SAUVEGARDE_PRETE(['non_sauvegarde']);
+  sauvegarde.coverage.destination = { state: 'a_finaliser', visible: false };
+  const html = renderCommands(SPARK, { confirming: 'delete', sauvegarde });
+  assert.doesNotMatch(html, /data-sauvegarde-avant-suppression|Sauvegarde externe/);
+});
+
+test('la frappe du nom survit à une repeinture : la fiche la reçoit et la rend (la lecture de la sauvegarde arrive pendant qu\'on tape)', () => {
+  const html = renderSparkDetail({ status: 'ready', spark: SPARK, confirming: 'delete', frappe: SPARK.name,
+                                   sauvegardeSpark: SAUVEGARDE_PRETE(['sauvegarde']) });
+  assert.match(html, new RegExp(`data-frappe="delete" value="${SPARK.name}"`));
+  assert.match(html, /Le nom correspond\./);
+  assert.doesNotMatch(html, /data-confirme="delete"[^>]*disabled/);
+});
+
+test('la lecture d\'un AUTRE Spark n\'est jamais montrée dans la confirmation de celui-ci', () => {
+  const html = renderSparkDetail({ status: 'ready', spark: SPARK, confirming: 'delete',
+                                   sauvegardeSpark: { ...SAUVEGARDE_PRETE(['non_sauvegarde']), spark: 'un-autre-spark' } });
+  assert.doesNotMatch(html, /data-sauvegarde-avant-suppression|snap-0/);
+});

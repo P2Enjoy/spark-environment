@@ -50,7 +50,7 @@ import { DEPOT_VIDE, libelleEngagement, libelleIndication }
 import { renderJournalForgePage, FILTRES_VIDES } from './components/forge-journal.js';
 import { ALERTES_VIDE, renderAlertes, renderApercu, saisieAlertes, saisieSmtp } from './components/forge-alertes.js';
 import { SAUVEGARDE_VIDE, renderSauvegarde, saisieConfig } from './components/forge-sauvegarde.js';
-import { SAUVEGARDE_INSTANTANES_VIDE, delaiDeSuivi } from './components/instantane-sauvegarde.js';
+import { SAUVEGARDE_INSTANTANES_VIDE, delaiDeSuivi, nomDuDernierInstantane, ETAPES_SAUVEGARDE } from './components/instantane-sauvegarde.js';
 import { PROPOSITIONS_FORGE_VIDE, renderPropositionsForge }
   from './components/forge-propositions.js';
 import { ongletsSparks, renderProjetsGestion, PROJETS_UI_VIDE, ADRESSE_GESTION,
@@ -68,7 +68,7 @@ import { renderSupervisionForge, SUPERVISION_VIDE }
 import { renderMisesAJour, SYSTEME_VIDE } from './components/forge-systeme.js';
 import { SURVEILLANCE_VIDE, renderSlaForge, renderSanteForge, lectureTranche, trancheSousLePointeur }
   from './components/forge-surveillance.js';
-import { tunnelContextOf, tunnelFailureMessage, signatureMotifOf }
+import { tunnelContextOf, tunnelFailureMessage, signatureMotifOf, formatBytes }
   from './components/tokens.js';
 
 const racine = document.getElementById('racine');
@@ -181,6 +181,8 @@ const etat = { status: 'loading', sparks: [], usage: {}, error: null, forgeListe
                sauvegarde: { ...SAUVEGARDE_VIDE },
                // SPK-164 · §67.8 : la marque de sauvegarde externe des instantanés d'UN Spark.
                sauvegardeSpark: { ...SAUVEGARDE_INSTANTANES_VIDE },
+               // SPK-164 : le message de sortie de la dernière destruction (`null` : aucun).
+               sortie: null,
                catalogue: { status: 'loading', images: [], error: null,
                             ui: { ...CATALOGUE_VIDE, values: { ...CATALOGUE_VIDE.values } } },
                // SPK-92 · §33.6 : ce que le DÉPÔT publie, lu à l'ouverture de la
@@ -700,11 +702,14 @@ function brancher() {
         // La frappe repart à VIDE : garder celle d'une confirmation annulée
         // rendrait la suivante engageable sans avoir rien lu (§6.23).
         etat.frappe = '';
+        // SPK-164 · §67.8 : la confirmation DIT ce que la destruction perd — la sauvegarde externe de chaque instantané, lue du service.
+        etat.sauvegardeSpark = { ...SAUVEGARDE_INSTANTANES_VIDE, statut: 'loading', spark: etat.spark?.name ?? null };
         peindre();
         // §6.22 : le focus entre dans la confirmation. Il va au CHAMP, pas au
         // bouton : celui-ci est désactivé tant que rien n'est frappé, et un
         // focus sur un contrôle inerte laisse croire qu'on est bloqué (§14.3).
         racine.querySelector('[data-frappe="delete"]')?.focus();
+        if (etat.spark?.name) chargerSauvegardeSpark(etat.spark.name, { silencieux: true });
         return;
       }
       lancer(commande);
@@ -3765,14 +3770,28 @@ async function restaurer(nom, accepteLaPerte) {
 }
 
 async function lancer(commande) {
+  // SPK-164 · §67.8 : ce que la confirmation savait de la sauvegarde externe, avant que la fiche ne disparaisse avec le Spark.
+  const sauvegardeVue = etat.sauvegardeSpark.spark === etat.spark?.name
+    && Boolean(etat.sauvegardeSpark.coverage?.destination?.visible);
   etat.confirming = null;
   etat.status = 'loading';
   peindre();
+  let detruit = null;
   try {
-    await relais(`/api/v1/sparks/${encodeURIComponent(etat.spark.name)}/${commande}?server=${encodeURIComponent(etat.server)}`,
-                 { method: 'POST', headers: { 'content-type': 'application/json' } });
+    const reponse = await relais(`/api/v1/sparks/${encodeURIComponent(etat.spark.name)}/${commande}?server=${encodeURIComponent(etat.server)}`,
+                                 { method: 'POST', headers: { 'content-type': 'application/json' } });
+    if (commande === 'delete' && reponse.ok) {
+      const corps = await reponse.json().catch(() => null);
+      if (corps?.deleted) detruit = corps;
+    }
   } catch { /* l'état réel sera relu ci-dessous */ }
-  if (commande === 'delete') { location.hash = '#/sparks'; return router(); }
+  if (commande === 'delete') {
+    // Le message de sortie NOMME la dernière sauvegarde du Spark détruit (la réponse la porte) ; sans suppression constatée, il n'y en a pas.
+    etat.sortie = detruit ? { nom: detruit.deleted, derniere: detruit.last_backup ?? null, destinationVisible: sauvegardeVue } : null;
+    etat.sauvegardeSpark = { ...SAUVEGARDE_INSTANTANES_VIDE };
+    location.hash = '#/sparks';
+    return router();
+  }
   await router();
 }
 
@@ -5921,7 +5940,8 @@ function arreterSuiviSauvegardeSpark() {
 }
 
 /** La lecture appartient à l'écran qui l'a demandée : un chargement tardif ne se peint pas sous un autre Spark ni sur une autre facette. */
-const lectureToujoursUtile = (nom) => etat.route === 'detail' && etat.spark?.name === nom && etat.facette === 'instantanes';
+const lectureToujoursUtile = (nom) => etat.route === 'detail' && etat.spark?.name === nom
+  && (etat.facette === 'instantanes' || etat.confirming === 'delete');
 
 /**
  * Lit `GET /v1/sparks/{nom}/backup` : les marques et leur détail viennent du SERVICE, l'écran n'en calcule aucune (DESIGN_SYSTEM.md §1.2).
@@ -5970,6 +5990,74 @@ const refusDuService = (corps, statut) => corps?.detail?.message ?? corps?.messa
   ?? `La Forge a répondu ${statut ?? '?'} sans donner de raison.`;
 
 /**
+ * « Prendre un dernier instantané et le sauvegarder » : un geste SÉPARÉ de la destruction : il ne l'engage pas. Deux gestes existants que la
+ * console enchaîne — un instantané, puis « Sauvegarder maintenant » — dont elle montre la progression dans la confirmation, jusqu'à ce que
+ * le SERVICE dise que l'instantané est sauvegardé (ou que la sauvegarde a échoué). Jamais de destruction différée : un geste destructif
+ * asynchrone se perd (DAT §67.8).
+ *
+ * @spec docs/BACKLOG.md#SPK-164 · docs/DAT.md §67.8 · docs/DESIGN_SYSTEM.md §6.22, §6.23
+ */
+async function prendreUnDernierInstantane(nom) {
+  const encore = () => etat.route === 'detail' && etat.spark?.name === nom && etat.confirming === 'delete';
+  const dire = (statut, texte) => {
+    if (!encore()) return false;
+    etat.sauvegardeSpark = { ...etat.sauvegardeSpark, dernier: { statut, texte } };
+    peindre();
+    // Le bouton est désactivé pendant le geste, puis retiré s'il aboutit : le focus qui s'y trouvait tombe sur `<body>`. À la FIN, il va là où
+    // la suite se joue — le champ du nom après un succès, le geste lui-même après un échec — sauf si la personne a déjà posé le sien ailleurs (§14.3).
+    if (statut !== 'en_cours' && document.activeElement === document.body) {
+      racine.querySelector(statut === 'ok' ? '[data-frappe="delete"]' : '[data-sauvegarde-dernier]')?.focus();
+    }
+    return true;
+  };
+  const instantane = nomDuDernierInstantane();
+  if (!dire('en_cours', `Prise de l’instantané « ${instantane} »…`)) return;
+  const pris = await appel('POST', `/v1/sparks/${encodeURIComponent(nom)}/snapshots`, { name: instantane });
+  if (!pris.ok) { dire('echec', `L’instantané n’a pas été pris : ${refusDuService(pris.corps, pris.statut)}`); return; }
+  if (!dire('en_cours', `Instantané « ${instantane} » pris. Sauvegarde demandée…`)) return;
+  const demande = await appel('POST', `/v1/sparks/${encodeURIComponent(nom)}/backup`);
+  if (!demande.ok) {
+    dire('echec', `L’instantané « ${instantane} » est pris, mais la sauvegarde n’a pas été demandée : ${refusDuService(demande.corps, demande.statut)}`);
+    await chargerSauvegardeSpark(nom, { silencieux: true });
+    return;
+  }
+  const limite = Date.now() + 10 * 60_000;
+  while (encore() && Date.now() < limite) {
+    let corps;
+    let liste;
+    try {
+      corps = await api(`/v1/sparks/${encodeURIComponent(nom)}/backup`);
+      // La liste des instantanés de la page doit montrer celui qu'on vient de prendre, avec sa marque : on la relit avec l'état.
+      liste = (await api(`/v1/sparks/${encodeURIComponent(nom)}/snapshots`)).snapshots;
+    } catch (erreur) {
+      dire('echec', `La lecture de la sauvegarde a échoué : ${erreur.message}`);
+      return;
+    }
+    if (!encore()) return;
+    etat.detail = { ...etat.detail, snapshots: liste };
+    etat.sauvegardeSpark = { ...etat.sauvegardeSpark, statut: 'ready', coverage: corps.coverage, erreur: null };
+    const lui = corps.coverage.snapshots.find((i) => i.name === instantane);
+    const courante = corps.coverage.current;
+    if (lui?.mark === 'sauvegarde') {
+      dire('ok', `« ${instantane} » est sauvegardé hors de la Forge. La suppression reste à engager : rien n’a été détruit.`);
+      return;
+    }
+    if (courante?.state === 'echouee') {
+      dire('echec', `La sauvegarde a échoué (${courante.error_cause ?? 'cause inconnue'}) : ${courante.error_message ?? 'sans détail'} `
+        + 'La Forge réessaiera ; vous pouvez aussi détruire sans cette sauvegarde, ou la relancer.');
+      return;
+    }
+    const octets = courante?.progress?.bytes_sent;
+    dire('en_cours', courante?.state === 'en_cours'
+      ? `Sauvegarde en cours — étape : ${ETAPES_SAUVEGARDE[courante.step] ?? courante.step ?? 'inconnue'}${
+        typeof octets === 'number' ? ` · ${formatBytes(octets)} envoyés` : ''}.`
+      : 'Sauvegarde demandée : elle attend son tour.');
+    await new Promise((resolve) => { setTimeout(resolve, 1500); });
+  }
+  if (encore()) dire('echec', 'La sauvegarde n’a pas abouti dans les dix minutes : elle continue en arrière-plan, vous pouvez détruire sans elle ou attendre.');
+}
+
+/**
  * Les commandes de la marque : ouvrir/fermer le détail, « Sauvegarder maintenant », « Vérifier ». Aucune n'est optimiste : l'issue
  * se dit à côté du geste, et l'écran relit ensuite l'état du service.
  *
@@ -6004,6 +6092,13 @@ function brancherSauvegardeSpark() {
     peindre();
     // L'écran relit l'état du service : la marque ne change que lorsque le SERVICE le dit.
     await chargerSauvegardeSpark(nom, { silencieux: true });
+  });
+  racine.querySelector('[data-sauvegarde-dernier]')?.addEventListener('click', () => {
+    if (nom) prendreUnDernierInstantane(nom);
+  });
+  racine.querySelector('[data-sortie-ferme]')?.addEventListener('click', () => {
+    etat.sortie = null;
+    peindre();
   });
   racine.querySelector('[data-sauvegarde-verifie]')?.addEventListener('click', async () => {
     if (!nom) return;
@@ -6794,6 +6889,8 @@ function brancherGraphiques() {
 function router() {
   arreterSupervision();
   clearTimeout(minuterieMaj);
+  // SPK-164 : le message de sortie d'une destruction ne vit que sur la liste où l'on atterrit ; naviguer ailleurs le ferme.
+  if (etat.sortie && location.hash !== '#/sparks') etat.sortie = null;
   const chapitre = location.hash.match(/^#\/manuel(?:\/([A-Za-z0-9-]+))?/);
   if (chapitre) return chargerManuel(chapitre[1] ?? null);
   if (location.hash === '#/serveurs') return chargerServeurs();

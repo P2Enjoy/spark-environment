@@ -16454,7 +16454,16 @@ cours » et l'étape —, puis le dégèle et voit la marque verdir sans recharg
 registre tient la sauvegarde pour valide), mais le détail le dit — un vert contredit sans explication serait un faux. Capture observée : les liens héritaient du bleu du navigateur et
 l'état déplié ne se voyait pas sans le bloc ; corrigés (teinte de marque, contour).
 Observé en jouant la campagne complète à 23 h 47 (heure de Paris), **sans rapport avec SPK-164 et laissé tel quel** : le parcours « un certificat qui ne vient pas dit pourquoi… » attend
-`jusqu’à hh:mm:ss`, or l'écran écrit « jusqu’à le 29 novembre à 00:21:24 » quand la limite de débit tombe le lendemain — la preuve échoue entre 23 h et minuit (rouge reproduit seul, `make e2e-un`),
+`jusqu’à hh:mm:ss`, or l'écran écrit « jusqu’à le 29 novembre à 00:21:24 » quand la limite de débit tombe le lendemain — la preuve échoue entre 23 h et 1 h du matin, heure de Paris (rouge reproduit seul, `make e2e-un`, et à 0 h 12 encore : les heures affichées sont celles de la veille),
 et la phrase de l'écran est fautive (« jusqu'à le » pour « jusqu'au »). À reprendre dans une tâche à part : corriger la phrase, accepter la forme datée dans la preuve.
 Le parcours « l'onglet Santé montre les sondes… » a échoué une fois dans la campagne (« Aucun relevé pour l'instant ») et passe seul : probablement une course avec le premier relevé des sondes (hypothèse non vérifiée : elle ne s'est pas reproduite).
+
+**SPK-164, livraison C faite (2026-11-29).** La destruction. Ce que la production du parcours a révélé : (1) **la pile d'épreuve est dimensionnée serrée** (3 CPU, 3 alloués) : créer un Spark à détruire est refusé (`409`, capacité) — le
+parcours détruit donc deux Sparks du seed, et doit rester le dernier de la campagne (dit au DAT et dans le parcours) ; (2) **le focus tombait sur `<body>`** : le bouton « Prendre un dernier instantané… » est désactivé pendant le
+geste puis retiré s'il aboutit ; taper le nom ensuite n'allait nulle part. Le focus va désormais au champ du nom (succès) ou au geste (échec), sans voler un focus déjà posé ; (3) **la frappe du nom se perdait à la
+repeinture** : `renderSparkDetail` ne recevait pas `frappe` — la confirmation n'y avait jamais été sensible parce que rien ne repeignait pendant la frappe, et la lecture de la sauvegarde, elle, arrive pendant qu'on
+tape ; (4) la liste des instantanés de la page ne montrait pas celui que le geste venait de prendre (relue avec l'état) ; (5) `.confirmation p { margin: 0 }` écrasait l'espacement des frères — vu sur la capture, déjà
+connu pour `.confirmation--laterale` : une grille avec `gap`. Choix : la récupération n'est pas promise (SPK-166) — le message de sortie dit que la console ne sait pas encore la récupérer. **SPK-164 passe à `[x]`** :
+unitaires, parcours E2E au clavier depuis la liste des Sparks (S3 coupé, gelé, un objet effacé, un Spark détruit avec sa sauvegarde, un autre sans), données longues, captures observées à 1440 et 390 px, M9, M10,
+SPK-DS-57. Ce que cela ne dit pas : la preuve d'un export sur un Incus RÉEL et d'un S3 réel reste celle de SPK-162 et SPK-161 (`make forge-vm`, action humaine).
 

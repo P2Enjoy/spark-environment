@@ -22,6 +22,7 @@
 import { stateOf, formatBytes, formatBps, formatCpu, MEASURE, tunnelOf,
          SEUIL_ALERTE_RESSOURCE, proportionRessource } from './tokens.js';
 import { renderPastillesProjets, ADRESSE_GESTION } from './sparks-projets.js';
+import { renderSortieSuppression } from './instantane-sauvegarde.js';
 
 const echapper = (v) =>
   String(v ?? '').replace(/[&<>"']/g, (c) =>
@@ -333,10 +334,12 @@ export function renderSparksView({ status, sparks = [], usage = {}, error = null
                                    sort = { key: 'name', dir: 'asc' }, tunnel = null,
                                    // SPK-116 · §61.4 : l'onglet d'un projet est
                                    // CETTE liste, restreinte à ses Sparks.
-                                   projet = null, projetAbsent = false } = {}) {
-  const bandeau = tunnel && tunnel.state !== 'ready'
+                                   projet = null, projetAbsent = false,
+                                   // SPK-164 · §67.8 : le message de sortie d'une destruction, qui nomme la dernière sauvegarde du Spark détruit.
+                                   sortie = null } = {}) {
+  const bandeau = (tunnel && tunnel.state !== 'ready'
     ? `<p class="bandeau-tunnel" role="alert">Tunnel « ${echapper(tunnel.name)} » ${echapper(tunnelOf(tunnel.state).label)} — les données affichées ne sont plus à jour.</p>`
-    : '';
+    : '') + renderSortieSuppression(sortie);
 
   if (status === 'loading') return bandeau + renderSkeleton();
   if (status === 'error') return bandeau + renderError(error);

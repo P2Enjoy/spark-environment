@@ -1,5 +1,7 @@
 /**
- * @verifies docs/BACKLOG.md#SPK-164 · docs/DAT.md §67.8 (quatre marques, jamais de vert par anticipation ; ✗ engage « Sauvegarder
+ * @verifies docs/BACKLOG.md#SPK-164 · docs/DAT.md §67.8 (la confirmation de destruction liste chaque instantané avec sa marque et offre
+ *           « Prendre un dernier instantané et le sauvegarder », geste séparé ; le message de sortie nomme la dernière sauvegarde) ·
+ *           docs/DAT.md §67.8 (quatre marques, jamais de vert par anticipation ; ✗ engage « Sauvegarder
  *           maintenant » et dit que le geste n'est pas par instantané ; ✓ montre la génération, la date, la taille, la clé et
  *           « Vérifier » ; une coche globale par Spark ; visible dès que la destination est finalisée) · docs/DESIGN_SYSTEM.md §1.5
  *           (la couleur ne porte jamais seule), §6.13 (chargement, erreur) · docs/DESIGN_SYSTEM_APP.md SPK-DS-57
@@ -12,6 +14,7 @@ import assert from 'node:assert/strict';
 
 import {
   SAUVEGARDE_INSTANTANES_VIDE, MARQUES, renderMarque, renderDetailMarque, renderSauvegardeGlobale, delaiDeSuivi,
+  renderSauvegardeAvantSuppression, renderSortieSuppression, nomDuDernierInstantane,
 } from './instantane-sauvegarde.js';
 
 const marque = (mark, detail = {}) => ({ name: 'avant', saved: mark === 'sauvegarde', mark, detail });
@@ -250,4 +253,119 @@ test('le suivi : vite quand une sauvegarde court ou qu\'une demande est proche, 
   assert.equal(delaiDeSuivi({ state: 'echouee', next_attempt_at: '2026-11-28T10:05:00Z' }, T), 15000, 'une reprise lointaine : lentement');
   assert.equal(delaiDeSuivi({ state: 'planifiee', next_attempt_at: null }, T), 3000, 'sans heure connue : vite plutôt que jamais');
   assert.equal(delaiDeSuivi({ state: 'validee' }, T), null);
+});
+
+
+// --- SPK-164 C · la destruction qui lit les marques ------------------------------------------------------------------------------
+
+const couvertureDe = (marques, extra = {}) => couverture({
+  status: marques.every((m) => m === 'sauvegarde') ? 'a_jour' : 'en_retard',
+  late_snapshots: marques.filter((m) => m !== 'sauvegarde').length,
+  last_generation: 'g1', last_committed_at: '2026-11-28T10:05:00Z',
+  snapshots: marques.map((mark, i) => ({ name: `snap-${i}`, saved: mark === 'sauvegarde', mark, detail: {} })),
+  ...extra,
+});
+
+test('la confirmation liste chaque instantané avec sa marque, en lecture seule — des mots, des icônes, pas des boutons', () => {
+  const html = renderSauvegardeAvantSuppression(etat({ coverage: couvertureDe(['sauvegarde', 'non_sauvegarde']) }));
+  assert.match(html, /snap-0<\/span> <span class="marque-sauvegarde-statique marque-sauvegarde--success">[\s\S]*Sauvegardé/);
+  assert.match(html, /snap-1<\/span> <span class="marque-sauvegarde-statique marque-sauvegarde--danger">[\s\S]*Non sauvegardé/);
+  assert.match(html, /aria-hidden="true"/, 'des icônes décoratives : le mot dit déjà l\'état');
+  assert.doesNotMatch(html, /data-sauvegarde-marque/, 'une liste à lire, pas des commandes');
+});
+
+test('s\'il en manque, la perte est DITE et « Prendre un dernier instantané et le sauvegarder » est offert, comme un geste à part', () => {
+  const un = renderSauvegardeAvantSuppression(etat({ coverage: couvertureDe(['sauvegarde', 'non_sauvegarde']) }));
+  assert.match(un, /1 instantané n’est pas sauvegardé hors de la Forge :<\/strong> détruire ce Spark le perd/);
+  assert.match(un, /data-sauvegarde-dernier[^>]*>Prendre un dernier instantané et le sauvegarder</);
+  assert.match(un, /Un geste à part : il ne détruit rien/);
+  const deux = renderSauvegardeAvantSuppression(etat({ coverage: couvertureDe(['non_sauvegarde', 'en_cours', 'sauvegarde']) }));
+  assert.match(deux, /2 instantanés ne sont pas sauvegardés hors de la Forge :<\/strong> détruire ce Spark les perd/);
+});
+
+test('quand tout est ✓, rien n\'est offert de plus : détruire reste le geste du §6.23, en connaissance de cause', () => {
+  const html = renderSauvegardeAvantSuppression(etat({ coverage: couvertureDe(['sauvegarde', 'sauvegarde']) }));
+  assert.match(html, /Tous ses instantanés sont sauvegardés hors de la Forge<\/strong> \(dernière sauvegarde le <time/);
+  assert.doesNotMatch(html, /data-sauvegarde-dernier/);
+});
+
+test('un Spark sans aucun instantané le dit, et offre de prendre le dernier — sans prétendre qu\'il est sauvegardé', () => {
+  const html = renderSauvegardeAvantSuppression(etat({ coverage: couvertureDe([], { status: 'jamais', last_generation: null, last_committed_at: null }) }));
+  assert.match(html, /Ce Spark n’a aucun instantané :<\/strong> rien de lui n’est sauvegardé hors de la Forge/);
+  assert.match(html, /data-sauvegarde-dernier/);
+});
+
+test('un Spark sans instantané mais déjà sauvegardé nomme sa dernière sauvegarde', () => {
+  const html = renderSauvegardeAvantSuppression(etat({ coverage: couvertureDe([], { status: 'en_retard', late_snapshots: 0 }) }));
+  assert.match(html, /Aucun instantané ne subsiste\.<\/strong> Dernière sauvegarde externe : <time/);
+});
+
+test('destination désactivée : aucun geste faux, le renvoi vers la Forge', () => {
+  const html = renderSauvegardeAvantSuppression(etat({ coverage: couvertureDe(['non_sauvegarde'], { destination: { state: 'desactivee', visible: true } }) }));
+  assert.match(html, /rien ne peut être sauvegardé avant la suppression/);
+  assert.doesNotMatch(html, /data-sauvegarde-dernier/);
+  assert.match(html, /href="#\/forge\/sauvegarde"/);
+});
+
+test('destination dégradée : le geste reste offert (c\'est l\'envoi qui la rétablit)', () => {
+  const html = renderSauvegardeAvantSuppression(etat({ coverage: couvertureDe(['destination_en_panne'], { destination: { state: 'degradee', visible: true, cause: 'connexion' } }) }));
+  assert.match(html, /data-sauvegarde-dernier/);
+});
+
+test('rien n\'est rendu tant que la destination n\'est pas finalisée ; chargement et erreur se disent sans empêcher la suppression', () => {
+  assert.equal(renderSauvegardeAvantSuppression(etat({ coverage: couverture({ destination: { state: 'a_finaliser', visible: false } }) })), '');
+  assert.match(renderSauvegardeAvantSuppression(SAUVEGARDE_INSTANTANES_VIDE), /lecture en cours/);
+  const erreur = renderSauvegardeAvantSuppression(etat({ statut: 'error', erreur: 'Le service ne répond pas' }));
+  assert.match(erreur, /n’a pas pu être lu : Le service ne répond pas/);
+  assert.match(erreur, /la suppression reste possible/);
+});
+
+test('la progression du dernier instantané se dit à côté du geste : en cours désactive le bouton, un échec est une alerte', () => {
+  const base = { coverage: couvertureDe(['non_sauvegarde']) };
+  const enCours = renderSauvegardeAvantSuppression(etat({ ...base, dernier: { statut: 'en_cours', texte: 'Sauvegarde en cours — étape : envoi vers le S3.' } }));
+  assert.match(enCours, /data-sauvegarde-dernier disabled/);
+  assert.match(enCours, /role="status" aria-live="polite">Sauvegarde en cours — étape : envoi vers le S3\./);
+  const echec = renderSauvegardeAvantSuppression(etat({ ...base, dernier: { statut: 'echec', texte: 'Échec : l’envoi vers le S3 a échoué.' } }));
+  assert.match(echec, /role="alert"[^>]*>Échec : l’envoi vers le S3 a échoué\./);
+  assert.doesNotMatch(echec, /data-sauvegarde-dernier disabled/, 'après un échec, on peut réessayer');
+  const ok = renderSauvegardeAvantSuppression(etat({ coverage: couvertureDe(['sauvegarde']), dernier: { statut: 'ok', texte: 'Sauvegardé.' } }));
+  assert.match(ok, /Tous ses instantanés sont sauvegardés/);
+  assert.match(ok, /role="status"[^>]*>Sauvegardé\./);
+});
+
+test('un nom d\'instantané piégé est échappé dans la liste', () => {
+  const c = couvertureDe(['sauvegarde']);
+  c.snapshots[0].name = '"><img src=x onerror=alert(1)>';
+  assert.doesNotMatch(renderSauvegardeAvantSuppression(etat({ coverage: c })), /<img/);
+});
+
+test('le nom du dernier instantané respecte la règle de l\'API : minuscules, chiffres et tirets', () => {
+  const nom = nomDuDernierInstantane(new Date(Date.UTC(2026, 10, 28, 9, 5, 7)));
+  assert.equal(nom, 'dernier-20261128-090507');
+  assert.match(nom, /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/);
+});
+
+test('le message de sortie NOMME la dernière sauvegarde du Spark détruit, et dit que la console ne sait pas encore la récupérer', () => {
+  const html = renderSortieSuppression({ nom: 'archive-ete', destinationVisible: true, derniere: {
+    generation: 'g20261128T100000Z-abc123', committed_at: '2026-11-28T10:05:09Z', size_encrypted: 2 * 1024 * 1024, snapshots: ['dernier-etat', 'avant'] } });
+  assert.match(html, /« archive-ete » a été supprimé\./);
+  assert.match(html, /Sa dernière sauvegarde externe reste sur le S3 : le <time[^>]*>2026-11-28 10:05 UTC/);
+  assert.match(html, /g20261128T100000Z-abc123/);
+  assert.match(html, /instantanés <span class="technique">dernier-etat<\/span>, <span class="technique">avant<\/span>/);
+  assert.match(html, /La console ne sait pas encore la récupérer/, 'jamais la promesse d\'un geste qui n\'existe pas');
+  assert.doesNotMatch(html, /data-recuperer|Récupérer/);
+  assert.match(html, /role="status"/);
+  assert.match(html, /data-sortie-ferme/);
+});
+
+test('sans sauvegarde : « aucune sauvegarde externe » quand la destination existe, rien d\'autre sinon', () => {
+  assert.match(renderSortieSuppression({ nom: 'x', destinationVisible: true, derniere: null }), /n’avait <strong>aucune sauvegarde externe<\/strong>/);
+  const sans = renderSortieSuppression({ nom: 'x', destinationVisible: false, derniere: null });
+  assert.match(sans, /« x » a été supprimé\./);
+  assert.doesNotMatch(sans, /sauvegarde/i, 'sans destination, la sauvegarde externe n\'a pas à être mentionnée');
+  assert.equal(renderSortieSuppression(null), '');
+});
+
+test('un nom de Spark piégé est échappé dans le message de sortie', () => {
+  assert.doesNotMatch(renderSortieSuppression({ nom: '<img src=x>', destinationVisible: false, derniere: null }), /<img/);
 });

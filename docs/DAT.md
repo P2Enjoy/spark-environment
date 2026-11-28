@@ -17493,7 +17493,20 @@ croix « Destination en panne »), puis planifié, puis **« en cours » avec un
 observées à 1440 px et 390 px. **Un défaut trouvé en produisant le seed** : « la dernière génération » d'un Spark se décidait à l'identifiant, qui ne se trie qu'à la
 seconde — deux générations de la même seconde se départageaient par un suffixe aléatoire ; l'ordre est désormais celui de la demande (`rowid`), prouvé par deux cas.
 **Limites dites** : la marque ne change pas sur un écart de « Vérifier » (le registre tient la sauvegarde pour valide ; l'écran le dit) ; « Vérifier » relit, il ne
-télécharge pas (la vérification en profondeur est à SPK-165). **Reste à SPK-164** : la destruction (C).
+télécharge pas (la vérification en profondeur est à SPK-165). **Réalisé (SPK-164, livraison C)** : la destruction. La confirmation de suppression (`renderCommands`) porte `renderSauvegardeAvantSuppression` : chaque instantané avec sa marque
+**en lecture seule**, ce que la suppression perd (« N instantanés ne sont pas sauvegardés hors de la Forge : détruire ce Spark les perd »), et, s'il en manque, **« Prendre un
+dernier instantané et le sauvegarder »** — un geste séparé que la console joue en trois temps (l'instantané `dernier-AAAAMMJJ-HHMMSS`, `POST …/backup`, puis la relecture toutes les
+1,5 s jusqu'à ce que le SERVICE dise ✓ ou que la génération ait échoué) et dont elle montre la progression dans la confirmation. Il ne détruit rien : le bouton destructif reste celui du §6.23
+(le nom frappé), **engageable quoi que dise la sauvegarde** — chargement, erreur de lecture ou échec n'empêchent jamais la suppression. La frappe du nom survit désormais à une repeinture
+(`renderSparkDetail` reçoit `frappe`) : la lecture de la sauvegarde arrive pendant qu'on tape. À la fin du geste, le focus va au champ du nom (succès) ou au geste (échec), sauf si la personne
+l'a déjà posé ailleurs. **Le message de sortie** (`renderSortieSuppression`, en tête de la liste, `role="status"`) **nomme la dernière sauvegarde** lue dans la réponse de la destruction
+(`last_backup`) — date, génération, taille chiffrée, instantanés — ou dit que le Spark n'en avait aucune ; il dit que la console ne sait pas encore la **récupérer** (la récupération est à
+SPK-166 : aucun geste promis) ; il se ferme par « Fermer » ou en naviguant ailleurs. **Prouvé** : 14 preuves du composant (la liste, la perte, le geste séparé, les trois destinations, le
+message de sortie, l'échappement), 6 de la fiche (la confirmation, la frappe retenue, détruire quand même, la lecture d'un autre Spark jamais montrée), 2 de la liste ; le parcours E2E
+détruit deux Sparks du seed À L'ÉCRAN depuis la liste — l'un avec ses instantanés non sauvegardés (la perte lue, le geste séparé au clavier, ✓, rien de détruit, le nom frappé, le message
+de sortie qui nomme la génération réellement présente au S3), l'autre sans sauvegarde (détruit quand même) —, un nom d'instantané de 62 caractères sans débordement à 390 px ; captures
+observées. **Limites dites** : la pile d'épreuve est dimensionnée serrée (aucune capacité pour créer un Spark) : le parcours détruit deux Sparks du seed et doit rester le dernier de la
+campagne ; la destruction reste un geste synchrone — jamais différée.
 
 ### 67.9 Le propriétaire est prévenu : journal et canaux
 

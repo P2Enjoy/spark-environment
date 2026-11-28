@@ -8462,6 +8462,8 @@ test('la sauvegarde externe : de l’état vide à une destination finalisée, c
   // @verifies docs/BACKLOG.md#SPK-164 · docs/DAT.md §67.8 (la marque de chaque instantané : en panne, planifié, en cours — un S3 réellement gelé —,
   //           sauvegardé ; « Vérifier » et son écart ; le geste n'est pas par instantané ; le focus revient à la marque) ·
   //           docs/DESIGN_SYSTEM_APP.md SPK-DS-57 · docs/DESIGN_SYSTEM.md §1.5 (la couleur ne porte pas seule), §14.3
+  //           · §67.8 (détruire : la confirmation liste chaque instantané avec sa marque ; « Prendre un dernier instantané et le sauvegarder » est
+  //           un geste séparé, qui ne détruit rien ; détruire quand même reste possible ; le message de sortie nomme la dernière sauvegarde)
   // @verifies docs/BACKLOG.md#SPK-163 · docs/DAT.md §67.9 (la destination dégradée se dit, avec sa cause et depuis quand ; le S3 coupé puis relancé)
   // @verifies docs/BACKLOG.md#SPK-161 · docs/DAT.md §67.6 (configurer, vérifier, le mot de passe de garde à chaque
   //           geste), §67.4 (la clé montrée une fois, retapée, réaffichée), §67.10 (l'état vide et la modale
@@ -8800,6 +8802,105 @@ test('la sauvegarde externe : de l’état vide à une destination finalisée, c
       await capturer('spk164-instantane-ecart', { hauteur: 1500 });
       // Aucune marque n'a changé de couleur sur une simple vérification : la coche se relit à la génération, pas à l'humeur.
       assert.equal(await page.locator('[data-sauvegarde-marque="pendant-la-panne"]').innerText().then((t) => /Sauvegardé/.test(t)), true);
+
+      // --- 11 sexies. SPK-164 C · docs/DAT.md §67.8 : détruire un Spark LIT la sauvegarde externe de chaque instantané ---
+      // Deux Sparks du seed, détruits à l'écran depuis la liste (`alpine-demo` : un instantané non sauvegardé ; `busybox-demo` : aucun).
+      // La pile est dimensionnée serrée — aucune capacité pour en créer un — et ce parcours est le DERNIER de la campagne : rien ne les
+      // attend après lui. Prendre l'instantané, lire la confirmation, sauvegarder, taper le nom, détruire : tout se fait à l'écran.
+      const ouvrirSpark = async (n, facette) => {
+        await page.click('nav a[href="#/sparks"]');
+        await page.waitForSelector('tbody a', { timeout: 20000 });
+        await page.click(`tbody a:has-text("${n}")`);
+        await page.waitForSelector('.entete-entite', { timeout: 10000 });
+        if (facette) {
+          await page.click(`.onglet[href$="/${facette}"]`);
+          await page.waitForSelector(`.onglet[href$="/${facette}"][aria-current="page"]`, { timeout: 10000 });
+        }
+      };
+
+      // (a) Un Spark dont l'instantané n'est PAS sauvegardé : la confirmation le dit, et offre un geste SÉPARÉ.
+      await ouvrirSpark('alpine-demo', 'instantanes');
+      await page.waitForSelector('[data-sauvegarde-globale]', { timeout: 20000 });
+      await prendreUnInstantane('avant-depart');
+      await page.waitForSelector('[data-sauvegarde-marque="avant-depart"]', { timeout: 20000 });
+      // DONNÉES LONGUES (§16) : un nom d'instantané de 62 caractères ne fait déborder ni la ligne, ni son détail, ni la liste de la confirmation.
+      const nomLong = 'avant-la-grande-migration-de-la-base-de-donnees-du-crm-2026-11';
+      assert.equal(nomLong.length, 62);
+      await prendreUnInstantane(nomLong);
+      await page.waitForSelector(`[data-sauvegarde-marque="${nomLong}"]`, { timeout: 20000 });
+      await page.locator(`[data-sauvegarde-marque="${nomLong}"]`).click();
+      await page.locator('.sauvegarde-detail').waitFor({ timeout: 10000 });
+      await capturer('spk164-instantane-nom-long-mobile', { largeur: 390, hauteur: 1700 });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1),
+        'aucun défilement horizontal de la page (§8.1), même avec un nom long');
+      await page.locator('[data-sauvegarde-ferme]').click();
+      await page.click('.entete-entite [data-commande="delete"]');
+      await page.waitForSelector('[data-sauvegarde-avant-suppression] ul li', { timeout: 20000 });
+      assert.equal(await page.evaluate(() => document.activeElement?.dataset?.frappe), 'delete',
+        'le focus entre dans le CHAMP de la confirmation (§6.22), pas dans la sauvegarde');
+      const manque = await page.locator('[data-sauvegarde-avant-suppression]').innerText();
+      assert.match(manque, /avant-depart\s+Non sauvegardé/);
+      assert.ok(manque.includes(nomLong), 'le nom long est lu en entier dans la confirmation');
+      assert.match(manque, /2 instantanés ne sont pas sauvegardés hors de la Forge :\s*détruire ce Spark les perd/);
+      assert.match(manque, /Un geste à part : il ne détruit rien/);
+      assert.ok(await page.locator('[data-confirme="delete"]').isDisabled(), 'le geste destructif attend le nom, quoi que dise la sauvegarde');
+      await capturer('spk164-suppression-manque', { hauteur: 1100 });
+      await capturer('spk164-suppression-manque-mobile', { largeur: 390, hauteur: 1900 });
+
+      // Le geste séparé : un instantané, puis la sauvegarde, avec sa progression DANS la confirmation. Rien n'est détruit.
+      // Au CLAVIER : le geste séparé s'active par Entrée.
+      await page.locator('[data-sauvegarde-dernier]').focus();
+      await page.keyboard.press('Enter');
+      await page.waitForSelector('.sauvegarde-avant-suppression__issue--ok', { timeout: 90000 });
+      assert.match(await page.locator('.sauvegarde-avant-suppression__issue').innerText(), /est sauvegardé hors de la Forge\. La suppression reste à engager : rien n’a été détruit\./);
+      const toutSauvegarde = await page.locator('[data-sauvegarde-avant-suppression]').innerText();
+      assert.match(toutSauvegarde, /Tous ses instantanés sont sauvegardés hors de la Forge/);
+      assert.equal(await page.locator('[data-sauvegarde-avant-suppression] .marque-sauvegarde--success').count(), 3, 'les trois instantanés sont ✓');
+      assert.equal(await page.locator('[data-sauvegarde-dernier]').count(), 0, 'plus rien à offrir');
+      assert.equal((await pile.lireSparkd('/v1/sparks/alpine-demo')).status, 200, 'le Spark existe toujours : le geste n\'a rien détruit');
+      assert.equal(await page.locator('.liste-administrable [data-sauvegarde-marque]').count(), 3,
+        'la liste des instantanés, sous la confirmation, montre aussi celui qui vient d\'être pris — avec sa marque');
+      await capturer('spk164-suppression-sauvegarde', { hauteur: 1100 });
+      const derniere = (await pile.lireSparkd('/v1/sparks/alpine-demo/backup')).corps.coverage.last_generation;
+      assert.match(derniere, /^g\d{8}T\d{6}Z-[0-9a-f]{6}$/);
+
+      // Détruire : le nom, au clavier, puis le geste du §6.23. Le message de sortie NOMME la dernière sauvegarde.
+      await page.keyboard.type('alpine-demo');
+      assert.ok(await page.locator('[data-confirme="delete"]').isEnabled());
+      await page.click('[data-confirme="delete"]');
+      await page.waitForSelector('[data-sortie-suppression]', { timeout: 30000 });
+      const sortie = await page.locator('[data-sortie-suppression]').innerText();
+      assert.match(sortie, /« alpine-demo » a été supprimé\./);
+      assert.ok(sortie.includes(derniere), 'la génération nommée est celle de la dernière sauvegarde');
+      assert.match(sortie, /reste sur le S3/);
+      assert.match(sortie, /avant-depart/);
+      assert.match(sortie, /La console ne sait pas encore la récupérer/, 'la récupération n\'est pas promise : elle n\'existe pas encore');
+      assert.equal((await pile.lireSparkd('/v1/sparks/alpine-demo')).status, 404, 'le Spark est bien détruit');
+      assert.equal((await pile.lireSparkd('/v1/backup/target')).corps.state, 'saine');
+      await capturer('spk164-sortie-suppression', { hauteur: 900 });
+      await capturer('spk164-sortie-suppression-mobile', { largeur: 390, hauteur: 1400 });
+      // « Fermer » au clavier ; naviguer ailleurs ferme aussi le message.
+      await page.locator('[data-sortie-ferme]').focus();
+      await page.keyboard.press('Enter');
+      await page.locator('[data-sortie-suppression]').waitFor({ state: 'detached', timeout: 10000 });
+
+      // (b) Détruire QUAND MÊME, sans sauvegarde : permis, en connaissance de cause ; le message de sortie le dit.
+      await ouvrirSpark('busybox-demo');
+      await page.click('.entete-entite [data-commande="delete"]');
+      await page.waitForSelector('[data-sauvegarde-avant-suppression]', { timeout: 20000 });
+      assert.match(await page.locator('[data-sauvegarde-avant-suppression]').innerText(), /Ce Spark n’a aucun instantané :\s*rien de lui n’est sauvegardé hors de la Forge/);
+      assert.ok(await page.locator('[data-sauvegarde-dernier]').count() === 1, 'prendre un dernier instantané reste offert, sans être imposé');
+      await page.keyboard.type('busybox-demo');
+      await page.click('[data-confirme="delete"]');
+      await page.waitForSelector('[data-sortie-suppression]', { timeout: 30000 });
+      assert.match(await page.locator('[data-sortie-suppression]').innerText(), /n’avait aucune sauvegarde externe/);
+      assert.equal((await pile.lireSparkd('/v1/sparks/busybox-demo')).status, 404);
+      await capturer('spk164-sortie-sans-sauvegarde', { hauteur: 900 });
+      // Naviguer ailleurs ferme le message : il ne survit pas à la liste où l'on a atterri.
+      await page.click('nav a[href="#/forge"]');
+      await page.click('nav a[href="#/sparks"]');
+      await page.waitForSelector('tbody a', { timeout: 20000 });
+      assert.equal(await page.locator('[data-sortie-suppression]').count(), 0);
 
       // --- 12. Le journal dit les gestes, sans clé ni secret ni mot de passe ---
       const journal = (await pile.lireSparkd('/v1/audit?limit=100')).corps;

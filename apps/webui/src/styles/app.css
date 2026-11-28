@@ -1679,3 +1679,28 @@ textarea.controle { resize: vertical; }
 .sauvegarde-detail__issue--danger { color: var(--color-danger-on-soft); font-weight: 600; }
 .sauvegarde-detail__issue--success { color: var(--color-success-on-soft); font-weight: 600; }
 .sauvegarde-detail__verification { border-top: 1px solid var(--color-border); padding-top: var(--space-2); }
+
+/* --- SPK-164 C · SPK-DS-57 : la destruction lit les marques, et son message de sortie nomme la dernière sauvegarde ------------------
+   Dans la confirmation (rouge doux, §6.22), la liste des instantanés avec leur marque EN LECTURE SEULE : la même icône et le même mot que
+   dans l'onglet, sans bouton. L'issue du « dernier instantané » se dit à côté du geste. */
+/* Une grille plutôt que « > * + * » : `.confirmation p { margin: 0 }` l'emporte sur l'espacement des frères (vu sur la capture). */
+.sauvegarde-avant-suppression-bloc { display: grid; gap: var(--space-2); padding: var(--space-2) 0; border-top: 1px solid currentColor; }
+.sauvegarde-avant-suppression-bloc p { margin: 0; }
+.sauvegarde-avant-suppression { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.sauvegarde-avant-suppression > li { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.marque-sauvegarde-statique {
+  display: inline-flex; align-items: center; gap: var(--space-1);
+  padding: 0 var(--space-2); border-radius: 999px; font-size: var(--text-compact); font-weight: 600;
+  background: var(--color-surface); color: var(--color-ink);
+}
+.marque-sauvegarde-statique.marque-sauvegarde--success { background: var(--color-success-soft); color: var(--color-success-on-soft); }
+.marque-sauvegarde-statique.marque-sauvegarde--danger  { background: var(--color-surface); color: var(--color-danger-on-soft); }
+.marque-sauvegarde-statique.marque-sauvegarde--neutral { background: var(--color-surface); color: var(--color-text-2); }
+.sauvegarde-avant-suppression__issue { font-weight: 600; }
+.sauvegarde-avant-suppression__issue--ok { color: var(--color-success-on-soft); background: var(--color-surface); padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); }
+.sauvegarde-avant-suppression__issue--echec { color: var(--color-danger-on-soft); background: var(--color-surface); padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); }
+.sauvegarde-avant-suppression__issue--en_cours { color: var(--color-text-2); background: var(--color-surface); padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); }
+.confirmation .sauvegarde-avant-suppression-bloc a { color: inherit; text-decoration: underline; }
+
+.sortie-suppression { display: grid; gap: var(--space-2); padding: var(--space-4); justify-items: start; }
+.sortie-suppression p { margin: 0; }

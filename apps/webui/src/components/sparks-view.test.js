@@ -173,3 +173,20 @@ test('le contenu venant du backend est echappe', () => {
   assert.equal(/<script>alert/.test(html), false);
   assert.match(html, /&lt;script&gt;/);
 });
+
+// --- SPK-164 C · le message de sortie d'une destruction (docs/DAT.md §67.8) --------------------------------------------------------
+// @verifies docs/BACKLOG.md#SPK-164 · docs/DAT.md §67.8 (il nomme la dernière sauvegarde du Spark détruit)
+
+test('la liste porte le message de sortie d\'une destruction, avec la dernière sauvegarde nommée — dans tous les états de la liste', () => {
+  const sortie = { nom: 'archive-ete', destinationVisible: true, derniere: { generation: 'g1', committed_at: '2026-11-28T10:00:00Z', size_encrypted: 1024, snapshots: ['a'] } };
+  for (const vue of [{ status: 'loading' }, { status: 'ready', sparks: [] }, { status: 'error', error: new Error('x') },
+                     { status: 'ready', sparks: [{ name: 'crm', state: 'running', allowed_commands: [], projects: [] }] }]) {
+    const html = renderSparksView({ ...vue, sortie });
+    assert.match(html, /« archive-ete » a été supprimé\./, JSON.stringify(vue.status));
+    assert.match(html, /data-sortie-suppression/);
+  }
+});
+
+test('sans destruction récente, la liste ne porte aucun message de sortie', () => {
+  assert.doesNotMatch(renderSparksView({ status: 'ready', sparks: [] }), /data-sortie-suppression/);
+});

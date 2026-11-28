@@ -2359,10 +2359,26 @@ jour »). Une destination dégradée ou désactivée se dit juste dessous, avec 
 **revient à la marque**). La progression se lit en `aria-live="polite"`. L'icône tournante de *en cours* ne tourne que si l'utilisateur n'a pas
 demandé moins de mouvement (`prefers-reduced-motion`). À 390 px les marques passent à la ligne avec leur actions, sans défilement horizontal.
 
-**Écarts constatés à la capture et corrigés** : les liens du détail héritaient du bleu du navigateur (désormais la teinte de marque), et l'état
-déplié ne se voyait que par la présence du bloc.
+**La destruction lit les marques (livraison C).** Dans la confirmation de suppression (§6.22, §6.23, rouge doux), sous la conséquence, un bloc
+**Sauvegarde externe** : la perte dite en une phrase (« N instantanés ne sont pas sauvegardés hors de la Forge : détruire ce Spark les perd »),
+la liste des instantanés avec leur marque **en lecture seule** — la même icône et le même mot que dans l'onglet, sur fond clair pour rester
+lisibles dans le bloc rouge —, puis, s'il en manque, **Prendre un dernier instantané et le sauvegarder**, un bouton ordinaire (il ne détruit
+rien) suivi de « Un geste à part : il ne détruit rien, et la suppression reste à engager ensuite ». Sa progression se dit **à côté du geste**
+(`role="status"` `aria-live="polite"`, puis `role="alert"` en cas d'échec), le bouton est désactivé pendant le geste et revient après un échec.
+**Le geste destructif ne change pas** : le nom frappé, un bouton désactivé tant qu'il ne correspond pas — engageable quoi que dise la
+sauvegarde (chargement, erreur de lecture, échec : la suppression n'est jamais bloquée). La frappe survit à une repeinture, et le focus, à la fin
+du geste, va au champ du nom (succès) ou au geste (échec) sans voler un focus déjà posé. Rien n'est rendu tant que la destination n'est pas finalisée.
 
-Preuves observées : `e2e/captures/spk164-instantane-destination-en-panne.jpg`, `-planifie`, `-en-cours`, `-verifie`, `-verifie-mobile`, `-ecart`.
+**Le message de sortie** (en tête de la liste des Sparks, carte, `role="status"`, bouton **Fermer**) dit « « nom » a été supprimé », puis **nomme la
+dernière sauvegarde** du Spark détruit — date, génération, taille chiffrée, instantanés — ou « aucune sauvegarde externe » quand la destination existe,
+et **dit que la console ne sait pas encore la récupérer** : aucun geste promis qui n'existe pas. Il ne survit pas à la navigation.
+
+**Écarts constatés à la capture et corrigés** : les liens du détail héritaient du bleu du navigateur (désormais la teinte de marque), l'état
+déplié ne se voyait que par la présence du bloc ; dans la confirmation, `.confirmation p { margin: 0 }` écrasait l'espacement des frères
+(une grille avec `gap` à la place) ; la liste des instantanés de la page ne montrait pas l'instantané qui venait d'être pris par le geste
+(relue avec l'état) ; le focus tombait sur `<body>` quand le bouton désactivé disparaissait.
+
+Preuves observées : `e2e/captures/spk164-instantane-destination-en-panne.jpg`, `-planifie`, `-en-cours`, `-verifie`, `-verifie-mobile`, `-ecart`, `-nom-long-mobile`, `spk164-suppression-manque` (et `-mobile`), `-sauvegarde`, `spk164-sortie-suppression` (et `-mobile`), `-sortie-sans-sauvegarde`.
 
 ### SPK-DS-E01 · Pas de Tailwind
 

@@ -3,6 +3,11 @@
 ## [Non publié]
 
 ### Ajouté
+- **SPK-164 (livraison C) — détruire un Spark lit la sauvegarde externe.** La confirmation de suppression **liste chaque instantané avec sa marque** et dit ce que la destruction perd ; s'il en
+  manque, elle offre **« Prendre un dernier instantané et le sauvegarder »** — un geste à part (l'instantané, la sauvegarde du Spark entier, la progression dans la confirmation) qui **ne détruit
+  rien** ; **détruire quand même reste possible**, quoi que dise la sauvegarde. Le message de sortie, en tête de la liste, **nomme la dernière sauvegarde** du Spark détruit (date, génération, taille,
+  instantanés) ou dit qu'il n'en avait aucune, et dit que la console ne sait pas encore la récupérer. La frappe du nom survit à une repeinture (elle se perdait quand l'écran se relisait pendant qu'on
+  tapait). Manuel M10, SPK-DS-57. **SPK-164 est complète.**
 - **SPK-164 (livraison B) — l'onglet *Instantanés* dit la sauvegarde externe de chaque instantané.** À côté de chaque instantané, une marque **Sauvegarde externe** : *Sauvegardé* (vert),
   *Non sauvegardé* (rouge), *Sauvegarde en cours* (neutre), *Destination en panne* (rouge) — une icône ET un mot, jamais la couleur seule, **jamais de vert par anticipation**. Un
   clic déplie le détail dans le flux : ✓ la génération, la date, la taille, la clé et **Vérifier** (cinq lignes G1–G5, une cause par écart) ; ✗ la raison (planifié, échec avec sa cause,
