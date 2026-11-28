@@ -2579,7 +2579,7 @@
         ]
       },
       "post": {
-        "description": "Demande une génération MAINTENANT (§67.8) : la pose `planifiée`, et le fil de la sauvegarde la produit.\n\nAucun mot de passe : c'est un geste de construction, pas une ouverture (§67.9 : `backup.run` ne notifie pas). Un Spark\nprotégé se sauvegarde aussi — l'export LIT, il ne modifie ni l'état ni la configuration (§35, §67.7).",
+        "description": "« Sauvegarder maintenant » (§67.8) : pose la demande de génération, qui passe outre le calme ; le fil la produit.\n\nAucun mot de passe : c'est un geste de construction, pas une ouverture (§67.9 : `backup.run` ne notifie pas). Un Spark\nprotégé se sauvegarde aussi — l'export LIT, il ne modifie ni l'état ni la configuration (§35, §67.7). Une demande déjà\nouverte pour ce Spark est AVANCÉE, pas doublée : au plus une par Spark.",
         "operationId": "run_backup_v1_sparks__name__backup_post",
         "parameters": [
           {
@@ -2617,6 +2617,51 @@
           }
         },
         "summary": "Run Backup",
+        "tags": [
+          "sauvegarde externe"
+        ]
+      }
+    },
+    "/v1/sparks/{name}/backup/retry": {
+      "post": {
+        "description": "« Réessayer maintenant » : un échec n'attend plus son délai de reprise. `409` s'il n'y a rien à réessayer.",
+        "operationId": "retry_backup_v1_sparks__name__backup_retry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Retry Backup V1 Sparks  Name  Backup Retry Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retry Backup",
         "tags": [
           "sauvegarde externe"
         ]

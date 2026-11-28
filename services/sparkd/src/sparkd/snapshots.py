@@ -144,9 +144,25 @@ def create(
         _audit(connection, actor, "snapshot.create", identifiant,
                {"spark": spark["name"], "snapshot": nom, "origin": origin}, "ok",
                f"Instantané « {nom} » de « {spark['name']} » pris.")
+    _demander_une_generation(connection, spark["id"])
     return dict(connection.execute(
         "SELECT * FROM snapshot WHERE id = ?", (identifiant,)
     ).fetchone())
+
+
+def _demander_une_generation(connection: sqlite3.Connection, spark_id: str) -> None:
+    """SPK-163 · §67.7 a : un instantané créé demande une génération, après 10 minutes de calme.
+
+    **Au mieux, et jamais au détriment de l'instantané** : il est déjà pris, déjà au registre. Une destination absente, un
+    registre verrouillé, une erreur de la file ne doivent pas le faire échouer — la sauvegarde d'office est un filet, pas une
+    condition de la prise. Import tardif : la file importe des modules qui importent celui-ci.
+    """
+    try:
+        from . import sauvegarde_file
+
+        sauvegarde_file.apres_instantane(connection, spark_id)
+    except Exception:  # noqa: BLE001, S110
+        pass
 
 
 def restore(

@@ -124,6 +124,26 @@ ce qui n'a pas encore été reversé (`docs/CONTINGENCE.md` §2.2).
 
 ## 3. Opérations en attente
 
+### OP-56 · Sauvegarder d'office : la file de la sauvegarde externe, migration 027 (SPK-163, livraison A)
+
+```
+État          : EN ATTENTE — à jouer sur instruction du responsable, APRÈS OP-54 et OP-55. Éprouvée sur la pile de preuve (contre un vrai MinIO) ; PAS sur la Forge.
+Quoi          : la migration 027 (`backup_job`, une demande de génération ouverte par Spark au plus) ; la file qui décide de qui est sauvegardé et quand ; les
+                déclencheurs ; la reprise ; `POST /v1/sparks/{nom}/backup/retry`.
+Migration     : 027_file_sauvegarde.sql. Retour arrière : supprime la file ; les générations déjà produites et le S3 ne sont pas touchés.
+À redéployer  : sparkd.
+Variables     : AUCUNE.
+Effet à connaître : **CHANGE CE QUE FAIT LA FORGE.** Jusqu'ici, rien ne partait sans qu'on le demande. Désormais, DÈS QUE la destination est `saine` (clé confirmée),
+                chaque instantané — manuel ou du SLA — déclenche, 10 minutes plus tard, un EXPORT COMPLET du Spark vers le S3 : il lit le disque, tient le lien de la Forge, et
+                Incus écrit d'abord l'archive SUR LA RACINE (`storage.backups_volume` à décider AVANT, OP-55). Une destination configurée mais NON finalisée n'envoie rien.
+                Pour que rien ne parte : ne pas finaliser la clé, ou désactiver la destination.
+Vérifier      : sur UN Spark de TEST, créer un instantané : 10 minutes plus tard `GET /v1/sparks/<nom>/backup` montre une génération `validee` et `à jour` ; couper la destination :
+                la demande suivante échoue puis est reprise à 5 min, 15 min, 1 h.
+Retour arrière: désactiver la destination (plus aucune génération ne part), ou `downgrade` de la 027 puis redéployer le code précédent.
+Risques       : la charge d'un export sur les disques et le lien d'une Forge qui héberge de vrais Sparks (mesuré indicatif sur disques virtuels seulement, SPK-160 critère (c)) ;
+                la place sur la racine.
+```
+
 ### OP-55 · Les générations de la sauvegarde externe : migration 026, export Incus, routes et fil (SPK-162, livraisons A et B)
 
 ```

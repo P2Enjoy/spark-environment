@@ -313,6 +313,7 @@ def test_le_briefing_et_le_dossier_nomment_la_sauvegarde_externe_et_ses_limites(
     model = _avec_route(tls=1)
     for texte in (briefing.markdown(model), briefing.dossier(model, jump=None)):
         assert "POST /v1/sparks/<nom>/backup" in texte and "GET /v1/sparks/<nom>/backup" in texte
+        assert "10 minutes après un instantané" in texte, "la sauvegarde d'office est dite (SPK-163)"
         assert "AVANT un geste qui détruit" in texte
         assert "geste du **propriétaire**" in texte and "vous n'y touchez pas" in texte
         assert "saine" in texte and "est à jour, en retard ou jamais sauvegardé" in texte

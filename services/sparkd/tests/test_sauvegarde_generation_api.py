@@ -212,3 +212,84 @@ def test_le_journal_distingue_la_demande_humaine_de_la_generation_du_runtime_auc
     for interdit in (cle, cle.replace("-", ""), chiffrement.lire_cle(cle).hex(), s3.ADMIN[1], MOT):
         assert interdit not in journal.text, "aucun secret dans le journal"
     assert interdit not in client.get("/v1/sparks/crm/backup").text
+
+
+# --- SPK-163 · sauvegarder d'office, ressayer -------------------------------------------------------------------------------------------
+
+from datetime import datetime, timedelta, timezone
+
+
+def generations(c, nom="crm"):
+    return c.get(f"/v1/sparks/{nom}/backup").json()["generations"]
+
+
+def test_un_instantane_pris_apres_la_finalisation_planifie_une_generation_apres_le_calme(client, minio):
+    """@verifies docs/BACKLOG.md#SPK-163 · docs/DAT.md §67.7 a : un instantané créé, dix minutes de calme."""
+    creer_spark(client, snapshots=())
+    destination(client, minio, f"api-{os.getpid()}-f")
+    regler(client)
+    assert generations(client) == [], "un Spark sans instantané n'est pas sauvegardé d'office"
+    assert client.post("/v1/sparks/crm/snapshots", json={"name": "avant"}).status_code == 201
+    [g] = generations(client)
+    assert g["state"] == "planifiee" and g["next_attempt_at"], "la fenêtre peut dire quand elle partira"
+    # Pas avant le calme : le fil n'y touche pas.
+    assert client.app.state.generateur.un_pas() is None
+    assert [x["state"] for x in generations(client)] == ["planifiee"]
+    # Dix minutes plus tard : elle part, et aboutit.
+    plus_tard = datetime.now(timezone.utc) + timedelta(minutes=11)
+    assert client.app.state.generateur.un_pas(maintenant=plus_tard)["etat"] == "validee"
+    assert client.get("/v1/sparks/crm/backup").json()["coverage"]["status"] == "a_jour"
+
+
+def test_un_instantane_sans_destination_saine_ne_demande_rien_et_n_echoue_pas(client):
+    creer_spark(client, snapshots=())
+    assert client.post("/v1/sparks/crm/snapshots", json={"name": "avant"}).status_code == 201, \
+        "la sauvegarde d'office est un filet, pas une condition de la prise d'un instantané"
+    assert generations(client) == []
+
+
+def test_la_finalisation_de_la_destination_demande_les_sparks_a_instantane_non_couvert(client, minio):
+    """@verifies docs/BACKLOG.md#SPK-163 · docs/DAT.md §67.7 b."""
+    creer_spark(client, "crm", snapshots=("avant",))
+    creer_spark(client, "vide", snapshots=())
+    r = client.put("/v1/backup/target", json={"password": MOT, "endpoint_url": minio.url, "region": "us-east-1", "bucket": s3.BUCKET,
+                                               "addressing": "path", "access_key_id": s3.ADMIN[0], "secret_access_key": s3.ADMIN[1],
+                                               "prefix": f"api-{os.getpid()}-g"})
+    assert generations(client) == [], "à finaliser : rien ne part"
+    assert client.post("/v1/backup/target/key/confirm", json={"password": MOT, "key": r.json()["cle"]}).status_code == 200
+    assert [g["state"] for g in generations(client)] == ["planifiee"], "la finalisation demande le Spark à instantané non couvert"
+    assert generations(client, "vide") == [], "un Spark sans instantané n'est pas sauvegardé d'office"
+    regler(client)
+    assert client.app.state.generateur.un_pas()["etat"] == "validee", "la finalisation ne fait pas attendre un calme"
+
+
+def test_un_echec_se_ressaye_et_reessayer_maintenant_n_attend_pas_le_delai(client, minio):
+    """@verifies docs/BACKLOG.md#SPK-163 · docs/DAT.md §67.7 : 5 min, puis « Réessayer maintenant »."""
+    creer_spark(client)
+    destination(client, minio, f"api-{os.getpid()}-h")
+    regler(client)
+    incus = client.app.state.incus
+    incus.export_octets, incus.fail_export_after = 6 * MIO, 2 * MIO
+    generer(client)
+    assert client.app.state.generateur.un_pas()["etat"] == "echouee"
+    [g] = generations(client)
+    assert g["state"] == "echouee" and g["error_cause"] == "export" and g["attempts"] == 1 and g["next_attempt_at"]
+    assert client.app.state.generateur.un_pas() is None, "le délai de 5 minutes n'est pas écoulé"
+    incus.fail_export_after = None                                   # la panne est levée
+    assert client.post("/v1/sparks/crm/backup/retry").status_code == 202
+    resultat = client.app.state.generateur.un_pas()
+    assert resultat["etat"] == "validee", "« Réessayer maintenant » n'attend pas le délai"
+    assert [x["id"] for x in generations(client)] == [g["id"]], "la MÊME génération est reprise : ses essais continuent"
+    assert client.post("/v1/sparks/crm/backup/retry").status_code == 409, "plus rien à réessayer"
+    assert client.post("/v1/sparks/n-existe-pas/backup/retry").status_code == 404
+
+
+def test_sauvegarder_maintenant_avance_la_demande_en_attente_au_lieu_de_la_doubler(client, minio):
+    creer_spark(client, snapshots=())
+    destination(client, minio, f"api-{os.getpid()}-i")
+    client.post("/v1/sparks/crm/snapshots", json={"name": "avant"})        # demande avec calme
+    [attente] = generations(client)
+    generer(client)                                                         # « Sauvegarder maintenant »
+    apres = generations(client)
+    assert [x["id"] for x in apres] == [attente["id"]], "une seule demande ouverte par Spark"
+    assert apres[0]["next_attempt_at"] <= attente["next_attempt_at"]

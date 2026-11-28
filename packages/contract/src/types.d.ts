@@ -1094,12 +1094,33 @@ export interface paths {
         put?: never;
         /**
          * Run Backup
-         * @description Demande une génération MAINTENANT (§67.8) : la pose `planifiée`, et le fil de la sauvegarde la produit.
+         * @description « Sauvegarder maintenant » (§67.8) : pose la demande de génération, qui passe outre le calme ; le fil la produit.
          *
          *     Aucun mot de passe : c'est un geste de construction, pas une ouverture (§67.9 : `backup.run` ne notifie pas). Un Spark
-         *     protégé se sauvegarde aussi — l'export LIT, il ne modifie ni l'état ni la configuration (§35, §67.7).
+         *     protégé se sauvegarde aussi — l'export LIT, il ne modifie ni l'état ni la configuration (§35, §67.7). Une demande déjà
+         *     ouverte pour ce Spark est AVANCÉE, pas doublée : au plus une par Spark.
          */
         post: operations["run_backup_v1_sparks__name__backup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sparks/{name}/backup/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Backup
+         * @description « Réessayer maintenant » : un échec n'attend plus son délai de reprise. `409` s'il n'y a rien à réessayer.
+         */
+        post: operations["retry_backup_v1_sparks__name__backup_retry_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3925,6 +3946,39 @@ export interface operations {
         };
     };
     run_backup_v1_sparks__name__backup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_backup_v1_sparks__name__backup_retry_post: {
         parameters: {
             query?: never;
             header?: never;

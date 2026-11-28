@@ -16413,3 +16413,9 @@ raisonnement, vus par les preuves elles-mêmes : (1) une aiguille de 3 octets (`
 la même seconde ne se départagent que par un suffixe aléatoire : toute AUTRE génération validée du Spark est plus ancienne puisqu'elles sont sérielles ; (3) deux
 instantanés pris dans la même seconde n'ont pas d'ordre stable — la couverture se compare par nom. Le client Incus RÉEL est écrit d'après l'API et les mesures de
 SPK-160, mais n'a pas rencontré un vrai Incus : sa preuve est celle de la forme de ses requêtes, et le reste est `make forge-vm`.
+
+**SPK-163, livraison A faite (2026-11-28).** La file et les déclencheurs. **Ce que cette livraison change, et que les documents disaient autrement** : SPK-162 laissait écrire « rien ne
+part automatiquement » ; dès l'instant où un instantané déclenche une génération, c'est faux. Le manuel (M15), le README, le runbook de l'agent, son briefing et le contrat de
+déploiement (OP-56, qui dit en toutes lettres que cela change ce que fait la Forge) ont été corrigés DANS LE MÊME CHANGEMENT. Choix d'écriture : `backup_job` est la file de record,
+la génération garde ses états ; une reprise REMET la même génération en `planifiée` (ses essais continuent) plutôt que d'en créer une autre, pour qu'un historique d'échecs ne
+fabrique pas une génération par tentative. Le déclencheur est dans `snapshots.create`, au mieux et après la prise : la sauvegarde d'office est un filet, pas une condition.

@@ -45,6 +45,7 @@ from . import audit as audit_service
 from . import canaux as canaux_service
 from . import cible_sauvegarde as cible_service
 from . import sauvegarde_generation as generation_service
+from . import sauvegarde_file as file_service
 from . import bootstrap as bootstrap_service
 from . import identity as identity_service
 from . import briefing as briefing_service
@@ -3099,20 +3100,38 @@ def create_app(config: Config) -> FastAPI:
 
     @app.post("/v1/sparks/{name}/backup", tags=["sauvegarde externe"], status_code=202)
     def run_backup(name: str) -> dict:
-        """Demande une génération MAINTENANT (§67.8) : la pose `planifiée`, et le fil de la sauvegarde la produit.
+        """« Sauvegarder maintenant » (§67.8) : pose la demande de génération, qui passe outre le calme ; le fil la produit.
 
         Aucun mot de passe : c'est un geste de construction, pas une ouverture (§67.9 : `backup.run` ne notifie pas). Un Spark
-        protégé se sauvegarde aussi — l'export LIT, il ne modifie ni l'état ni la configuration (§35, §67.7).
+        protégé se sauvegarde aussi — l'export LIT, il ne modifie ni l'état ni la configuration (§35, §67.7). Une demande déjà
+        ouverte pour ce Spark est AVANCÉE, pas doublée : au plus une par Spark.
         """
         try:
             with registry() as connection:
-                ident = generation_service.planifier(connection, name, audit_service.current_actor()[0])
+                spark = connection.execute("SELECT id FROM spark WHERE name = ?", (name,)).fetchone()
+                if spark is None:
+                    raise generation_service.GenerationError(f"Le Spark « {name} » est introuvable : il n'y a rien à sauvegarder.")
+                rendu = file_service.demander(connection, spark["id"], audit_service.current_actor()[0])
         except generation_service.GenerationError as erreur:
             introuvable = "introuvable" in str(erreur)
             raise HTTPException(status_code=404 if introuvable else 409, detail={
                 "error": "spark_not_found" if introuvable else "backup_destination_not_ready", "message": str(erreur)}) from erreur
         app.state.generateur.reveiller()
-        return {"generation": ident, "state": "planifiee"}
+        return {"generation": rendu["generation"], "state": rendu["etat"]}
+
+    @app.post("/v1/sparks/{name}/backup/retry", tags=["sauvegarde externe"], status_code=202)
+    def retry_backup(name: str) -> dict:
+        """« Réessayer maintenant » : un échec n'attend plus son délai de reprise. `409` s'il n'y a rien à réessayer."""
+        try:
+            with registry() as connection:
+                spark = connection.execute("SELECT id FROM spark WHERE name = ?", (name,)).fetchone()
+                if spark is None:
+                    raise HTTPException(status_code=404, detail={"error": "spark_not_found", "message": f"Le Spark « {name} » est introuvable."})
+                rendu = file_service.reessayer_maintenant(connection, spark["id"], audit_service.current_actor()[0])
+        except file_service.FileError as erreur:
+            raise HTTPException(status_code=409, detail={"error": "backup_nothing_to_retry", "message": str(erreur)}) from erreur
+        app.state.generateur.reveiller()
+        return {"generation": rendu["generation"], "state": rendu["etat"]}
 
     @app.get("/v1/sparks/{name}/backup", tags=["sauvegarde externe"])
     def read_backup(name: str) -> dict:
@@ -3157,6 +3176,18 @@ def create_app(config: Config) -> FastAPI:
         except cible_service.CibleError as erreur:
             raise _refus_sauvegarde(erreur) from erreur
 
+    def _apres_finalisation(etat_cible: dict) -> None:
+        """La destination vient de devenir SAINE : tout Spark à instantané non couvert est demandé (§67.7 b). Au mieux : une
+        erreur ici ne défait pas la confirmation de la clé, qui est déjà écrite."""
+        if etat_cible.get("state") != "saine":
+            return
+        try:
+            with registry() as connection:
+                file_service.apres_finalisation(connection)
+            app.state.generateur.reveiller()
+        except Exception:  # noqa: BLE001, S110
+            pass
+
     @app.post("/v1/backup/target/verify", tags=["sauvegarde externe"])
     def verify_backup_target(body: dict = Body(default={})) -> dict:
         """« Vérifier maintenant » : la batterie entière, à la demande. Gardée."""
@@ -3170,13 +3201,17 @@ def create_app(config: Config) -> FastAPI:
     @app.post("/v1/backup/target/enable", tags=["sauvegarde externe"])
     def enable_backup_target(body: dict = Body(default={})) -> dict:
         """Rétablit la destination APRÈS l'avoir revérifiée. Gardée."""
-        return _geste_sauvegarde(cible_service.reactiver, body, avec_cle=True)
+        etat_cible = _geste_sauvegarde(cible_service.reactiver, body, avec_cle=True)
+        _apres_finalisation(etat_cible)
+        return etat_cible
 
     @app.post("/v1/backup/target/key/confirm", tags=["sauvegarde externe"])
     def confirm_backup_key(body: dict = Body(...)) -> dict:
         """Le propriétaire RETAPE la clé : la preuve qu'il l'a gardée ailleurs que sur la Forge (§67.4)."""
-        return _geste_sauvegarde(cible_service.confirmer_cle, body, avec_cle=True,
-                                 args=(str((body or {}).get("key") or ""),))
+        etat_cible = _geste_sauvegarde(cible_service.confirmer_cle, body, avec_cle=True,
+                                       args=(str((body or {}).get("key") or ""),))
+        _apres_finalisation(etat_cible)
+        return etat_cible
 
     @app.post("/v1/backup/target/key/reveal", tags=["sauvegarde externe"])
     def reveal_backup_key(body: dict = Body(default={})) -> dict:

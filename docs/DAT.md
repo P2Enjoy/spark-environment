@@ -17379,6 +17379,21 @@ générations et la **couverture** — *à jour*, *en retard (N instantanés)*, 
   un vrai export, la taille d'une part sur un Spark de plusieurs Gio, le comportement sur ZFS : `make forge-vm` (**nécessite une action humaine**).
   La décision de poser `storage.backups_volume` sur le pool (une Forge dont la racine mesure 200 Gio) **reste à prendre** avec le premier export réel.
 
+**Réalisé (SPK-163, livraison A)** : `sparkd/sauvegarde_file.py` et la migration 027 (`backup_job`). **Sauvegarder d'office existe désormais** : tant que la
+destination est `saine`, un instantané créé — par la console, par l'API ou par le SLA, `snapshots.create` étant le seul chemin — demande une génération, après
+**10 minutes de calme** (le calme repart à chaque instantané : « depuis le dernier » ; plusieurs instantanés voisins partagent un export). La **finalisation**
+de la destination (et sa réactivation) demande les Sparks à instantané non couvert, sans calme — un Spark sans instantané n'est pas sauvegardé d'office. « Sauvegarder
+maintenant » passe outre le calme et **avance** la demande déjà ouverte : au plus une par Spark, tenu par la base.
+
+- **Le temps est au registre** : `not_before` d'un travail, `next_attempt_at` d'une génération — la fenêtre peut annoncer quand elle partira, et un redémarrage de
+  `sparkd` retrouve tout. Ce qui était EN COURS repart de zéro (les parts ne se reprennent pas : l'export n'existe pas sur le disque de `sparkd`, §67.7).
+- **La reprise** : 5 min, 15 min, 1 h, puis toutes les 6 h, sur la **même** génération (ses essais continuent) ; un nouvel instantané ne fait pas repartir une
+  reprise plus tôt ; « Réessayer maintenant » (`POST /v1/sparks/{nom}/backup/retry`) n'attend pas le délai, `409` s'il n'y a rien à réessayer. Faute de place la demande
+  attend sans compter un échec. Un instantané pris PENDANT un export n'est pas couvert par lui : la suite est demandée à la validation.
+- **Au mieux, jamais au détriment de l'instantané** : la demande d'office est posée après la prise ; une erreur de la file ne la fait pas échouer.
+- **Reste à SPK-163 (livraison B)** : les transitions `backup.degraded` / `backup.healed` de la destination, leur rappel de 24 h, leur place dans la liste fermée des
+  alertes — une génération échouée d'un seul Spark ne fait pas basculer la destination, mais trois échecs consécutifs tous Sparks confondus le feront.
+
 ### 67.8 Les coches : ce que dit un instantané
 
 À côté de **chaque instantané** de l'onglet *Instantanés* d'un Spark, un bouton

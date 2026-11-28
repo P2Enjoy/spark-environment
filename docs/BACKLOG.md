@@ -10852,7 +10852,7 @@ qu'un export optimisé ZFS ne répète pas les blocs partagés avec les instanta
   briefing et le runbook de l'agent. **Restent** : la preuve sur un Incus RÉEL par `make forge-vm` (**nécessite une action humaine**) et la décision sur
   `storage.backups_volume` qui s'y prend ; la relecture extérieure de la construction STREAM (due avant le `[x]`) ; les reprises (SPK-163).
 
-### [ ] SPK-163 · Sauvegarder d'office, ressayer, prévenir le propriétaire
+### [~] SPK-163 · Sauvegarder d'office, ressayer, prévenir le propriétaire
 
 - Spécification : `docs/DAT.md` §67.7, §67.9, §67.6 (« remonter au propriétaire ») ·
   §47.2 (la liste fermée) · §21.5 bis · §52.2.
@@ -10873,6 +10873,11 @@ qu'un export optimisé ZFS ne répète pas les blocs partagés avec les instanta
   arrêté puis relancé, la génération reprend et aboutit, **un seul** message de panne
   et **un seul** de rétablissement partent ; la panne de tous les canaux ne bloque
   rien (§47.5) ; E2E avec captures ; documents, `@spec` / `@verifies`.
+- **Découpage décidé le 2026-11-28** : **A** — `backup_job` (migration 027), la file, les déclencheurs (instantané + calme, finalisation, maintenant), la reprise et « Réessayer
+  maintenant », l'attente d'espace ; **B** — `backup.degraded` / `backup.healed` (transitions de la destination, trois échecs consécutifs tous Sparks confondus, rappel de 24 h,
+  exception nommée dans `notification.py`, vocabulaire du journal, preuve de fermeture de la liste), l'intégration « MinIO arrêté puis relancé : un seul message de panne, un
+  seul de rétablissement », l'E2E avec captures. **Livraison A faite le 2026-11-28** : 20 preuves de la file (l'exécuteur scripté), 5 d'intégration par l'API contre un vrai
+  MinIO. **Reste B.**
 
 ### [ ] SPK-164 · La coche « Sauvegarde externe » de chaque instantané, et la destruction qui la lit
 

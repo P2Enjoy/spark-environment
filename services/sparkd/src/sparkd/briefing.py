@@ -617,9 +617,10 @@ def _lignes_instantanes(model: dict[str, Any], niveau: str = "##") -> list[str]:
         "- leur liste et leur état se lisent à la **console** : la cellule n'a pas de commande pour cela ;",
         # SPK-162 · §67.8 : une DÉFINITION et ses limites — jamais l'état d'une destination, qui se commande et ne se copie pas.
         "- **hors de la Forge** : quand le propriétaire a réglé une destination S3 de sauvegarde externe et qu'elle est saine, "
-        "`POST /v1/sparks/<nom>/backup` demande un export chiffré de ce Spark, et `GET /v1/sparks/<nom>/backup` dit s'il "
-        "est à jour, en retard ou jamais sauvegardé. Demandez-la AVANT un geste qui détruit. Régler la destination, ou en "
-        "lire la clé, est un geste du **propriétaire** : vous n'y touchez pas.",
+        "la Forge sauvegarde d'elle-même 10 minutes après un instantané, et `POST /v1/sparks/<nom>/backup` demande un export "
+        "chiffré immédiat de ce Spark ; `GET /v1/sparks/<nom>/backup` dit s'il est à jour, en retard ou jamais sauvegardé. "
+        "Demandez-la AVANT un geste qui détruit. Régler la destination, ou en lire la clé, est un geste du **propriétaire** : "
+        "vous n'y touchez pas.",
     ])
     return lignes
 

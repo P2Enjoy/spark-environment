@@ -5,9 +5,10 @@ Forge. La **sauvegarde externe** envoie des archives sur un **S3** — chez un f
 l'envoi par la Forge : le fournisseur n'en lit rien.
 
 > **Ce que cette section fait aujourd'hui, et ne fait pas encore.** L'onglet *Sauvegarde* règle et surveille **la
-> destination** : l'adresse, les droits du compte, la clé qui chiffre les archives. **Rien ne part tout seul** : ni à chaque
-> instantané, ni à heure fixe. Un Spark se sauvegarde **à la demande**, par l'API (`POST /v1/sparks/<nom>/backup`) — la console n'a
-> pas encore de bouton pour cela, ni de coche sur les instantanés. Configurer une destination n'engage donc aucun envoi.
+> destination** : l'adresse, les droits du compte, la clé qui chiffre les archives. **Dès que la destination est saine** (clé
+> confirmée), la Forge sauvegarde **d'office** : un instantané — le vôtre, ou celui du SLA — déclenche, après 10 minutes sans nouvel
+> instantané, un export chiffré du Spark. Une destination configurée mais **non finalisée** n'envoie rien. La console n'a pas encore
+> de bouton « Sauvegarder maintenant » ni de coche sur les instantanés : on les demande par l'API (`POST /v1/sparks/<nom>/backup`).
 
 ## Ce qu'il vous faut
 

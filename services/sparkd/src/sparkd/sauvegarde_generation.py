@@ -83,13 +83,20 @@ def planifier(connection: sqlite3.Connection, nom: str, acteur: str | None) -> s
     spark = connection.execute("SELECT id, name FROM spark WHERE name = ?", (nom,)).fetchone()
     if spark is None:
         raise GenerationError(f"Le Spark « {nom} » est introuvable : il n'y a rien à sauvegarder.")
+    return creer_generation(connection, spark["id"], spark["name"], acteur, _iso(_maintenant()), None)
+
+
+def creer_generation(connection: sqlite3.Connection, spark_id: str, nom: str, acteur: str | None, quand: str,
+                     echeance: str | None) -> str:
+    """Pose une génération `planifiée` — la ligne que la file (`sauvegarde_file`) fait produire. `echeance` dit quand elle
+    partira, pour que la fenêtre puisse l'annoncer. N'exporte rien ; ne vérifie pas la destination (l'appelant l'a fait)."""
     ident = fiche.nouvel_identifiant()
     connection.execute(
-        "INSERT INTO backup_generation (id, forge_uid, spark_id, spark_name, origin, state, requested_at) "
-        "VALUES (?, ?, ?, ?, 'locale', 'planifiee', ?)",
-        (ident, cible.forge_uid(connection), spark["id"], spark["name"], _iso(_maintenant())))
+        "INSERT INTO backup_generation (id, forge_uid, spark_id, spark_name, origin, state, requested_at, next_attempt_at) "
+        "VALUES (?, ?, ?, ?, 'locale', 'planifiee', ?, ?)",
+        (ident, cible.forge_uid(connection), spark_id, nom, quand, echeance))
     audit.record(connection, acteur, "backup.run", "ok", f"Une sauvegarde de « {nom} » est demandée ({ident}).",
-                 target_type="spark", target_id=spark["id"], payload={"generation": ident})
+                 target_type="spark", target_id=spark_id, payload={"generation": ident})
     return ident
 
 
@@ -422,18 +429,14 @@ class Generateur(threading.Thread):
         self._reveil.set()
 
     def un_pas(self, maintenant: datetime | None = None) -> dict | None:
-        """Produit la plus ancienne génération échue, sur une connexion à soi. Ne lève jamais."""
+        """Sert la plus ancienne demande échue de la FILE (`sauvegarde_file`), sur une connexion à soi. Ne lève jamais."""
+        from . import sauvegarde_file as file   # import tardif : `sauvegarde_file` importe ce module
+
         connexion = None
         try:
             connexion = self._ouvrir()
-            quand = _iso(maintenant or _maintenant())
-            ligne = connexion.execute(
-                "SELECT id FROM backup_generation WHERE state = 'planifiee' AND (next_attempt_at IS NULL OR next_attempt_at <= ?)"
-                " ORDER BY requested_at, id LIMIT 1", (quand,)).fetchone()
-            if ligne is None:
-                return None
             with audit.acting_as(ACTEUR, audit.RUNTIME):
-                self.dernier = executer(connexion, self._incus, self._cle, ligne["id"], **self._coutures)
+                self.dernier = file.un_pas(connexion, self._incus, self._cle, maintenant=maintenant, **self._coutures)
             return self.dernier
         except Exception:  # noqa: BLE001 — le fil survit, l'erreur est comptée
             self.erreurs += 1
@@ -443,6 +446,16 @@ class Generateur(threading.Thread):
                 connexion.close()
 
     def run(self) -> None:
+        from . import sauvegarde_file as file
+
+        try:   # `sparkd` repart : ce qui était en cours est mort avec le processus. On le remet en file (§67.7).
+            connexion = self._ouvrir()
+            try:
+                file.reprendre_apres_redemarrage(connexion)
+            finally:
+                connexion.close()
+        except Exception:  # noqa: BLE001 — le fil démarre quand même ; l'erreur est comptée
+            self.erreurs += 1
         while not self._arret.is_set():
             self.un_pas()
             self._reveil.wait(self.pas)

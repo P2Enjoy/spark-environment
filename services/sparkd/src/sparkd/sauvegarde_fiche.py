@@ -60,6 +60,8 @@ EXCLUSIONS = {
     "spark_bootstrap_observation": "l'observation d'amorçage est relevée de nouveau dans la cellule récupérée",
     "cpu_core": "l'attribution des cœurs dédiés est recalculée par l'admission de la Forge qui récupère",
     "spark_cpu_pin": "l'épinglage des cœurs est recalculé par l'admission de la Forge qui récupère",
+    "backup_job": "la file des travaux de la sauvegarde est l'ORGANISATION de la sauvegarde, pas un réglage du Spark : elle ne se "
+                  "restaure pas, la Forge qui récupère décide elle-même de ce qu'elle sauvegarde et quand (§67.7)",
     "backup_generation": "une génération n'est pas un réglage du Spark : elle est son ARCHIVE, et vit sans lui — sans clé "
                          "étrangère vers `spark`, pour survivre à sa destruction (§67.5)",
 }

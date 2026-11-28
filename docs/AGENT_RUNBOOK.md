@@ -579,7 +579,8 @@ planificateur, jamais un instantané manuel, et le plus récent est toujours gar
 pour constater que la projection a suivi.
 
 **La sauvegarde externe** (`docs/DAT.md` §67) : quand le propriétaire a réglé une destination S3 et qu'elle est **saine**,
-`POST /v1/sparks/<nom>/backup` demande un export chiffré du Spark (réponse `202`, la génération est produite en fond, une à la fois) et
+`POST /v1/sparks/<nom>/backup` demande un export chiffré du Spark (réponse `202`, la génération est produite en fond, une à la fois ; **la Forge en fait aussi d'elle-même
+10 minutes après un instantané**, et réessaie après un échec — `POST …/backup/retry` n'attend pas le délai) et
 `GET /v1/sparks/<nom>/backup` dit s'il est **à jour**, **en retard** (de N instantanés) ou **jamais sauvegardé**. **Demandez-la avant un
 geste qui détruit.** Un Spark protégé se sauvegarde aussi : l'export lit, il ne modifie rien. Réglée sans destination saine, la demande est
 refusée `409`. La destination et sa clé sont au propriétaire (section G) : **un agent n'y touche pas**.
