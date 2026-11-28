@@ -17482,7 +17482,14 @@ avec **ses sommes de contrôle par défaut**, il parle correctement à MinIO
 `RELEASE.2025-04-22T22-12-26Z` (écriture, relecture, envoi par parts de 45 Mio en 9
 parts, ~95 Mio/s sur la boucle locale). Le réglage `when_required` n'est donc pas
 nécessaire **contre MinIO** ; il reste à établir contre le S3 du propriétaire, où il se
-peut qu'il le soit. Le choix définitif se tranche dans SPK-161.
+peut qu'il le soit. **Tranché le 2026-11-28 (SPK-161) : `boto3`**, le défaut annoncé ci-dessus — aucune objection n'a été
+consignée depuis le 2026-11-10. Motifs : maintenu par AWS, Apache-2.0 ; gère les styles d'adressage, les
+reprises et les envois par parts, que la signature maison devrait réécrire puis maintenir à chaque
+fournisseur ; **mesuré** contre MinIO sans réglage particulier. Coût accepté : 32 Mo installés et une
+dépendance de plus sur chaque Forge (`docs/PROD_MIGRATIONS.md`). Reste à établir contre le S3 du
+propriétaire : si ses sommes de contrôle par défaut sont refusées, le réglage `when_required` se pose
+alors — ce qui ne se découvre qu'avec la preuve réelle. Le client est une **couture** (`ClientS3`) : la
+batterie V1–V12 se prouve contre MinIO, et un autre client s'y brancherait sans la réécrire.
 
 **Le S3 de développement est un vrai S3 local** (CLAUDE.md §3, §15) : MinIO, image
 épinglée, démarrée par la pile (`make runDev`) avec des identifiants locaux qui ne

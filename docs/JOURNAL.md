@@ -16343,3 +16343,15 @@ devenue deux étapes, qui montrent que le contrôle parle AVANT que la seconde c
 Le correctif du parcours « une page d'un autre site » était incomplet (les tunnels portent aussi `staleSeconds`) : récursif maintenant.
 **Écart de procédure à noter** : j'ai lancé une campagne alors qu'un Playwright d'un autre projet tournait sur le poste (le mien est resté
 le seul de ce dépôt). Elle a rougi sur le parcours ci-dessus ; la campagne retenue (176/176) a attendu six relevés consécutifs de poste libre.
+
+## SPK-161 : découpage et choix du client S3 — 2026-11-28
+
+**Problème.** SPK-161 est la première unité de la chaîne de sauvegarde externe et ne dépend de rien ; seule la preuve contre le S3 réel du
+propriétaire exige une action humaine. Elle est trop grosse pour un seul changement : migration, client, batterie V1–V12, états, sonde horaire,
+API gardée, clé de sauvegarde, écran, E2E.
+
+**Décision.** Trois livraisons (A socle, B état et routes, C écran et pile), détaillées au BACKLOG. **Client S3 : `boto3`**, le défaut du DAT
+§67.13 qui attendait une objection depuis le 2026-11-10 ; la signature maison sur `httpx` est écartée parce que la compatibilité entre
+fournisseurs deviendrait celle du produit. Le client est une couture, pour que la batterie se prouve sans lui lié en dur.
+
+**Conséquence.** Une dépendance de plus sur chaque Forge (32 Mo) : à l'opération de déploiement de cette unité.

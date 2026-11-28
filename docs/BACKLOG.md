@@ -10783,6 +10783,15 @@ qu'un export optimisé ZFS ne répète pas les blocs partagés avec les instanta
   PROD_MIGRATIONS, changelog ; `@spec` / `@verifies`.
 - **Reste, pour passer `[x]` : nécessite une action humaine** — la preuve contre le
   S3 réel du propriétaire (§67.13).
+- **Découpage décidé le 2026-11-28** (l'unité tient en trois livraisons, chacune committée et vérifiée ; elle reste `[ ]` tant que la
+  troisième n'est pas faite, et ne passe `[x]` qu'avec la preuve réelle) :
+  **A. le socle** — migration (`forge.uid`, `backup_target`, suppression de `backup`), client S3 `boto3` (décision au DAT §67.13), la
+  batterie V1 à V12 typée, chaque cause prouvée en échec contre un vrai MinIO ;
+  **B. l'état et les routes** — les cinq états, la sonde horaire, `GET/PUT /v1/backup/target` et ses gestes gardés par le mot de passe,
+  la clé de sauvegarde (génération, affichage unique, retape, `cles/<id>.verif`, `forge.json`) avec la construction STREAM du §67.4,
+  audit et notification ; refus prouvés par requête directe, aucun secret dans une réponse ni un journal ;
+  **C. l'écran et la pile** — l'onglet *Forge → Sauvegarde externe*, sa modale, MinIO épinglé dans la pile de développement et le seed,
+  E2E au clavier, captures observées, manuel, DESIGN_SYSTEM_APP.
 
 ### [ ] SPK-162 · Une génération : fiche, manifeste, chiffrement, export et envoi
 
