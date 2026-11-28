@@ -17567,6 +17567,28 @@ exacte est fixée par SPK-165 **après lecture intégrale du design system** ; l
   390 px) —, et trois sections minimales (**État**, **Destination**, **Clé de sauvegarde**) avec leurs gestes gardés. La fenêtre de gestion
   complète (Sparks sauvegardés, Travaux, récupération, purge) reste celle de SPK-165. Prouvé par un parcours E2E contre un vrai MinIO,
   depuis l'accueil, au clavier et à la souris, refus par requête directe compris (`docs/DESIGN_SYSTEM_APP.md` SPK-DS-56).
+**Décisions d'écriture (SPK-165, 2026-11-29)** — ce que le texte laissait ouvert :
+
+- **Les réglages** : `PUT /v1/backup/target/settings` `{password, bandwidth_limit_mbit}` — gardé par le mot de passe (§47.3.3, même refus `403`), entier de 0 (illimité) à 100 000, ligne de
+  journal `backup.settings` (humain, **ne notifie pas** : il ne change ni vers où partent les disques ni leur sécurité). Le plafond se tient DANS l'envoi (§67.7) et vaut dès la génération suivante.
+- **La purge** : `POST /v1/backup/purge` `{password, spark_id, generation?, confirm_name}`. Le serveur applique **deux** barrières, jamais l'écran seul : le mot de passe de garde (`403`) ET la
+  **frappe du nom** du Spark, comparée exactement (`422 backup_purge_name`) — une requête directe sans l'un ou l'autre est refusée. **Une Forge ne purge que SES générations** (son préfixe, son
+  `forge.uid`) : celles d'une autre Forge qui partage le bucket se lisent, elles ne s'effacent pas d'ici (§67.5). Une génération **en cours** n'est jamais purgée (`409`). L'ordre est celui du
+  remplacement (§67.2) : le **manifeste d'abord**, puis l'export, puis le registre (`supprimee`) — une génération sans manifeste n'existe pas. Sans `generation`, **toutes** celles du Spark. La
+  ligne de journal `backup.purge` **notifie** (§67.9) ; la purge d'une génération retire la coche des instantanés qu'elle portait, **sans en demander une autre** : c'est le propriétaire qui l'a voulu.
+- **L'inventaire** (`POST /v1/backup/inventory` relit, `GET` rend le cache) : une lecture du bucket sous le préfixe de la destination — **les Forges** (`forge.json`, lisible sans clé), **leurs Sparks**
+  (`<nom>--<id>`) et **leurs générations** (celles dont le manifeste existe ; une génération sans manifeste est dite « incomplète », jamais comptée). Il est **mis en cache au registre**
+  (`backup_target.inventory`, `inventory_at` : migration 028) et daté ; l'onglet le relit à chaque ouverture et garde la dernière lecture datée si le S3 ne répond pas (§67.10). **Sans déchiffrer
+  quoi que ce soit** : dates (`LastModified` du manifeste), tailles et identifiants viennent des clés et des métadonnées d'objets ; ce que les générations de CETTE Forge portent (instantanés) vient du
+  registre. « Absent d'ici » = aucun `spark_id` du registre ne le porte ; le bandeau compte les Sparks sauvegardés **de cette Forge** absents du registre **et** ceux d'autres Forges.
+- **Les anciennes générations conservées** (la règle ⊆ ne les supprime pas quand elles portent un instantané que la nouvelle n'a pas) disent **ce qu'elles portent seules** (`portes_seuls`) et leurs
+  **octets retenus** (`octets_retenus`) — des fonctions du §67.2 déjà prouvées, lues ici.
+- **« Vérifier en profondeur »** : un **travail de la file** (`verification_profonde`, SPK-163), servi par le même fil que les générations — **jamais en même temps qu'une génération** (une seule
+  épreuve lourde à la fois sur le lien) —, qui télécharge l'export, le déchiffre en flux, recalcule le SHA-256 du clair et le compare au manifeste. Le résultat (`ok`, date, cause) est gardé sur la
+  génération (migration 028 : `deep_verified_at`, `deep_result`) ; il ne restaure rien et n'écrit rien sur le S3.
+- **Les cinq sections** (*État*, *Sparks sauvegardés*, *Travaux*, *Réglages*, *Clé*) sont des cartes titrées sur la page de l'onglet ; chacune traite chargement, vide et erreur **seule** : une section qui ne
+  peut pas lire le S3 le dit et garde sa dernière lecture datée. Leur composition fine est fixée à la livraison D, après relecture intégrale du design system.
+
 - **Vérifier** relit le manifeste et la taille de l'objet. **Vérifier en profondeur**
   (*proposé*) télécharge, déchiffre et recalcule le SHA-256 : coûteux, à la demande, il
   ne restaure rien.

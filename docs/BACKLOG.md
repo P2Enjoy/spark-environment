@@ -10921,7 +10921,7 @@ qu'un export optimisé ZFS ne répète pas les blocs partagés avec les instanta
   la frappe du nom survit à une repeinture ; 22 preuves de composant, de fiche et de liste ; le parcours E2E au clavier détruit deux Sparks du seed à l'écran, avec un nom d'instantané de 62 caractères
   à 390 px ; M10, SPK-DS-57. **Ce que `[x]` ne couvre pas** : l'export sur un Incus réel et le S3 réel (SPK-162, SPK-161 : `make forge-vm`, action humaine) ; la récupération (SPK-166).
 
-### [ ] SPK-165 · La fenêtre de gestion complète : inventaire, vérification, réglages, purge
+### [~] SPK-165 · La fenêtre de gestion complète : inventaire, vérification, réglages, purge
 
 - Spécification : `docs/DAT.md` §67.10 · DESIGN_SYSTEM §6.27, §6.13, §6.23 ;
   DESIGN_SYSTEM_APP SPK-DS-17, SPK-DS-26.
@@ -10940,6 +10940,11 @@ qu'un export optimisé ZFS ne répète pas les blocs partagés avec les instanta
 - DoD : unitaires ; API directe — la purge sans mot de passe est refusée ; E2E au
   clavier ; états chargement / vide / erreur par section ; captures ; manuel, DESIGN_SYSTEM_APP
   (une règle SPK-DS), changelog.
+- **Découpage décidé le 2026-11-29** (décisions écrites au DAT §67.10, « Décisions d'écriture ») : **A** — les réglages (`PUT /v1/backup/target/settings` : le plafond de débit, gardé) et la
+  **purge** (`POST /v1/backup/purge` : le mot de passe de garde ET le nom du Spark frappé, appliqués par le serveur ; le manifeste d'abord ; `backup.purge` journalisé et notifié) ; **B** — l'inventaire
+  lu sur le S3, daté, mis en cache (migration 028), avec les anciennes générations conservées, ce qu'elles portent seules, les octets retenus et le compte des Sparks qui ne sont pas sur cette
+  Forge ; **C** — « Vérifier en profondeur » (travail de la file, téléchargement, déchiffrement, SHA-256 comparé au manifeste ; résultat gardé) ; **D** — l'onglet : les cinq sections, leurs états
+  chargement / vide / erreur, la purge dans le flux, les réglages en modale, le bandeau ; E2E contre un vrai MinIO ; manuel, SPK-DS.
 
 ### [ ] SPK-166 · Récupérer un Spark depuis la sauvegarde externe
 

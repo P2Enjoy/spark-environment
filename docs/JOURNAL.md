@@ -16467,3 +16467,10 @@ connu pour `.confirmation--laterale` : une grille avec `gap`. Choix : la récup�
 unitaires, parcours E2E au clavier depuis la liste des Sparks (S3 coupé, gelé, un objet effacé, un Spark détruit avec sa sauvegarde, un autre sans), données longues, captures observées à 1440 et 390 px, M9, M10,
 SPK-DS-57. Ce que cela ne dit pas : la preuve d'un export sur un Incus RÉEL et d'un S3 réel reste celle de SPK-162 et SPK-161 (`make forge-vm`, action humaine).
 
+**SPK-165 : découpage décidé (2026-11-29).** Cinq livraisons — **A** réglages + purge, **B** inventaire (migration 028), **C** vérification en profondeur (travail de la file), **D** l'onglet, **E** manuel et SPK-DS. Décisions
+(DAT §67.10) : la purge applique **deux** barrières côté serveur — le mot de passe ET la frappe du nom du Spark —, parce que « la frappe du nom » vit dans la spécification comme une règle de l'écran
+(§6.23) alors que CLAUDE.md §10 exige que toute règle d'accès soit appliquée par le serveur et vérifiée par une requête directe ; **une Forge ne purge que ses propres générations** (écarté : purger celles d'une
+autre Forge qui partage le bucket — un geste destructif sur ce qu'une autre Forge a écrit, sans que celle-ci ait rien su) ; l'inventaire se lit **sans déchiffrer** (écarté : lire les manifestes de toutes les
+générations à chaque ouverture — coûteux, et inutile : dates, tailles et identifiants sont dans les clés et les métadonnées) ; la vérification en profondeur est un travail de la file **jamais concurrent d'une
+génération** (écarté : un fil de plus — deux transferts lourds simultanés sur un lien partagé). Les décisions sont persistées AVANT le code, par un commit dédié.
+
