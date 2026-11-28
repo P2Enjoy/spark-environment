@@ -4,6 +4,8 @@
  * @verifies docs/BACKLOG.md#SPK-24, docs/BACKLOG.md#SPK-70,
  *           docs/BACKLOG.md#SPK-97 (l'import d'un lot collé, docs/DAT.md §43.10),
  *           docs/BACKLOG.md#SPK-103 (deux blocs et la recherche, §43.11),
+ *           docs/BACKLOG.md#SPK-113 (le dossier dit que `http://` d'une route TLS est
+ *           renvoyé vers `https://` en 308, calculé depuis la configuration, §18.3),
  *           docs/BACKLOG.md#SPK-128 (le dossier dit l'en-tête que l'ingress
  *           pose et le HTTP/3 qu'il ne sert pas, §18.6, §44.2 quater),
  *           docs/BACKLOG.md#SPK-130 (la facette Routes relève Caddy et le
@@ -6523,6 +6525,11 @@ test('copier le dossier d’un Spark, et relire ce que le presse-papier a reçu'
     assert.match(copie, /pas en HTTP\/3/);
     assert.match(copie, /l'ingress pose `Alt-Svc: clear`/);
     assert.match(copie, /\*\*retire\*\* de vos réponses `Alt-Svc`/);
+    // SPK-113 · §18.3 : `http://` d'une route TLS est renvoyé vers `https://` en 308 — un fait
+    // CALCULÉ depuis la configuration que l'ingress pose (le seed porte des routes TLS), et la
+    // nuance qui garde la phrase d'avant vraie : aucun NOM n'est redirigé vers un autre.
+    assert.match(copie, /renvoie `http:\/\/` vers `https:\/\/` en `308`/);
+    assert.match(copie, /ne redirige aucun \*\*nom\*\* vers un autre/);
 
     // 10. SPK-102 · §44.2 quinquies : la nuance qui désigne l'interlocuteur.
     assert.match(copie, /ne filtre AUCUN port sortant/);
@@ -6741,12 +6748,18 @@ test('un Spark ARRÊTÉ nomme l’arrêt, et ne trace pas une ligne à zéro', a
     // « aucun relevé pour l'instant », qui est l'AUTRE trou — celui dont cette
     // preuve doit justement le distinguer. On CONSTATE le tic chez sparkd
     // (§29.3), on ne le devine pas à un délai fixe.
+    //
+    // Un tic « déclaré » ne suffit pas : l'historien peut relever la cellule avant
+    // qu'elle soit appliquée, et l'écran dit alors « Pas encore appliqué » — le texte
+    // d'un autre état, pas celui de cette preuve. Rouge en campagne le 2026-11-28
+    // (175 sur 176), vert seul : seule la cadence de l'historien décidait de l'ordre.
+    // On attend donc un relevé à l'état « arrêté », celui que l'écran doit nommer.
     const attendu = Date.now() + 60000;
     for (;;) {
       const { corps } = await pile.lireSparkd('/v1/sparks/en-veille/metrics?window=15m');
-      if ((corps?.series ?? []).some((p) => p.samples > 0)) break;
+      if ((corps?.series ?? []).some((p) => p.samples > 0 && (p.states || []).includes('stopped'))) break;
       assert.ok(Date.now() < attendu,
-        'l’historien n’a relevé « en-veille » dans aucun seau en 60 s');
+        'l’historien n’a relevé « en-veille » à l’état arrêté dans aucun seau en 60 s');
       await new Promise((r) => setTimeout(r, 2000));
     }
 
@@ -7679,7 +7692,18 @@ test('une page d’un autre site ne fait rien faire à la console, et un nom pi�
       </script>`);
   });
   await new Promise((ok) => piege.listen(0, '127.0.0.1', ok));
-  const lireServeurs = async () => (await fetch(`${pile.base}/api/servers`)).json();
+  // L'inventaire, SANS le battement de cœur : `lastHealthyAt` et `staleSeconds` changent à chaque
+  // tic de la console, qu'on l'attaque ou non. Les comparer faisait rougir la campagne du
+  // 2026-11-28 (175 sur 176, vert seul) sur une différence de cinq secondes — la preuve porte sur
+  // ce qu'une page tierce aurait pu AJOUTER, RETIRER ou CHANGER, pas sur l'horloge.
+  const lireServeurs = async () => {
+    const inventaire = await (await fetch(`${pile.base}/api/servers`)).json();
+    for (const s of inventaire.servers ?? []) {
+      delete s.lastHealthyAt;
+      delete s.staleSeconds;
+    }
+    return inventaire;
+  };
   try {
     await parcours('attaque-depuis-un-autre-site', async () => {
       const avant = await lireServeurs();

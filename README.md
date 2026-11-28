@@ -54,8 +54,7 @@ leurs motifs, dans le [journal](docs/JOURNAL.md#2026-08-19--comment-nommer-la-ma
 ## Statut
 
 **Le plan de contrôle tourne sur une Forge réelle.** 149 unités au 2026-10-06 :
-114 closes, 21 partielles, 14 non commencées — dont SPK-113, qui attend une
-mesure, et les neuf du lot 7. Le lot 6, *Réseau entre Sparks*, ouvert le 2026-09-17, a été clos le
+114 closes, 21 partielles, 14 non commencées — dont les neuf du lot 7. Le lot 6, *Réseau entre Sparks*, ouvert le 2026-09-17, a été clos le
 2026-09-18. Le lot 7, *La console hébergée derrière le SSO du domaine*, est
 décidé depuis le 2026-09-26 et spécifié au §64 du [DAT](docs/DAT.md) ; rien n'en
 est encore livré. L'état de chacune est dans
@@ -455,6 +454,7 @@ pas encore sont marquées.
 | `node scripts/mesures-spk132.mjs` | banc de « Recréer » contre un vrai Docker, avec les commandes **composées par le code** : un redémarrage ne fait pas relire une variable d'`env_file`, la recréation si, le service voisin n'est pas touché, une image absente est refusée sans toucher l'ancien conteneur (`docs/DAT.md` §37.7.5). Docker et l'image `alpine:latest` requis ; conteneurs jetables | **oui** |
 | `scripts/mesures-spk128.sh` | banc de l'ingress sur Caddy 2.6.2 — la version de la Forge — avec la configuration **produite par le code** : ni écoute UDP/443 ni annonce HTTP/3, `Alt-Svc: clear` partout, passage à chaud (`docs/DAT.md` §18.6). Docker requis ; trois conteneurs jetables | **oui** |
 | `scripts/mesures-spk155.sh` | banc de l'émetteur de certificats et du journal d'émission sur Caddy 2.6.2, avec la configuration **produite par le code** : la forme d'avant se replie sur ZeroSSL, la forme produite ne tente que Let's Encrypt sous la même clé de stockage, est relue à l'identique, écrit le journal que le diagnostic lit (`docs/DAT.md` §18.3, §18.9). Docker requis ; deux conteneurs jetables | **oui** |
+| `scripts/mesures-spk113.sh` | banc de la redirection `http://` → `https://` sur Caddy 2.6.2, avec la configuration **produite par le code** : une route TLS renvoie `308` (chemin et requête conservés), une route en clair reste servie, un domaine non routé garde son `404`, la configuration relue égale celle posée, et un défi ACME `HTTP-01` passe encore (autorité ACME locale en conteneur). Docker requis ; ni navigateur, ni verrou (`docs/DAT.md` §18.3). |
 
 **Une seule épreuve lourde à la fois, et plafonnée** (`CLAUDE.md` §15 bis,
 `docs/DAT.md` §29.8 et §29.8 bis) : `make e2e`, `make e2e-un NOM="<nom du
@@ -707,10 +707,12 @@ une garde qui n'existe que dans un fichier de workflow.
   Debian), et dit quand il n'a pas pu ; un lien n'a pas de nom dans le
   résolveur du réseau — ses membres emploient `adresse:port`, que la console
   donne.
-- **`http://` d'une route TLS répond en clair, sans renvoyer vers `https://`.**
-  Constaté le 2026-09-23 sur la Forge (`docs/DAT.md` §18.3) : le certificat est
-  bien servi sur `443`, mais `80` sert aussi le site, sans redirection. Ouvert en
-  `docs/BACKLOG.md#SPK-113`, qui demande une mesure avant d'être corrigé.
+- **`http://` d'une route TLS renvoie vers `https://` (`308`) dans le code ; la Forge
+  ne le fait qu'après le déploiement d'OP-53.** Constaté le 2026-09-23 sur la Forge
+  (`docs/DAT.md` §18.3) : `80` servait aussi le site, sans redirection. Mesuré le
+  2026-11-25 sur un Caddy 2.6.2 (`scripts/mesures-spk113.sh`), corrigé par une route de
+  redirection avant chaque route TLS, défi ACME `HTTP-01` intact ; reste la preuve
+  sur une cellule d'essai de la Forge (`docs/BACKLOG.md#SPK-113`).
 - **L'ingress ne sert pas HTTP/3** (`docs/DAT.md` §18.6) : HTTP/1.1 et HTTP/2
   seulement, et `Alt-Svc: clear` sur chaque réponse pour effacer une annonce
   mémorisée.

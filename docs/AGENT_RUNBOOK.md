@@ -421,6 +421,15 @@ echo | openssl s_client -connect app.exemple.tld:443 -servername app.exemple.tld
 Attendu : `200 verify=0`, émetteur Let's Encrypt. Un domaine **non routé** doit
 rendre `404` — pas `200` avec un corps vide.
 
+Sur une route TLS, `http://` doit **renvoyer vers `https://`** en `308`, chemin et requête
+conservés ; une route `tls = 0` reste servie en clair. Un appelant qui ne suit pas les
+redirections doit viser `https://` (`curl -L` suit le renvoi) :
+
+```bash
+curl -sS -o /dev/null -w '%{http_code} -> %{redirect_url}\n' http://app.exemple.tld/chemin?x=1
+# attendu sur une route TLS : 308 -> https://app.exemple.tld/chemin?x=1
+```
+
 ---
 
 ## F. Éprouver sans faire tomber la machine

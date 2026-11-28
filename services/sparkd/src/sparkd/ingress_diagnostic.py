@@ -17,6 +17,9 @@ du DNS, qui a son propre badge, relevé par la console.
 
 Rien ici n'écrit, et rien ne se journalise (§36.7) : c'est une lecture.
 
+@spec docs/BACKLOG.md#SPK-113 · docs/DAT.md §18.2 (`_cibles_vivantes` ignore la route de
+      redirection `http://` → `https://` qui précède celle du proxy)
+
 @spec docs/BACKLOG.md#SPK-156 · docs/DAT.md §18.9 (pourquoi un certificat ne
       vient pas : ce que Caddy dit de ses tentatives, lu dans son journal
       d'émission, nom par nom, depuis le dernier succès) — `ReleveEmission`,
@@ -463,6 +466,11 @@ def _cibles_vivantes(vivante: dict) -> dict[str, str]:
     serveurs = vivante.get("apps", {}).get("http", {}).get("servers", {})
     for serveur in serveurs.values():
         for route in serveur.get("routes", []):
+            # SPK-113 : la redirection `http://` → `https://` précède la route de proxy
+            # du même domaine ; elle ne désigne aucune cible, et la prendre pour la
+            # route du domaine ferait lire « cible vide » (§18.2, §18.3).
+            if ingress.est_redirection(route):
+                continue
             amonts = [amont.get("dial") for h in route.get("handle", [])
                       if h.get("handler") == "reverse_proxy"
                       for amont in h.get("upstreams", [])]

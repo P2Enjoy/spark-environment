@@ -1,4 +1,5 @@
 """@verifies docs/BACKLOG.md#SPK-12 · docs/DAT.md §9, §18 · docs/SCHEMA.md §6
+@verifies docs/BACKLOG.md#SPK-113 · docs/DAT.md §18.2 (les redirections ne sont pas des sites servis)
 @verifies docs/BACKLOG.md#SPK-128 · docs/DAT.md §18.2, §18.6, §44.2 quater
 
 La DoD nomme trois choses : application a chaud, reconstruction COMPLETE depuis
@@ -99,7 +100,7 @@ def test_le_domaine_libere_est_reutilisable(db):
 def _servies(config: dict) -> list[dict]:
     """Les routes qui SERVENT un domaine — ni la commune, ni le refus (§18.2)."""
     return [r for r in config["apps"]["http"]["servers"]["spark"]["routes"]
-            if "match" in r]
+            if "match" in r and not ingress.est_redirection(r)]
 
 
 def test_config_vide_ne_sert_que_le_refus(db):
@@ -183,15 +184,17 @@ def test_la_configuration_est_REGENEREE_pas_rapiecee(db):
     ingress.declare(db, "S1", "b.example.com", 9090)
     faux = ingress.FakeCaddy()
     ingress.reconcile(db, faux)
-    # 2 servies, plus la commune (SPK-128) et la terminale.
-    assert len(faux.config["apps"]["http"]["servers"]["spark"]["routes"]) == 4
+    # 2 servies, chacune précédée de sa redirection (SPK-113, TLS par défaut), plus la
+    # commune (SPK-128) et la terminale.
+    assert len(faux.config["apps"]["http"]["servers"]["spark"]["routes"]) == 6
     assert len(_servies(faux.config)) == 2
 
     ingress.retirer(db, ingress.FakeCaddy(), "a.example.com")
     ingress.reconcile(db, faux)
     hotes = [r["match"][0]["host"][0]
              for r in faux.config["apps"]["http"]["servers"]["spark"]["routes"] if "match" in r]
-    assert hotes == ["b.example.com"]
+    assert hotes == ["b.example.com", "b.example.com"], "sa redirection, puis son proxy"
+    assert "a.example.com" not in str(faux.config), "la route retirée a disparu, redirection comprise"
 
 
 def test_caddy_injoignable_est_signale_pas_masque(db):
@@ -268,7 +271,8 @@ def test_le_plus_SPECIFIQUE_passe_avant_dans_la_configuration(db):
 
     # Et l'amont du nom exact est bien celui du Spark dédié.
     exacte = next(r for r in config["apps"]["http"]["servers"]["spark"]["routes"]
-                  if "match" in r and r["match"][0]["host"] == ["api.monapi.fr"])
+                  if "match" in r and not ingress.est_redirection(r)
+                  and r["match"][0]["host"] == ["api.monapi.fr"])
     assert exacte["handle"][0]["upstreams"] == [{"dial": "10.77.0.11:9090"}]
 
 

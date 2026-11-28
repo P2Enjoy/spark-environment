@@ -124,6 +124,29 @@ ce qui n'a pas encore été reversé (`docs/CONTINGENCE.md` §2.2).
 
 ## 3. Opérations en attente
 
+### OP-53 · `http://` d'une route TLS renvoie vers `https://` (SPK-113)
+
+```
+État          : EN ATTENTE — à jouer sur instruction du responsable. Mesuré et prouvé contre un vrai Caddy 2.6.2 en conteneur
+                (`scripts/mesures-spk113.sh` : renvoi 308, route en clair intacte, 404 intact, défi ACME HTTP-01 qui passe) ;
+                PAS encore éprouvé sur la Forge.
+Quoi          : `sparkd` pose, avant la route de proxy de chaque route TLS, une route `308` vers `https://` ; la lecture de la
+                configuration vivante (diagnostic des routes) l'ignore ; le briefing de l'agent dit le renvoi quand il existe.
+Migration     : AUCUNE.
+À redéployer  : sparkd (le redémarrage réconcilie l'ingress et pose la nouvelle configuration, SPK-129).
+Variables     : AUCUNE.
+Effet à connaître : CHANGE LE COMPORTEMENT PUBLIC DE TOUTES LES ROUTES TLS de la Forge, celles des locataires comprises. Un appelant
+                qui consommait une route TLS en `http://` et ne suit pas les redirections échouera. Une route TLS dont le
+                certificat n'est pas encore émis renvoie vers un `https://` qui échoue, là où elle répondait en clair.
+Vérifier      : `curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' http://<route TLS>/x?y=1` → `308 https://<route TLS>/x?y=1` ;
+                une route `tls = 0` → réponse de la pile, sans renvoi ; un domaine non routé → 404 ; le renouvellement d'un
+                certificat (journal d'émission, onglet Routes) continue d'aboutir. Sur une CELLULE D'ESSAI d'abord, jamais d'emblée
+                sur celle d'un locataire.
+Retour arrière: redéployer le code précédent ; le redémarrage de sparkd repose la configuration d'avant (sans redirection).
+Risques       : les appelants en `http://` sans suivi de redirection ; un défi HTTP-01 qui ne passerait plus (non observé : mesuré
+                avec une autorité ACME locale) — surveiller le journal d'émission au premier renouvellement.
+```
+
 ### OP-52 · Les sondes standards et le compte des scripts sans observation (SPK-190)
 
 ```

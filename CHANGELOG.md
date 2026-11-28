@@ -3,6 +3,12 @@
 ## [Non publié]
 
 ### Ajouté
+- **SPK-113 — `http://` d'une route TLS renvoie vers `https://`.** Mesuré le 2026-11-25 sur un Caddy 2.6.2 : le serveur unique sur `:80` et
+  `:443` n'avait aucune redirection automatique, une route TLS était servie en clair. `build_config` pose maintenant, avant la route de proxy de
+  chaque route `tls = 1`, une route `308` vers `https://` (même chemin, même requête) ; une route en clair, le `404` d'un domaine non routé et le
+  défi ACME `HTTP-01` sont intacts (banc `scripts/mesures-spk113.sh`). Le diagnostic des routes ignore cette redirection en lisant la
+  configuration vivante ; le briefing de l'agent dit le renvoi quand l'ingress le fait (`http_redirects_to_https`, calculé). **Change le
+  comportement public de toutes les routes TLS de la Forge : à déployer sur instruction (OP-53).**
 - **SPK-190 — les sondes standards : un bouton qui pose celles qui manquent.** Dans l'onglet **Santé** d'un Spark, **« Ajouter les sondes
   standards (N) »** pose, **par leur nom**, celles qui manquent parmi quatre : `disque` (occupation ≥ 90 %, toutes les 15 minutes),
   `memoire` (mémoire disponible sous 10 %), `cpu` (≥ 90 % du CPU utilisable, échantillon de 5 secondes) et `docker` (Docker muet, conteneur en
@@ -181,6 +187,9 @@
   d'épreuve, `SPARK_UPGRADE_COMMAND`, lu sous `SPARK_EPREUVE=1` seulement.
 
 ### Corrigé
+- **Deux courses de la campagne E2E.** « un Spark ARRÊTÉ nomme l'arrêt » attendait un relevé quelconque de l'historien (un relevé « déclaré »
+  suffisait, l'écran disait « Pas encore appliqué ») : il attend un relevé à l'état `stopped`. « une page d'un autre site » comparait aussi
+  `lastHealthyAt` et `staleSeconds`, qui bougent à chaque tic : ils sont écartés. Campagne 176 sur 176.
 - **Preuve du manuel : les illustrations JPEG comptent.** `e2e/manuel.test.mjs` ne lisait que les `.png` et déclarait « absentes » trois images citées par le manuel (`m8-forge-sla.jpg`, `m8-forge-sante.jpg`, `m14-sondes-standard.jpg`), rouge depuis SPK-188. Il lit désormais `.png` et `.jpg`, dans les deux sens (image citée absente, image produite orpheline) ; 7 preuves sur 7.
 - **SPK-190 — un script de santé joué sous `root` sur un Spark rootless non relevé.** Un Spark dont le Docker rootless n'a jamais été *relevé*
   par le produit (aucune observation d'amorçage) tombait dans « jamais amorcé vaut enraciné » : `docker ps` partait sous `root`, sans accès au

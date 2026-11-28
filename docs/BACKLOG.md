@@ -7731,7 +7731,7 @@ TLS de la Forge — celles des locataires comprises —, et elle exige une mesur
 avant d'écrire une ligne.
 
 - Spécification : `docs/DAT.md` §18.2 (la forme produite), §18.3 (la mesure et la
-  décision) · `docs/AGENT_RUNBOOK.md` · `docs/PROD_MIGRATIONS.md` (OP-52).
+  décision) · `docs/AGENT_RUNBOOK.md` · `docs/PROD_MIGRATIONS.md` (OP-53).
 - **Mesure faite le 2026-11-25**, sur Caddy 2.6.2 en conteneur jetable, avec la
   configuration produite par `build_config` — ni Forge, ni cellule de locataire :
   l'hypothèse est **confirmée** (un seul serveur sur `:80` et `:443` : aucune redirection
@@ -7746,8 +7746,13 @@ avant d'écrire une ligne.
 - DoD : mesure consignée (fait) ; preuve unitaire de la configuration rendue ; banc
   `scripts/mesures-spk113.sh` vert contre un vrai Caddy ; DAT, manuel, runbook agent et
   contrat de déploiement à jour ; `@spec` / `@verifies` posés ; **preuve sur la Forge**
-  depuis une cellule d'essai — sur instruction du responsable (OP-52), jamais sur une cellule
+  depuis une cellule d'essai — sur instruction du responsable (OP-53), jamais sur une cellule
   de locataire.
+- **Vérifié le 2026-11-28, hors Forge** : 2424 preuves `sparkd` (dont `test_ingress_redirection.py`, huit, rouges avant le code) ;
+  banc `scripts/mesures-spk113.sh` vert sur Caddy 2.6.2 ; parcours « copier le dossier d'un Spark » (le briefing dit le `308`) ;
+  **campagne complète 176 sur 176**. Un test existant a révélé un vrai défaut en route : la lecture de la configuration vivante
+  (`_cibles_vivantes`) prenait la redirection pour la route du domaine. **Reste `[~]`** : la preuve sur une cellule d'essai de la
+  Forge, sur instruction du responsable (OP-53) — l'unité change le comportement public de toutes les routes TLS.
 
 ### [x] SPK-114 · Écarter une ligne proposée ne la refuse pas : elle reste en attente
 
@@ -9596,8 +9601,8 @@ les barres qui se vident, aucune écriture, jour de semaine gardé, bornes refus
 - DoD : preuve rouge avant ; tests unitaires du catalogue (chaque entrée passe la validation du §75, noms distincts, commandes sous
   2000 caractères) et de la sélection ; API contre le vrai registre — y compris le **refus par requête directe** d'un Spark protégé
   (423) ; l'idempotence ; E2E depuis l'accueil (souris et clavier) ; captures observées ; **les quatre commandes jouées dans de vraies
-  cellules** par « Tester » avant de tenir l'unité pour finie ; contrat OpenAPI, manuel, seed, changelog, OP-52.
-- **État au 2026-11-19 : livré et vérifié, `[x]` ; le bouton lui-même n'est pas encore éprouvé sur une Forge réelle (OP-52 en attente).**
+  cellules** par « Tester » avant de tenir l'unité pour finie ; contrat OpenAPI, manuel, seed, changelog, OP-53.
+- **État au 2026-11-19 : livré et vérifié, `[x]` ; le bouton lui-même n'est pas encore éprouvé sur une Forge réelle (OP-53 en attente).**
   **Preuve sur CELLULES RÉELLES** (« Tester » du produit, lecture seule) : les quatre commandes réussissent sur `crm`, `magiline-mcp` (sauf `docker`,
   voir plus bas) et `sso-p2enjoy` ; **trois témoins négatifs** (seuils poussés à l'extrême : disque, mémoire, CPU) **échouent** comme ils le doivent,
   donc les commandes mesurent vraiment quelque chose. **Défaut trouvé par cette preuve et corrigé dans la même unité** : sur `magiline-mcp`, `docker`

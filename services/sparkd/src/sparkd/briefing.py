@@ -447,6 +447,9 @@ def _lignes_ingress(model: dict[str, Any]) -> list[str]:
     @spec docs/BACKLOG.md#SPK-128 · docs/DAT.md §18.6, §44.2 quater (l'en-tête
           posé, HTTP/3, et l'`Alt-Svc` que le proxy retire)
 
+    @spec docs/BACKLOG.md#SPK-113 · docs/DAT.md §18.3, §44.2 quater (`http://` renvoyé vers
+          `https://` sur une route TLS, dit quand l'ingress le fait)
+
     Rien n'est écrit en dur ici : `ingress.comportement()` inspecte la
     configuration réellement posée. Le jour où l'ingress gagnera un handler qui
     ajoute des en-têtes, ces lignes le diront sans qu'on y revienne.
@@ -464,6 +467,16 @@ def _lignes_ingress(model: dict[str, Any]) -> list[str]:
         lignes.append(
             "- `X-Forwarded-Proto` porte le schéma de la connexion reçue par la "
             "Forge : `https` sur une route TLS.")
+    if vu.get("http_redirects_to_https"):
+        # SPK-113 · §18.3 : CALCULÉ par l'ingress depuis la configuration posée. Une
+        # route en clair n'est jamais redirigée ; une route TLS l'est toujours.
+        lignes.append(
+            "- Sur une route TLS, l'ingress renvoie `http://` vers `https://` en "
+            "`308` (même chemin, même requête, méthode conservée) : votre pile "
+            "n'a pas à rediriger elle-même — elle ne voit d'ailleurs jamais le "
+            "`http://` d'origine —, et un appelant qui ne suit pas les "
+            "redirections doit viser `https://`. Une route servie en clair "
+            "n'est pas redirigée.")
     protocoles = vu.get("protocols") or []
     if protocoles and "h3" not in protocoles:
         lignes.append(
@@ -485,7 +498,7 @@ def _lignes_ingress(model: dict[str, Any]) -> list[str]:
     if not vu.get("security_headers"):
         lignes.append(
             "- L'ingress **n'ajoute aucun en-tête de sécurité** — ni HSTS, ni "
-            "CSP —, ne redirige aucun nom vers un autre et ne limite aucun "
+            "CSP —, ne redirige aucun **nom** vers un autre et ne limite aucun "
             "débit. Ce qu'il fait, il le fait en entier : "
             + ", ".join(f"`{h}`" for h in vu.get("handlers", [])) + ".")
     return lignes

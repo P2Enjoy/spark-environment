@@ -11395,10 +11395,14 @@ retrouvera à ses frais, et qu'un lecteur sur deux retrouvera faux.
 
 **Et ce que l'ingress n'ajoute PAS**, parce que l'agent l'a déduit correctement
 et qu'il n'aurait pas dû avoir à le déduire : la configuration générée ne
-contient qu'un `reverse_proxy` par route, la route terminale de refus, et la
-route commune qui pose un seul en-tête, `Alt-Svc: clear` (§18.2, §18.6). Aucun
-en-tête de sécurité — pas de HSTS, pas de CSP —, aucune redirection d'un nom vers
-un autre, aucune limitation de débit. Le briefing le dit, faute de quoi
+contient qu'un `reverse_proxy` par route — précédé, pour une route TLS, de sa
+redirection `http://` → `https://` (§18.2, §18.3, SPK-113) —, la route terminale de
+refus, et la route commune qui pose un seul en-tête, `Alt-Svc: clear` (§18.2, §18.6).
+Aucun en-tête de sécurité — pas de HSTS, pas de CSP —, aucune redirection d'un
+**nom** vers un autre (la seule redirection est celle du schéma), aucune limitation
+de débit. Le renvoi de `http://` vers `https://` est **calculé** par
+`ingress.comportement()` (`http_redirects_to_https`) et dit par le briefing seulement
+quand la configuration posée le fait. Le briefing le dit, faute de quoi
 l'exploitant croit ces protections acquises parce qu'un proxy est devant.
 
 **L'en-tête que l'ingress pose, et celui qu'il retire (SPK-128).** Le briefing

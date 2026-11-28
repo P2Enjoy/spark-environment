@@ -16181,7 +16181,7 @@ entièrement prouvé. Si la Forge tombe, plus aucune sonde ni alerte ne part (§
 
 - **Collision de numéros** : pendant que j'écrivais mon contrat sous « SPK-189 », une autre session avait commité son propre SPK-189 (l'aperçu du
   SLA, DAT §74.14, SPK-DS-55, OP-51) **avant** le mien. Le plus tardif cède : mon unité devient **SPK-190**, mes sections **DAT §77** (libre),
-  **SPK-DS-56** et **OP-52**. Les blocs et les lignes que j'avais écrits seuls ont été renumérotés ; **rien de l'autre session n'a été modifié**
+  **SPK-DS-56** et **OP-53**. Les blocs et les lignes que j'avais écrits seuls ont été renumérotés ; **rien de l'autre session n'a été modifié**
   — sauf, par ma faute d'un glob trop large, quatre captures `spk189-sla-charge-*` renommées puis rétablies avant tout commit.
 - **Les commandes jouées dans de vraies cellules avant de coder** (« Tester », lecture seule) : disque, mémoire, CPU, Docker sur `crm`, `magiline-mcp`,
   `sso-p2enjoy`. Trois témoins négatifs échouent comme ils doivent.
@@ -16190,7 +16190,7 @@ entièrement prouvé. Si la Forge tombe, plus aucune sonde ni alerte ne part (§
   forme : la correction de l'époque lisait la bonne table, mais la table était vide. **Décision** : sans observation et avec Docker activé, demander à la
   cellule (`id -u spark-docker`) ; une observation qui dit le mode fait foi. Le test qui énonçait « jamais amorcé vaut enraciné » a été réécrit : sa
   règle est celle que cette correction remplace.
-- **Ce qui reste à mesurer** : le bouton sur une Forge réelle (OP-52), et `docker` sur `magiline-mcp` APRÈS redéploiement de `sparkd`.
+- **Ce qui reste à mesurer** : le bouton sur une Forge réelle (OP-53), et `docker` sur `magiline-mcp` APRÈS redéploiement de `sparkd`.
 
 ## 2026-11-25 · La Forge d'expérience a été éteinte 29 s après un démarrage réussi (le noyau 7.0.0-44 n'était pas en cause)
 
@@ -16304,6 +16304,17 @@ redirige pas un domaine précis servi en clair) tient à l'ordre d'une seule lis
 code : DAT §18.2/§18.3, BACKLOG SPK-113.
 
 **Conséquence à annoncer.** Une route TLS dont le certificat n'est pas encore émis renvoie vers un `https://` qui échoue, là où elle
-répondait en clair. Changement public de toutes les routes TLS de la Forge : déploiement sur instruction du responsable (OP-52).
+répondait en clair. Changement public de toutes les routes TLS de la Forge : déploiement sur instruction du responsable (OP-53).
 
 **Reste à faire pour `[x]`** : code, preuves unitaires, banc, documents d'exploitation, puis la preuve sur une cellule d'essai de la Forge.
+
+**Réalisé le 2026-11-28.** `build_config` pose une route `308` avant chaque route TLS ; `est_redirection` la reconnaît par ce qu'elle fait.
+Trois consommateurs de la liste des routes supposaient « route avec `match` = site servi » : `_nb_servies`, `comportement()` et — défaut
+réel, attrapé par les preuves existantes — `_cibles_vivantes` du diagnostic (la redirection, première route du domaine, se lisait comme
+« cible vide »). Le briefing dit le renvoi quand l'ingress le fait (`http_redirects_to_https`, calculé). Banc vert, campagne 176/176.
+
+**Deux courses de la campagne, sans lien avec les routes, corrigées au passage** (175 sur 176 à deux reprises, vert seuls) :
+- « un Spark ARRÊTÉ nomme l'arrêt » attendait *un* relevé de l'historien ; un relevé pris avant l'application (état « déclaré ») suffisait,
+  et l'écran disait « Pas encore appliqué ». Il attend maintenant un relevé à l'état `stopped`.
+- « une page d'un autre site… » comparait l'inventaire des serveurs avec `lastHealthyAt` et `staleSeconds`, qui bougent à chaque tic : cinq
+  secondes d'écart suffisaient. La comparaison les écarte ; la preuve porte sur ce qu'une page tierce aurait pu ajouter ou changer.

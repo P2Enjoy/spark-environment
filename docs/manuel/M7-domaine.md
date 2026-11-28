@@ -27,6 +27,11 @@ le suit, et les lecteurs d'écran annoncent « (s'ouvre dans un nouvel onglet) �
 - L'adresse ouverte est celle que la route **sert** : `https://` quand elle porte le TLS,
   `http://` quand elle est servie **en clair** (pastille « sans TLS »). Forcer `https://` sur
   une route en clair ne mènerait qu'à une erreur de connexion.
+- Sur une route **TLS**, `http://` n'est plus servi : la Forge **renvoie** vers `https://`
+  (code `308`, même chemin, même requête). Le lien de la console vise déjà `https://`. Un
+  outil qui ne suit pas les redirections doit viser `https://` directement. Tant que le
+  certificat d'une route n'est pas émis, ce renvoi mène à une page qui échoue : la page de la
+  route dit où en est l'émission.
 - Une route **non appliquée** reste liée : sa pastille « non appliquée » dit déjà pourquoi la
   page ne répond pas encore.
 - Un **joker** (`*.monapi.fr`) n'est pas un lien : il ne désigne aucune adresse en particulier,

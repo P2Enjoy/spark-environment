@@ -1041,3 +1041,26 @@ def test_une_cellule_SANS_Docker_recoit_la_regle_1_dans_ses_mots():
     assert not any("environment:" in p for p in model["pitfalls"])
     assert "aucune valeur dans le code, dans l'unité" in _section(
         briefing.dossier(model), "## 10.", "\n## ")
+
+
+def test_le_briefing_dit_que_http_est_renvoye_vers_https_seulement_quand_l_ingress_le_fait(tmp_path):
+    """SPK-113 · §18.3 : un fait CALCULÉ par l'ingress, jamais écrit en dur.
+
+    @verifies docs/BACKLOG.md#SPK-113 · docs/DAT.md §18.3, §44.2 quater
+
+    Une pile n'a pas à rediriger `http://` elle-même (elle ne le voit d'ailleurs jamais : le TLS
+    est terminé avant elle), et un appelant qui ne suit pas les redirections doit viser `https://`.
+    Quand l'ingress ne redirige pas — configuration sans route TLS —, le briefing ne le prétend pas.
+    """
+    redirige = briefing.dossier(_avec_route(tls=1, comportement={
+        **_COMPORTEMENT, "http_redirects_to_https": True}), jump=None)
+    assert "`308`" in redirige and "`http://`" in redirige and "`https://`" in redirige
+    assert "n'a pas à rediriger" in redirige
+    # Le mot du dossier sur les redirections ne se contredit pas : le renvoi de schéma est dit,
+    # et ce que l'ingress ne fait pas reste « un nom vers un autre ».
+    assert "ne redirige aucun **nom** vers un autre" in redirige
+
+    ne_redirige_pas = briefing.dossier(_avec_route(tls=0, comportement={
+        **_COMPORTEMENT, "http_redirects_to_https": False}), jump=None)
+    assert "`308`" not in ne_redirige_pas
+    assert "n'a pas à rediriger" not in ne_redirige_pas

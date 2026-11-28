@@ -16,6 +16,8 @@
       Let's Encrypt, et lui seul), §18.2
 @spec docs/BACKLOG.md#SPK-156 · docs/DAT.md §18.9.1 (le journal d'émission que
       la configuration déclare), §18.2
+@spec docs/BACKLOG.md#SPK-113 · docs/DAT.md §18.2 (une route TLS est précédée de sa
+      redirection), §18.3 (`http://` renvoie vers `https://`, mesuré le 2026-11-25)
 
 On régénère la configuration entière, on ne la rapièce pas. Une configuration
 rapiécée diverge ; une configuration régénérée ne le peut pas.
@@ -454,6 +456,41 @@ ROUTE_REFUS = {
 }
 
 
+def _redirection_https(domaine: str) -> dict:
+    """La route qui renvoie `http://` vers `https://` pour UN domaine TLS.
+
+    @spec docs/BACKLOG.md#SPK-113 · docs/DAT.md §18.2, §18.3
+
+    Mesuré le 2026-11-25 sur Caddy 2.6.2 : le serveur unique qui écoute `:80` et
+    `:443` n'a pas les redirections automatiques de Caddy, donc elle est posée
+    ici, explicitement. `308` et non `301` : la méthode et le corps sont conservés,
+    un `POST` n'est pas rejoué en `GET`. Le port n'est pas repris — le TLS n'est
+    servi que sur `:443`. Le défi ACME `HTTP-01` passe toujours (mesuré) : Caddy y
+    répond avant d'examiner les routes.
+    """
+    return {
+        "match": [{"host": [domaine], "protocol": "http"}],
+        "handle": [{
+            "handler": "static_response",
+            "status_code": 308,
+            "headers": {"Location": ["https://{http.request.host}{http.request.uri}"]},
+        }],
+    }
+
+
+def est_redirection(route: dict) -> bool:
+    """Vrai pour la route de `_redirection_https`, faux pour un proxy ou le refus.
+
+    @spec docs/BACKLOG.md#SPK-113 · docs/DAT.md §18.2
+
+    Le critère est ce que la route FAIT — elle ne sert aucun Spark : elle renvoie —
+    et non un marqueur ajouté pour l'occasion.
+    """
+    return (route.get("match", [{}])[0].get("protocol") == "http"
+            and route["handle"][0]["handler"] == "static_response"
+            and route["handle"][0].get("status_code") == 308)
+
+
 def comportement(connection: sqlite3.Connection) -> dict:
     """Ce que l'ingress applique RÉELLEMENT, lu dans la configuration qu'il pose.
 
@@ -473,7 +510,10 @@ def comportement(connection: sqlite3.Connection) -> dict:
     """
     config = build_config(connection)
     serveur = config["apps"]["http"]["servers"][SERVER_NAME]
-    servies = [r for r in serveur["routes"] if "match" in r]
+    # SPK-113 : une redirection ne sert aucun Spark ; elle ne compte ni comme site
+    # servi ni comme handler que le briefing aurait à décrire.
+    servies = [r for r in serveur["routes"] if "match" in r and not est_redirection(r)]
+    redirige = any(est_redirection(r) for r in serveur["routes"])
     communes = [r for r in serveur["routes"]
                 if "match" not in r and r != ROUTE_REFUS]
     appliquees = communes + servies if servies else []
@@ -501,6 +541,8 @@ def comportement(connection: sqlite3.Connection) -> dict:
         "stripped_headers": sorted(set(retires)),
         # §18.6 : une propriété du SERVEUR, vraie qu'une route existe ou non.
         "protocols": list(serveur["protocols"]),
+        # SPK-113 · §18.3 : calculé depuis la configuration posée, jamais écrit en dur.
+        "http_redirects_to_https": redirige,
     }
 
 
@@ -525,6 +567,11 @@ def build_config(connection: sqlite3.Connection, exclure: str | None = None) -> 
     for route in servies:
         if not route["enabled"] or not route["ipv4_address"]:
             continue
+        if route["tls"]:
+            # SPK-113 : juste AVANT la route de proxy du même domaine, donc au même
+            # rang de préséance (§18.3 bis) — un joker TLS ne redirige pas un
+            # domaine plus précis servi en clair.
+            routes.append(_redirection_https(route["domain"]))
         routes.append({
             "match": [{"host": [route["domain"]]}],
             "handle": [{
@@ -573,7 +620,7 @@ def _nb_servies(config: dict) -> int:
     """Les routes SERVIES : la route terminale de refus n'en est pas une, et
     l'annoncer fausserait le nombre que lit l'exploitant."""
     return sum(1 for r in config["apps"]["http"]["servers"][SERVER_NAME]["routes"]
-               if "match" in r)
+               if "match" in r and not est_redirection(r))
 
 
 def _dater_les_appliquees(connection: sqlite3.Connection, actor, nb: int) -> None:

@@ -9,6 +9,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
+from sparkd import ingress
 from sparkd.app import create_app
 from sparkd.config import load
 from sparkd.db import connect
@@ -459,8 +460,10 @@ def test_declarer_une_route_l_applique_a_chaud(tmp_path):
     assert r.status_code == 201 and r.json()["applied_at"] is not None
 
     routes = c.app.state.caddy.config["apps"]["http"]["servers"]["spark"]["routes"]
-    servie = next(r for r in routes if "match" in r)
+    servie = next(r for r in routes if "match" in r and not ingress.est_redirection(r))
     assert servie["handle"][0]["upstreams"][0]["dial"] == "10.77.0.16:8080"
+    # SPK-113 : la route TLS est précédée de sa redirection `http://` → `https://`.
+    assert any(ingress.est_redirection(r) for r in routes)
 
 
 def test_sparkd_reconcilie_l_ingress_des_son_demarrage(tmp_path):
@@ -479,7 +482,7 @@ def test_sparkd_reconcilie_l_ingress_des_son_demarrage(tmp_path):
     # la route AVANT toute requête.
     relance = create_app(load({"SPARKD_DB": str(tmp_path / "c.db"), "SPARKD_DRIVER": "fake"}))
     servies = [r for r in relance.state.caddy.config["apps"]["http"]["servers"]["spark"]["routes"]
-               if "match" in r]
+               if "match" in r and not ingress.est_redirection(r)]
     assert [r["match"][0]["host"] for r in servies] == [["crm.example.com"]]
 
 
@@ -580,7 +583,7 @@ def test_supprimer_un_spark_retire_ses_routes_de_caddy(tmp_path):
     c.post("/v1/ingress", json={"spark": "crm", "domain": "crm.example.com", "port": 8080})
     def servies():
         return [r for r in c.app.state.caddy.config["apps"]["http"]["servers"]["spark"]["routes"]
-                if "match" in r]
+                if "match" in r and not ingress.est_redirection(r)]
     assert len(servies()) == 1
     c.post("/v1/sparks/crm/delete")
     assert servies() == []
