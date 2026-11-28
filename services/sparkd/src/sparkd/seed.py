@@ -1149,8 +1149,60 @@ def _declarer_sla(app, config: Config) -> dict[str, int]:
         connection.close()
 
 
-def run(config: Config | None = None) -> dict[str, int]:
-    """Recrée le registre et le peuple. Rejouable à l'identique (§28.6)."""
+#: SPK-161 · docs/DAT.md §67.13 : le S3 de développement est un vrai S3 local (MinIO, `scripts/dev.sh`). Ces
+#: identifiants sont JETABLES : ils ne valent que sur la boucle locale d'un MinIO éphémère, et aucun secret
+#: réel n'entre ici (CLAUDE.md §3). Le mot de passe de garde de la sauvegarde l'est aussi.
+S3_DEV_ACCES = "spark-dev-s3"
+S3_DEV_SECRET = "spark-dev-s3-secret-local"
+S3_DEV_BUCKET = "spark-dev"
+S3_DEV_REGION = "us-east-1"
+MOT_DE_GARDE_DEV = "spark-dev-garde-sauvegarde"
+
+
+def preparer_bucket(url: str, acces: str = S3_DEV_ACCES, secret: str = S3_DEV_SECRET) -> None:
+    """Crée le bucket de développement s'il n'existe pas : un MinIO éphémère redémarre VIDE.
+
+    `scripts/dev.sh` l'appelle à chaque démarrage du S3 local, seed ou pas : le registre peut garder sa
+    destination d'un jour à l'autre, le bucket, lui, disparaît avec le conteneur.
+    """
+    from . import destination_s3 as s3
+
+    reglages = s3.Reglages(endpoint_url=url, region=S3_DEV_REGION, bucket=S3_DEV_BUCKET, access_key_id=acces,
+                           secret_access_key=secret, addressing="path")
+    try:
+        s3.creer_client(reglages).create_bucket(Bucket=S3_DEV_BUCKET)
+    except Exception as erreur:  # noqa: BLE001
+        if "BucketAlreadyOwnedByYou" not in str(erreur):
+            raise SeedError(f"sauvegarde : le bucket « {S3_DEV_BUCKET} » n'a pas pu être préparé sur {url} — "
+                            f"{s3.caviarder(erreur, reglages)}") from erreur
+
+
+def _declarer_sauvegarde(client: TestClient, url: str, acces: str, secret: str) -> dict[str, int]:
+    """La destination de sauvegarde, par la MÊME API que l'écran, contre un vrai S3 (SPK-161, §67.13).
+
+    Rien n'est fabriqué : la batterie V1–V12 est jouée contre le S3, la clé de sauvegarde est celle que
+    l'API génère, et elle est retapée comme le ferait le propriétaire. Une destination qui échoue ARRÊTE le
+    seed avec la cause — un jeu de données partiel, signalé nulle part, ferait mentir les captures.
+    """
+    preparer_bucket(url, acces, secret)         # un MinIO neuf n'a pas de bucket : le seed le prépare
+    rendu = _attendu(client.put("/v1/backup/target", json={
+        "password": MOT_DE_GARDE_DEV, "endpoint_url": url, "region": S3_DEV_REGION, "bucket": S3_DEV_BUCKET,
+        "addressing": "path", "access_key_id": acces, "secret_access_key": secret}),
+        200, quoi="sauvegarde : la destination de développement").json()
+    _attendu(client.post("/v1/backup/target/key/confirm", json={"password": MOT_DE_GARDE_DEV, "key": rendu["cle"]}),
+             200, quoi="sauvegarde : la confirmation de la clé")
+    if client.get("/v1/backup/target").json()["state"] != "saine":
+        raise SeedError("sauvegarde : la destination de développement devrait être saine après la confirmation")
+    return {"sauvegarde": 1}
+
+
+def run(config: Config | None = None, *, s3_url: str | None = None, s3_acces: str = S3_DEV_ACCES,
+        s3_secret: str = S3_DEV_SECRET) -> dict[str, int]:
+    """Recrée le registre et le peuple. Rejouable à l'identique (§28.6).
+
+    `s3_url` : l'adresse du S3 local de développement (SPK-161). Sans elle, la destination de sauvegarde n'est
+    pas touchée — les preuves qui n'ont pas de MinIO font ce qu'elles faisaient — et le compte rendu le dit.
+    """
     config = config or load()
     if config.driver != "fake":
         raise SeedError(
@@ -1175,12 +1227,33 @@ def run(config: Config | None = None) -> dict[str, int]:
     # aucune capture n'est possible. Il vient APRÈS la vérification : ce sont
     # les Sparks qui font le seed, les mesures les décrivent.
     compte["mesures"] = _historiser(config)
+    # SPK-161 · §67.13 : la destination de sauvegarde, contre le vrai S3 local quand on en donne l'adresse.
+    if s3_url:
+        compte.update(_declarer_sauvegarde(client, s3_url, s3_acces, s3_secret))
     return compte
 
 
 def main(argv: list[str] | None = None) -> int:
+    import argparse
+
+    analyseur = argparse.ArgumentParser(prog="sparkd.seed", description="Recrée le registre de développement et le peuple.")
+    analyseur.add_argument("--s3-url", default=None, metavar="URL",
+                           help="adresse du S3 local de développement (MinIO) : configure la destination de la "
+                                "sauvegarde externe par la même API que l'écran. Sans elle, la destination n'est pas touchée.")
+    analyseur.add_argument("--preparer-bucket", default=None, metavar="URL",
+                           help="crée seulement le bucket de développement sur ce S3 local, sans toucher au registre "
+                                "(`scripts/dev.sh` l'appelle à chaque démarrage du S3 : il redémarre vide).")
+    arguments = analyseur.parse_args(argv)
+    if arguments.preparer_bucket:
+        try:
+            preparer_bucket(arguments.preparer_bucket)
+        except SeedError as erreur:
+            print(f"seed : {erreur}", file=sys.stderr)
+            return 1
+        print(f"bucket « {S3_DEV_BUCKET} » prêt sur {arguments.preparer_bucket}.")
+        return 0
     try:
-        compte = run()
+        compte = run(s3_url=arguments.s3_url)
     except SeedError as erreur:
         print(f"seed : {erreur}", file=sys.stderr)
         return 1
@@ -1189,7 +1262,9 @@ def main(argv: list[str] | None = None) -> int:
         f"{compte['cles']} clés, {compte['instantanes']} instantanés, "
         f"{compte['refus']} refus d'admission réel, "
         f"{compte.get('proteges', 0)} Spark protégé, "
-        f"{compte.get('mesures', 0)} relevés d'usage."
+        f"{compte.get('mesures', 0)} relevés d'usage, "
+        + ("destination de sauvegarde externe configurée (S3 local)."
+           if compte.get("sauvegarde") else "sans destination de sauvegarde externe (aucun S3 local fourni).")
     )
     return 0
 

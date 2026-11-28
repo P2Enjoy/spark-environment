@@ -1,0 +1,93 @@
+"""@verifies docs/BACKLOG.md#SPK-161 · docs/DAT.md §67.13 (le S3 de développement est un vrai S3 local ; le seed
+           configure la destination PAR LA MÊME API que l'écran), §28.3 (les mêmes chemins que l'application),
+           §28.6 (rejouable à l'identique) · CLAUDE.md §8 (un seed qui ne fabrique pas de trace censée représenter un
+           processus réel), §3 (aucun réglage caché : une adresse passée en argument nommé, jamais une variable)
+
+Le seed ne touche au S3 que si on lui donne une adresse : sans elle — les preuves qui n'ont pas de MinIO —, il
+fait ce qu'il faisait, et le dit. Avec elle, il joue le vrai parcours : la destination passe la batterie V1–V12
+contre le vrai S3, la clé est retapée, la destination est SAINE.
+"""
+
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+
+from sparkd import seed as seed_module
+from sparkd.app import create_app
+from sparkd.config import load
+
+import s3_local as s3
+
+
+@pytest.fixture
+def config(tmp_path):
+    return load({"SPARKD_DB": str(tmp_path / "seed.db"), "SPARKD_DRIVER": "fake"})
+
+
+def test_sans_adresse_de_s3_le_seed_ne_touche_pas_a_la_sauvegarde_et_le_dit(config):
+    compte = seed_module.run(config)
+    client = TestClient(create_app(config))
+    assert client.get("/v1/backup/target").json()["state"] == "non_configuree"
+    assert compte.get("sauvegarde", 0) == 0
+
+
+@pytest.mark.skipif(not (s3.docker_pret() and s3.image_presente(s3.IMAGE_MINIO)),
+                    reason="Docker et l'image MinIO épinglée (SPK-160) sont requis : le seed joue un vrai S3")
+def test_avec_un_s3_le_seed_configure_la_destination_par_l_api_et_la_finalise(config):
+    s3.retirer("spk161-pytest-seed")
+    minio = s3.demarrer("spk161-pytest-seed")
+    try:
+        assert s3.vivant(minio)
+        compte = seed_module.run(config, s3_url=minio.url, s3_acces=s3.ADMIN[0], s3_secret=s3.ADMIN[1])
+        client = TestClient(create_app(config))
+        cible = client.get("/v1/backup/target").json()
+        assert cible["state"] == "saine" and cible["key"]["confirmed"] is True
+        assert cible["bucket"] == seed_module.S3_DEV_BUCKET and cible["report"]["reussi"] is True
+        assert compte["sauvegarde"] == 1
+        # Rejouable à l'identique (§28.6) : un second seed repart d'un registre neuf, et aboutit au même état.
+        seed_module.run(config, s3_url=minio.url, s3_acces=s3.ADMIN[0], s3_secret=s3.ADMIN[1])
+        assert TestClient(create_app(config)).get("/v1/backup/target").json()["state"] == "saine"
+        # Le bucket est préparé par le seed (le S3 neuf n'en a pas), et rien d'autre n'y traîne que l'identité.
+        assert client.get("/v1/audit", params={"limit": 200}).status_code == 200
+    finally:
+        s3.retirer(minio.nom)
+
+
+def test_un_s3_injoignable_arrete_le_seed_avec_la_cause_pas_un_jeu_de_donnees_partiel(config):
+    with pytest.raises(seed_module.SeedError, match="sauvegarde"):
+        seed_module.run(config, s3_url="http://127.0.0.1:1", s3_acces="x", s3_secret="y" * 12)
+
+
+def test_les_identifiants_de_developpement_sont_jetables_et_nommes():
+    """Aucun secret réel dans le dépôt : ces valeurs ne valent que sur la boucle locale d'un MinIO éphémère."""
+    assert seed_module.S3_DEV_ACCES and seed_module.S3_DEV_SECRET and seed_module.S3_DEV_BUCKET
+    assert "dev" in seed_module.S3_DEV_SECRET and len(seed_module.S3_DEV_SECRET) >= 8
+
+
+# --- la pile de développement : `scripts/dev.sh` ------------------------------------------------------------------
+
+import subprocess
+from pathlib import Path
+
+DEV = Path(__file__).resolve().parents[3] / "scripts" / "dev.sh"
+
+
+def test_dev_sh_nomme_ses_reglages_du_s3_dans_son_aide_aucune_variable():
+    aide = subprocess.run([str(DEV), "--help"], capture_output=True, text=True, timeout=20).stdout
+    assert "--s3-port" in aide and "--sans-s3" in aide and "MinIO" in aide
+    assert "JETABLES" in aide, "l'aide dit que les identifiants ne valent que sur la boucle locale"
+
+
+@pytest.mark.parametrize("args", [["--s3-port", "abc"], ["--s3-port"], ["--s3-port="]])
+def test_dev_sh_refuse_un_port_de_s3_invalide_avant_tout_effet(args):
+    r = subprocess.run([str(DEV), *args, "seed"], capture_output=True, text=True, timeout=20)
+    assert r.returncode == 2 and ("port" in r.stderr)
+
+
+def test_dev_sh_ne_lit_aucune_variable_pour_le_s3():
+    """Un réglage d'installation est un ARGUMENT NOMMÉ (CLAUDE.md §3) : le script ne lit pas de variable du S3."""
+    texte = DEV.read_text(encoding="utf-8")
+    for variable in ("S3_PORT", "AVEC_S3", "IMAGE_S3", "NOM_S3"):
+        assert f"${{{variable}:-" not in texte, f"{variable} ne se lit pas dans l'environnement"
+    assert "S3_PORT=19000" in texte

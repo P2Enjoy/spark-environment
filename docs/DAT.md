@@ -4026,9 +4026,13 @@ rendrait la pile moins autonome, pas plus.
 **Écart assumé, à rouvrir** : dès qu'un service réel entre dans la pile de
 développement — un Incus local, un Caddy, un fournisseur simulé —, la
 conteneurisation redevient la bonne réponse et cet écart tombe.
-**Ce service arrive** — décidé le 2026-09-26, non livré (§64.3 point 11) : le lot 7
-fait entrer un **vrai Keycloak** dans la pile, par celle du dépôt `lelabs-sso`.
-L'écart tombera avec SPK-126, et Docker deviendra un prérequis du développement.
+**Un premier service réel est entré le 2026-11-28 (SPK-161, §67.13)** : un **MinIO** dans un conteneur Docker, sur la boucle locale,
+démarré par `scripts/dev.sh` (image épinglée, identifiants jetables, bucket `spark-dev`) — le S3 de la sauvegarde externe. L'écart
+**n'est donc plus tout à fait vrai** : deux processus **plus** un conteneur. Il reste **optionnel**, pour que l'autonomie tienne : sans
+Docker la pile démarre, dit que la sauvegarde externe reste à l'état vide, et `--sans-s3` le demande ; le seed, lui, ne touche au S3
+que si on lui donne son adresse (`--s3-url`). **Ce service arrive** encore — décidé le 2026-09-26, non livré (§64.3 point 11) : le lot 7
+fait entrer un **vrai Keycloak** dans la pile, par celle du dépôt `lelabs-sso`. L'écart tombera avec SPK-126, et Docker deviendra
+alors un prérequis du développement.
 
 ### 28.2 Le serveur local est un chemin d'accès, pas un tunnel SSH simulé
 

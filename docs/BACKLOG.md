@@ -10808,8 +10808,8 @@ qu'un export optimisé ZFS ne répète pas les blocs partagés avec les instanta
   E2E contre un vrai MinIO (état vide → refus → clé → retape → gestes gardés → désactivation, refus par requête directe, clavier, 390 px), les
   captures **observées** (qui ont révélé trois défauts corrigés : la clé rognée dans un champ d'une ligne, un tableau dont le détail sortait de
   l'écran à 390 px, la barre d'onglets qui repoussait *Journal*), le chapitre M15, SPK-DS-56. **Passée `[~]`** : tout ce qui se prouve hors S3
-  réel l'est. **Restent** : MinIO dans la pile de développement (`make runDev`) et la destination seedée par l'API (point 7 de la portée) ;
-  **la preuve contre le S3 réel du propriétaire — nécessite une action humaine** (§67.13) ; la relecture extérieure de la construction STREAM
+  réel l'est. **Fait aussi le 2026-11-28** : MinIO dans la pile de développement et la destination seedée par l'API (point 7 de la portée,
+  5 preuves du seed contre un vrai MinIO, la vraie commande rejouée). **Restent** : **la preuve contre le S3 réel du propriétaire — nécessite une action humaine** (§67.13) ; la relecture extérieure de la construction STREAM
   (due avant le `[x]` de SPK-162).
 
 ### [ ] SPK-162 · Une génération : fiche, manifeste, chiffrement, export et envoi

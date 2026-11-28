@@ -3,6 +3,10 @@
 ## [Non publié]
 
 ### Ajouté
+- **SPK-161 — MinIO dans la pile de développement, et la destination seedée.** `make runDev` / `make seed` démarrent un MinIO local (conteneur
+  Docker, image épinglée, identifiants jetables, retiré à l'arrêt) ; le seed configure la destination de sauvegarde **par la même API que l'écran**,
+  contre ce vrai S3 : la batterie V1–V12 est jouée, la clé est retapée, la destination est saine. Sans Docker la pile démarre et le dit ;
+  `--sans-s3` et `--s3-port` sont des arguments nommés, aucune variable. Le seed rejoué aboutit au même état.
 - **SPK-161 (livraison C) — l'onglet Sauvegarde de la Forge.** Forge → **Sauvegarde** : l'état vide, la modale « saisie → rapport → clé »
   (un refus du S3 reste dans la modale avec ce qu'on a tapé, hors secrets), la clé montrée une fois dans un champ multiligne à chasse fixe puis
   retapée, et trois sections — État, Destination, Clé de sauvegarde — avec leurs gestes gardés par mot de passe (vérifier maintenant, modifier,

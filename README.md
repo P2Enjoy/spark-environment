@@ -439,7 +439,7 @@ pas encore sont marquées.
 | `make contract-check` | échoue si le contrat committé a dérivé du code | **oui** |
 | `make hooks` | pose la garde du contrat avant chaque `git push` (voir ci-dessous) | **oui** |
 | `make gestes` | parcours navigateur des gestes d'administration | **oui** |
-| `make runDev` | pile de développement : `sparkd` **factice** + console, inventaire jetable | **oui** |
+| `make runDev` | pile de développement : `sparkd` **factice** + console, inventaire jetable, **et un S3 local** (conteneur MinIO épinglé, identifiants jetables, bucket `spark-dev`) : la sauvegarde externe y est déjà configurée par le seed, par la même API que l'écran. **Docker requis** pour ce S3 : sans lui la pile démarre quand même, dit que la sauvegarde externe reste à l'état vide, et `--sans-s3` le demande ; `--s3-port <port>` (défaut 19000) en change le port | **oui** |
 | `make runProd` | **console d'exploitation seule** sur `:5175` : inventaire du poste, tunnels vers de vraies Forges. Port distinct de `runDev`, donc les deux tournent ensemble. Démarrée par son **lanceur**, elle se redémarre depuis son avertissement « Console à redémarrer » (`docs/DAT.md` §62) | **oui** |
 | `make seed` | recrée le registre de développement et le peuple | **oui** |
 | `make captures` | captures d'interface, à observer | **oui** |

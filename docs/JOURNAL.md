@@ -16384,3 +16384,11 @@ le titre de page garde « Sauvegarde externe »). Les garde-fous existants ont a
 absent, une liste d'onglets figée dans un test. Une erreur de numérotation attrapée à la relecture : SPK-DS-55 était déjà l'aperçu du SLA.
 Écart de procédure : le parcours a d'abord lu la page pendant son chargement (le titre existe déjà dans l'état de chargement) ; il attend maintenant
 la commande, qui n'existe qu'une fois la vue chargée.
+
+**SPK-161, la pile de développement (2026-11-28).** MinIO entre dans `make runDev` : c'est le premier service réel de la pile, donc l'écart du §28.1
+(« aucun service à orchestrer ») cesse d'être tout à fait vrai — le §28.1 le dit au lieu de rester faux. Choix : il reste **optionnel**
+(`--sans-s3`, et un message net quand Docker manque), pour que l'autonomie de la pile tienne ; le seed ne touche au S3 que sur une adresse
+donnée, pour que les preuves sans MinIO fassent ce qu'elles faisaient. Les identifiants viennent d'UNE source (`sparkd.seed.S3_DEV_*`), que
+le script lit : jamais deux copies. Le MinIO éphémère redémarre vide alors que le registre garde sa destination : le bucket est donc préparé à
+chaque démarrage du S3, seed ou pas. Vérifié avec la vraie commande (`dev.sh seed`) : MinIO démarre, le seed configure la destination, le
+conteneur est retiré.
