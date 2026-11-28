@@ -10799,6 +10799,11 @@ qu'un export optimisé ZFS ne répète pas les blocs partagés avec les instanta
 - **Livraison B1 faite le 2026-11-28** : `sauvegarde_chiffrement.py` (la construction STREAM, la clé de sauvegarde, son identifiant, le bloc de
   vérification) — 46 preuves, dont le refus de chaque altération et un décodeur indépendant. **Reste B2** (l'état, la sonde horaire, les
   routes gardées, l'audit et la notification) **puis C**.
+- **Livraison B2 faite le 2026-11-28** : `cible_sauvegarde.py` (états, garde, configuration vérifiée avant d'être enregistrée, clé montrée une
+  fois / retapée / réaffichée, désactivation, sonde), les sept routes, la sonde horaire sur son fil, les trois actions de la liste fermée des
+  alertes, le contrat d'API. 46 preuves contre un vrai MinIO, dont les refus par requête directe — le garde neutralisé les fait rougir.
+  **Reste C** (l'écran, MinIO dans la pile de développement, le seed, l'E2E au clavier, les captures, le manuel, DESIGN_SYSTEM_APP), puis
+  la preuve sur le S3 réel du propriétaire.
 
 ### [ ] SPK-162 · Une génération : fiche, manifeste, chiffrement, export et envoi
 

@@ -16368,3 +16368,10 @@ Le test de retour arrière de la migration 024 supposait qu'elle était la derni
 demande une relecture extérieure, et elle se prouve seule. Une preuve était fautive, pas le code : le texte d'entrée « pas une clé » figurait par
 hasard dans le message fixe de refus ; l'entrée est devenue une saisie qui ne peut pas s'y trouver. Le vecteur connu épingle le format ; un second
 décodeur, écrit dans le test d'après le seul texte du DAT, le relit — il prouve que le code fait ce que la spécification dit, non qu'elle est bonne.
+
+**SPK-161, livraison B2 faite (2026-11-28).** Le service, les routes et la sonde. Deux défauts de ma propre écriture, vus avant les preuves :
+du **réseau tenu dans une transaction SQLite** (la batterie dure des secondes : le verrou d'écriture du registre serait resté pris) — le mot de
+passe se contrôle maintenant en lecture, le réseau se fait hors transaction, et une transaction courte rappelle le garde et écrit, ce qui a
+une conséquence voulue : **une configuration refusée n'arme pas le garde** ; et une preuve tautologique (`… or True`) que j'avais laissée, remplacée
+par une échéance reculée dans le registre. Vérification que les preuves savent échouer : le garde neutralisé dans le code fait rougir trois
+d'entre elles. La clé de la Forge se charge à l'échéance seulement : la charger la crée, et une Forge sans destination n'a pas à en fabriquer une.

@@ -124,19 +124,23 @@ ce qui n'a pas encore été reversé (`docs/CONTINGENCE.md` §2.2).
 
 ## 3. Opérations en attente
 
-### OP-54 · La destination de la sauvegarde externe : migration 025 et client S3 (SPK-161, livraison A)
+### OP-54 · La destination de la sauvegarde externe : migration 025, client S3, routes et sonde (SPK-161, livraisons A et B)
 
 ```
 État          : EN ATTENTE — à jouer sur instruction du responsable. Éprouvée sur la pile de preuve (75 preuves contre un vrai MinIO,
                 17 sur la migration) ; PAS encore sur la Forge.
 Quoi          : la migration 025 (`forge.uid`, immuable et posé pour la ligne qui existe ; `backup_target`, une ligne à l'état
                 `non_configuree` ; suppression de l'ancienne table `backup`, jamais écrite ni lue) ; la dépendance `boto3` (32 Mo).
-                Aucune route, aucun écran, aucune écriture sur un S3 dans cette livraison : la batterie V1–V12 existe dans le code,
-                mais rien ne l'appelle encore (livraison B).
+                Les routes `GET/PUT /v1/backup/target`, `…/verify`, `…/disable`, `…/enable`, `…/key/confirm`, `…/key/reveal` (écritures
+                gardées par un mot de passe PROPRE, posé à son premier usage) et la sonde horaire (un fil de plus dans `sparkd`, à
+                connexion propre). Trois actions rejoignent la liste fermée des alertes : `backup.configure`, `backup.disable`,
+                `backup.key_reveal`. Aucun écran (livraison C) : le premier usage se fait par l'API, ou par l'écran quand il existera.
 Migration     : 025_sauvegarde_externe.sql. Le retour arrière recrée `backup` vide et supprime `backup_target` ET `forge.uid`.
 À redéployer  : sparkd. `pip install` de la version suivante installe `boto3` : la Forge doit joindre PyPI à cette occasion.
 Variables     : AUCUNE.
-Effet à connaître : `forge.uid` est tiré au hasard pour la Forge existante ; il identifiera ses archives sur le S3 (§67.3) et ne
+Effet à connaître : tant qu'aucune destination n'est configurée, la sonde ne fait RIEN et ne charge pas la clé de la Forge. Une destination
+                configurée envoie, à la configuration, `forge.json` et `cles/<id>.verif` sur le S3 — et rien d'autre ; aucune archive
+                ne part avant SPK-162. `forge.uid` est tiré au hasard pour la Forge existante ; il identifiera ses archives sur le S3 (§67.3) et ne
                 change plus — une base restaurée d'avant la 025 en recevrait un NOUVEAU : ses archives anciennes ne seraient plus
                 les siennes. Sauvegarder le registre d'abord (§2 bis).
 Vérifier      : `sparkd` démarre ; `sqlite3 <registre> "SELECT uid FROM forge; SELECT state FROM backup_target;"` rend un uid de 32

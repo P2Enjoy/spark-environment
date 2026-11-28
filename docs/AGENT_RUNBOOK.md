@@ -529,7 +529,11 @@ ouverte.
 - toucher aux données d'une Forge en exploitation ;
 - désactiver la vérification de la clé d'hôte SSH ;
 - employer `apparmor=unconfined` ou `--privileged` pour « faire passer » une
-  pile : c'est troquer une protection contre un symptôme.
+  pile : c'est troquer une protection contre un symptôme ;
+- configurer, désactiver ou rediriger la **destination de la sauvegarde externe**, ou **réafficher sa clé**
+  (`/v1/backup/target`, `docs/DAT.md` §67.6) : ce sont des gestes du **propriétaire**, gardés par un mot de passe que l'agent n'a
+  pas — une destination est un canal de sortie de tous les disques de la Forge, et sa clé ouvre toutes les archives. L'agent peut
+  **lire** l'état (`GET /v1/backup/target`, sans secret) et le dire ; il ne tente pas de contourner le mot de passe.
 
 ---
 

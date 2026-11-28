@@ -43,6 +43,7 @@ from . import signature as signature_service
 from . import notification as notification_service
 from . import audit as audit_service
 from . import canaux as canaux_service
+from . import cible_sauvegarde as cible_service
 from . import bootstrap as bootstrap_service
 from . import identity as identity_service
 from . import briefing as briefing_service
@@ -156,6 +157,10 @@ def create_app(config: Config) -> FastAPI:
         sante = application.state.sante
         if not sante.is_alive():
             sante.start()
+        # SPK-161 · docs/DAT.md §67.6 : la sonde horaire de la destination de sauvegarde externe.
+        sonde_sauvegarde = application.state.sonde_sauvegarde
+        if not sonde_sauvegarde.is_alive():
+            sonde_sauvegarde.start()
         try:
             yield
         finally:
@@ -163,6 +168,7 @@ def create_app(config: Config) -> FastAPI:
             veilleur.arreter()
             planificateur.arreter()
             sante.arreter()
+            sonde_sauvegarde.arreter()
 
     app = FastAPI(
         title="sparkd",
@@ -316,6 +322,13 @@ def create_app(config: Config) -> FastAPI:
         ouvrir=lambda: connect(config.database),
         incus=app.state.incus,
         sondes=app.state.sondes,
+    )
+
+    # SPK-161 · docs/DAT.md §67.6 : la sonde de la destination S3. Elle ouvre SA connexion, et la clé de
+    # la Forge ne se charge qu'à l'échéance d'une destination configurée (la charger la crée).
+    app.state.sonde_sauvegarde = cible_service.Sonde(
+        ouvrir=lambda: connect(config.database),
+        cle_forge=lambda: env_service.charger_cle(config.secret_key_file),
     )
 
     def _reconcile_at_startup() -> list[dict]:
@@ -3053,6 +3066,81 @@ def create_app(config: Config) -> FastAPI:
             return _rendu_lot(ecrit)
 
     # --- SPK-62 · §47.3 : les canaux d'alerte, réglés au REGISTRE --------------
+
+    # --- SPK-161 · docs/DAT.md §67.6, §67.4 : la destination de la sauvegarde externe -----------------------------
+    #
+    # Toute écriture exige le mot de passe de garde (§67.6) : REFUSÉ `403` côté serveur, jamais seulement par
+    # l'écran (CLAUDE.md §10). Les lectures ne rendent AUCUN secret.
+
+    def _refus_sauvegarde(erreur: Exception) -> HTTPException:
+        if isinstance(erreur, cible_service.MotDePasseRefuse):
+            return HTTPException(status_code=403, detail={"error": "backup_password", "message": str(erreur)})
+        if isinstance(erreur, cible_service.DestinationRefusee):
+            return HTTPException(status_code=422, detail={
+                "error": "backup_destination_refused", "message": str(erreur), "cause": erreur.rapport.cause,
+                "report": erreur.rapport.dict()})
+        if isinstance(erreur, cible_service.EtatIncompatible):
+            return HTTPException(status_code=409, detail={"error": "backup_state", "message": str(erreur)})
+        return HTTPException(status_code=422, detail={"error": "backup_refused", "message": str(erreur)})
+
+    @app.get("/v1/backup/target", tags=["sauvegarde externe"])
+    def read_backup_target() -> dict:
+        """L'état de la destination. **Aucun secret n'en sort** : ni la clé secrète, ni la clé de sauvegarde."""
+        with registry() as connection:
+            return cible_service.etat(connection)
+
+    @app.put("/v1/backup/target", tags=["sauvegarde externe"])
+    def set_backup_target(body: dict = Body(...)) -> dict:
+        """Pose ou change la destination : le mot de passe, la batterie V1–V12, puis le registre.
+
+        Une destination qui ne passe pas la batterie n'est PAS enregistrée : `422` avec le rapport. La clé de
+        sauvegarde n'est rendue que dans la réponse qui la génère — une seule fois.
+        """
+        mot = str(body.get("password") or "")
+        changements = {c: v for c, v in body.items() if c != "password"}
+        try:
+            with registry() as connection:
+                return cible_service.configurer(connection, _cle_de_forge(), changements, mot,
+                                                audit_service.current_actor()[0])
+        except cible_service.CibleError as erreur:
+            raise _refus_sauvegarde(erreur) from erreur
+
+    def _geste_sauvegarde(geste, body: dict, *, avec_cle: bool = False, **extra):
+        mot = str((body or {}).get("password") or "")
+        try:
+            with registry() as connection:
+                if avec_cle:
+                    return geste(connection, _cle_de_forge(), *extra.get("args", ()), mot,
+                                 audit_service.current_actor()[0])
+                return geste(connection, mot, audit_service.current_actor()[0])
+        except cible_service.CibleError as erreur:
+            raise _refus_sauvegarde(erreur) from erreur
+
+    @app.post("/v1/backup/target/verify", tags=["sauvegarde externe"])
+    def verify_backup_target(body: dict = Body(default={})) -> dict:
+        """« Vérifier maintenant » : la batterie entière, à la demande. Gardée."""
+        return _geste_sauvegarde(cible_service.verifier_maintenant, body, avec_cle=True)
+
+    @app.post("/v1/backup/target/disable", tags=["sauvegarde externe"])
+    def disable_backup_target(body: dict = Body(default={})) -> dict:
+        """Coupe le filet : les réglages sont gardés, plus de sauvegarde ni de sonde. Gardée, journalisée, notifiée."""
+        return _geste_sauvegarde(cible_service.desactiver, body)
+
+    @app.post("/v1/backup/target/enable", tags=["sauvegarde externe"])
+    def enable_backup_target(body: dict = Body(default={})) -> dict:
+        """Rétablit la destination APRÈS l'avoir revérifiée. Gardée."""
+        return _geste_sauvegarde(cible_service.reactiver, body, avec_cle=True)
+
+    @app.post("/v1/backup/target/key/confirm", tags=["sauvegarde externe"])
+    def confirm_backup_key(body: dict = Body(...)) -> dict:
+        """Le propriétaire RETAPE la clé : la preuve qu'il l'a gardée ailleurs que sur la Forge (§67.4)."""
+        return _geste_sauvegarde(cible_service.confirmer_cle, body, avec_cle=True,
+                                 args=(str((body or {}).get("key") or ""),))
+
+    @app.post("/v1/backup/target/key/reveal", tags=["sauvegarde externe"])
+    def reveal_backup_key(body: dict = Body(default={})) -> dict:
+        """Réaffiche la clé de sauvegarde. Gardée, **journalisée et notifiée** : c'est le seul geste qui la rend."""
+        return _geste_sauvegarde(cible_service.reveler_cle, body, avec_cle=True)
 
     @app.get("/v1/notify/channels", tags=["alertes"])
     def read_channels() -> dict:

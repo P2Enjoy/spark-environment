@@ -17248,6 +17248,33 @@ supprimée, et une sonde qui ne part pas est signalée comme orpheline.
   (lecture seule, sans liste, sans lecture, sans parts, sans suppression), région imposée, TLS auto-signé. Ce que MinIO ne
   produit pas à volonté — l'intégrité, le versionnage, l'exposition publique — est joué par un client factice, et dit.
 
+**Réalisé (SPK-161, livraison B2)** : `sparkd/cible_sauvegarde.py`, et les routes de l'API :
+
+| Route | Rôle | Gardée | Refus |
+|---|---|---|---|
+| `GET /v1/backup/target` | l'état, sans secret | non | — |
+| `PUT /v1/backup/target` | configurer : garde, batterie V1–V12, puis registre | **oui** | `403 backup_password` · `422 backup_destination_refused` (avec le rapport) · `422 backup_refused` |
+| `POST …/verify` | « Vérifier maintenant » : la batterie entière | **oui** | `409 backup_state` si la destination n'est pas active |
+| `POST …/disable` · `POST …/enable` | couper / rétablir (revérifiée d'abord) | **oui** | `409 backup_state` |
+| `POST …/key/confirm` | la clé retapée (`{"key": …}`) | **oui** | `422` (faute de frappe ou autre clé), jamais la saisie citée |
+| `POST …/key/reveal` | réaffiche la clé | **oui**, journalisée, notifiée | — |
+
+- **Le mot de passe se contrôle EN LECTURE d'abord, le réseau se fait HORS transaction, puis une transaction courte** rappelle le
+  garde et écrit : le verrou d'écriture du registre n'est pas tenu pendant que le S3 répond, et le premier usage ne pose le mot de
+  passe qu'avec le reste de l'écriture — **une configuration refusée n'arme donc pas le garde**.
+- **Rien n'est enregistré avant d'avoir été vérifié.** La batterie échoue → `422` avec le rapport, la ligne reste ce qu'elle était.
+- **La clé de sauvegarde se génère à la première configuration** et ne se rend que dans cette réponse ; changer de destination la garde,
+  avec sa confirmation (§67.6 : les archives ne se déplacent pas).
+- **Les secrets ne sortent d'aucune réponse, d'aucune ligne du journal ni du registre en clair** : la preuve cherche la clé secrète, la
+  clé de sauvegarde (sous ses trois formes), et le mot de passe dans chaque réponse, dans toutes les colonnes de `backup_target` et dans
+  tout `audit_log`. Une clé de Forge changée est **dite**, pas déversée en trace.
+- **La sonde** est un fil à connexion propre (`Sonde`, pas de 60 s), qui n'agit qu'à `next_check_at` : V1–V9 sans la part de 5 Mio, le
+  balayage des envois abandonnés, la transition. `saine → dégradée` avec sa cause typée et **depuis quand — sans réécrire la date à chaque
+  tentative** ; `a_finaliser` reste `a_finaliser` après un rétablissement (la sonde vérifie, elle ne finalise pas). La clé de la Forge ne
+  se charge qu'à l'échéance d'une destination configurée : la charger la crée.
+- **Prouvé** : 33 preuves du service et 13 par requête directe, contre un vrai MinIO ; le garde neutralisé dans le code fait rougir
+  trois d'entre elles. La notification des transitions `dégradée` / `saine` reste à SPK-163.
+
 **Toute modification** — configurer, changer la destination, désactiver, réactiver —
 exige le **mot de passe de garde** (§47.3.3, même refus `403`), à chaque écriture. Le
 motif est le §47.3.3 retourné : une destination est un **canal de sortie** de tous les
@@ -17362,7 +17389,7 @@ ouvrent ou détruisent, plus un petit ensemble d'**états**.
 | `backup.key_reveal` | humain | oui | montre la clé qui ouvre toutes les archives |
 | `backup.purge` | humain | oui | détruit des points de reprise |
 | `backup.recover` | humain | oui | crée un Spark et lui rend des accès (comme `sshkey.grant`) |
-| `backup.enable`, `backup.run`, `backup.verify` | humain | non | construction ou lecture |
+| `backup.enable`, `backup.run`, `backup.verify`, `backup.key_confirm` | humain | non | construction ou lecture (`key_confirm` : le propriétaire prouve garder la clé) |
 | `backup.generation`, `backup.superseded` | runtime | non | §47.2 : le runtime ne notifie pas |
 | `backup.degraded`, `backup.healed` | runtime | **oui** | **exception nommée**, comme `forge.shell_refused` pour les refus |
 

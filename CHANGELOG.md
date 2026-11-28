@@ -3,6 +3,13 @@
 ## [Non publié]
 
 ### Ajouté
+- **SPK-161 (livraison B2) — l'état de la destination S3, ses routes gardées et la sonde.** `cible_sauvegarde.py` et `GET/PUT /v1/backup/target`,
+  `verify`, `disable`, `enable`, `key/confirm`, `key/reveal` : toute écriture exige un mot de passe propre (posé au premier usage), contrôlé en
+  lecture avant le réseau ; une destination n'est enregistrée qu'après la batterie V1–V12 (sinon `422` avec le rapport, et le garde n'est pas
+  armé) ; la clé de sauvegarde se génère, se montre une fois, se retape, se réaffiche avec le mot de passe ; secrets scellés par le coffre,
+  aucun dans une réponse, le registre en clair ou le journal ; `backup.configure`, `backup.disable` et `backup.key_reveal` notifient. La sonde
+  horaire est un fil à connexion propre (`saine ↔ dégradée` avec cause et « depuis quand », balayage des envois abandonnés). 46 preuves contre un
+  vrai MinIO, dont les refus par requête directe ; le garde neutralisé les fait rougir. Contrat d'API régénéré. OP-54.
 - **SPK-161 (livraison B1) — le chiffrement de la sauvegarde externe et la clé de sauvegarde.** `sauvegarde_chiffrement.py` : la construction
   STREAM du §67.4 (segments de 1 Mio, sous-clé HKDF par objet, nonce = numéro de segment + drapeau « dernier », donnée associée = l'en-tête),
   la clé de sauvegarde (32 octets, montrée en base32 par groupes de quatre avec quatre caractères de contrôle, relue malgré la casse et les

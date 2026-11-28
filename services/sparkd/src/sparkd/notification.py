@@ -68,6 +68,12 @@ ACTIONS = frozenset({
     # exception est nommée dans `RUNTIME_NOTIFIABLES`, pas déduite.
     "health.down",        # une sonde a atteint son seuil d'échecs
     "health.up",          # une sonde en panne est rétablie
+    # SPK-161 · §67.9 : les trois gestes HUMAINS de la sauvegarde externe qui ouvrent ou coupent. `backup.enable`,
+    # `backup.verify` et `backup.key_confirm` n'y sont pas : construction ou lecture. Les deux états
+    # `backup.degraded` / `backup.healed` sont l'objet de SPK-163 (« une exception nommée du runtime »).
+    "backup.configure",   # change VERS OÙ partent tous les disques de la Forge
+    "backup.disable",     # coupe le filet
+    "backup.key_reveal",  # montre la clé qui ouvre toutes les archives
 })
 
 #: SPK-184 · docs/DAT.md §75.7 : les SEULES actions du runtime qui notifient. Un

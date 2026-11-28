@@ -315,6 +315,304 @@
         ]
       }
     },
+    "/v1/backup/target": {
+      "get": {
+        "description": "L'état de la destination. **Aucun secret n'en sort** : ni la clé secrète, ni la clé de sauvegarde.",
+        "operationId": "read_backup_target_v1_backup_target_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Read Backup Target V1 Backup Target Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read Backup Target",
+        "tags": [
+          "sauvegarde externe"
+        ]
+      },
+      "put": {
+        "description": "Pose ou change la destination : le mot de passe, la batterie V1–V12, puis le registre.\n\nUne destination qui ne passe pas la batterie n'est PAS enregistrée : `422` avec le rapport. La clé de\nsauvegarde n'est rendue que dans la réponse qui la génère — une seule fois.",
+        "operationId": "set_backup_target_v1_backup_target_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Set Backup Target V1 Backup Target Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Backup Target",
+        "tags": [
+          "sauvegarde externe"
+        ]
+      }
+    },
+    "/v1/backup/target/disable": {
+      "post": {
+        "description": "Coupe le filet : les réglages sont gardés, plus de sauvegarde ni de sonde. Gardée, journalisée, notifiée.",
+        "operationId": "disable_backup_target_v1_backup_target_disable_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Disable Backup Target V1 Backup Target Disable Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Disable Backup Target",
+        "tags": [
+          "sauvegarde externe"
+        ]
+      }
+    },
+    "/v1/backup/target/enable": {
+      "post": {
+        "description": "Rétablit la destination APRÈS l'avoir revérifiée. Gardée.",
+        "operationId": "enable_backup_target_v1_backup_target_enable_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Enable Backup Target V1 Backup Target Enable Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Enable Backup Target",
+        "tags": [
+          "sauvegarde externe"
+        ]
+      }
+    },
+    "/v1/backup/target/key/confirm": {
+      "post": {
+        "description": "Le propriétaire RETAPE la clé : la preuve qu'il l'a gardée ailleurs que sur la Forge (§67.4).",
+        "operationId": "confirm_backup_key_v1_backup_target_key_confirm_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Confirm Backup Key V1 Backup Target Key Confirm Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm Backup Key",
+        "tags": [
+          "sauvegarde externe"
+        ]
+      }
+    },
+    "/v1/backup/target/key/reveal": {
+      "post": {
+        "description": "Réaffiche la clé de sauvegarde. Gardée, **journalisée et notifiée** : c'est le seul geste qui la rend.",
+        "operationId": "reveal_backup_key_v1_backup_target_key_reveal_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Reveal Backup Key V1 Backup Target Key Reveal Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reveal Backup Key",
+        "tags": [
+          "sauvegarde externe"
+        ]
+      }
+    },
+    "/v1/backup/target/verify": {
+      "post": {
+        "description": "« Vérifier maintenant » : la batterie entière, à la demande. Gardée.",
+        "operationId": "verify_backup_target_v1_backup_target_verify_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Verify Backup Target V1 Backup Target Verify Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Verify Backup Target",
+        "tags": [
+          "sauvegarde externe"
+        ]
+      }
+    },
     "/v1/env": {
       "get": {
         "description": "Le catalogue de la Forge, sélectionné Spark par Spark (§43.6).",
