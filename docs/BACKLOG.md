@@ -10947,7 +10947,10 @@ qu'un export optimisé ZFS ne répète pas les blocs partagés avec les instanta
   chargement / vide / erreur, la purge dans le flux, les réglages en modale, le bandeau ; E2E contre un vrai MinIO ; manuel, SPK-DS.
 - **Livraison A faite le 2026-11-29** : `PUT /v1/backup/target/settings` et `POST /v1/backup/purge` ; 20 preuves contre un vrai MinIO — les refus (mot de passe, nom, génération inconnue ou d'un autre Spark, en
   cours, destination inactive, génération distante) par requête directe avec le bucket relu intact ; l'ordre manifeste → export → registre prouvé par un espion ; le plafond qui ralentit réellement ;
-  `backup.purge` dans la liste fermée des alertes ; briefing, runbook, contrat, OP-58. **Restent** : B (l'inventaire, migration 028), C (la vérification en profondeur), D (l'onglet), E (manuel, SPK-DS).
+  `backup.purge` dans la liste fermée des alertes ; briefing, runbook, contrat, OP-58.
+- **Livraison B faite le 2026-11-29** : `sauvegarde_inventaire.py` et la migration 028 ; `GET/POST /v1/backup/inventory` (lu sans déchiffrer, mis en cache, daté, la dernière lecture rendue quand le S3 est muet) ;
+  les anciennes générations conservées, ce qu'elles portent seules, les octets retenus, le compte des Sparks qui ne sont pas sur cette Forge ; la purge d'un export sans manifeste ; 14 preuves contre un vrai MinIO
+  dont l'identité et les objets d'une autre Forge écrits sous le produit ; OP-59. **Restent** : C (la vérification en profondeur), D (l'onglet), E (manuel, SPK-DS).
 
 ### [ ] SPK-166 · Récupérer un Spark depuis la sauvegarde externe
 

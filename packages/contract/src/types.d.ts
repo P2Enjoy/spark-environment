@@ -124,6 +124,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/backup/inventory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Backup Inventory
+         * @description L'inventaire EN CACHE (SPK-165, §67.10) : la dernière lecture du S3, datée (`read_at: null` si jamais lue). Aucune requête au S3.
+         */
+        get: operations["read_backup_inventory_v1_backup_inventory_get"];
+        put?: never;
+        /**
+         * Refresh Backup Inventory
+         * @description Relit le bucket (§67.10) : par Forge, par Spark, par génération — sans rien déchiffrer — et met le résultat en cache. Une lecture, sans mot de
+         *     passe : rien n'est écrit au S3. Si le S3 ne répond pas, `502` avec la DERNIÈRE lecture datée (`detail.last`) : l'écran dit l'erreur et garde de quoi montrer.
+         */
+        post: operations["refresh_backup_inventory_v1_backup_inventory_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/backup/purge": {
         parameters: {
             query?: never;
@@ -2208,6 +2233,50 @@ export interface operations {
         };
     };
     verify_audit_chain_v1_audit_verify_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    read_backup_inventory_v1_backup_inventory_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    refresh_backup_inventory_v1_backup_inventory_post: {
         parameters: {
             query?: never;
             header?: never;

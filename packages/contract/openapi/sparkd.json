@@ -315,6 +315,52 @@
         ]
       }
     },
+    "/v1/backup/inventory": {
+      "get": {
+        "description": "L'inventaire EN CACHE (SPK-165, §67.10) : la dernière lecture du S3, datée (`read_at: null` si jamais lue). Aucune requête au S3.",
+        "operationId": "read_backup_inventory_v1_backup_inventory_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Read Backup Inventory V1 Backup Inventory Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read Backup Inventory",
+        "tags": [
+          "sauvegarde externe"
+        ]
+      },
+      "post": {
+        "description": "Relit le bucket (§67.10) : par Forge, par Spark, par génération — sans rien déchiffrer — et met le résultat en cache. Une lecture, sans mot de\npasse : rien n'est écrit au S3. Si le S3 ne répond pas, `502` avec la DERNIÈRE lecture datée (`detail.last`) : l'écran dit l'erreur et garde de quoi montrer.",
+        "operationId": "refresh_backup_inventory_v1_backup_inventory_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Refresh Backup Inventory V1 Backup Inventory Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Refresh Backup Inventory",
+        "tags": [
+          "sauvegarde externe"
+        ]
+      }
+    },
     "/v1/backup/purge": {
       "post": {
         "description": "La purge (SPK-165, §67.10) : une génération, ou toutes celles d'un Spark. DEUX barrières côté serveur — le mot de passe de garde\n(`403`) ET la frappe du nom du Spark (`422`) —, jamais l'écran seul. Une Forge ne purge que ses générations ; une génération en cours,\njamais (`409`). Le manifeste d'abord. Journalisée et notifiée (`backup.purge`).",

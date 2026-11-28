@@ -48,6 +48,7 @@ from . import sauvegarde_generation as generation_service
 from . import sauvegarde_file as file_service
 from . import sauvegarde_verification as verification_service
 from . import sauvegarde_purge as purge_service
+from . import sauvegarde_inventaire as inventory_service
 from . import bootstrap as bootstrap_service
 from . import identity as identity_service
 from . import briefing as briefing_service
@@ -3248,6 +3249,26 @@ def create_app(config: Config) -> FastAPI:
             raise HTTPException(status_code=422, detail={"error": "backup_purge_name", "message": str(erreur)}) from erreur
         except purge_service.PurgeError as erreur:
             raise HTTPException(status_code=502, detail={"error": "backup_purge_failed", "message": str(erreur)}) from erreur
+        except cible_service.CibleError as erreur:
+            raise _refus_sauvegarde(erreur) from erreur
+
+    @app.get("/v1/backup/inventory", tags=["sauvegarde externe"])
+    def read_backup_inventory() -> dict:
+        """L'inventaire EN CACHE (SPK-165, §67.10) : la dernière lecture du S3, datée (`read_at: null` si jamais lue). Aucune requête au S3."""
+        with registry() as connection:
+            return inventory_service.lu(connection)
+
+    @app.post("/v1/backup/inventory", tags=["sauvegarde externe"])
+    def refresh_backup_inventory() -> dict:
+        """Relit le bucket (§67.10) : par Forge, par Spark, par génération — sans rien déchiffrer — et met le résultat en cache. Une lecture, sans mot de
+        passe : rien n'est écrit au S3. Si le S3 ne répond pas, `502` avec la DERNIÈRE lecture datée (`detail.last`) : l'écran dit l'erreur et garde de quoi montrer."""
+        try:
+            with registry() as connection:
+                return inventory_service.lire(connection, _cle_de_forge())
+        except inventory_service.InventaireError as erreur:
+            with registry() as connection:
+                derniere = inventory_service.lu(connection)
+            raise HTTPException(status_code=502, detail={"error": "backup_inventory_unreadable", "message": str(erreur), "last": derniere}) from erreur
         except cible_service.CibleError as erreur:
             raise _refus_sauvegarde(erreur) from erreur
 

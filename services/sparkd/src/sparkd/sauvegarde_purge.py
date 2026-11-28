@@ -18,6 +18,7 @@ génération « validée » sans manifeste. Un export qui ne peut pas être supp
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from collections.abc import Callable
 from typing import Any
@@ -63,15 +64,24 @@ def purger(connection: sqlite3.Connection, cle_forge: bytes, spark_id: str, gene
     validees = [g for g in lignes if g["state"] == "validee"]
     if generation is not None:
         validees = [g for g in validees if g["id"] == generation]
-    if not validees:
-        raise Introuvable("Aucune sauvegarde validée de ce Spark ne correspond : il n'y a rien à purger.")
-
-    nom = validees[-1]["spark_name"]
-    if not isinstance(confirm_name, str) or confirm_name != nom:
-        raise NomRefuse(f"Le nom frappé n'est pas celui du Spark (« {nom} ») : rien n'est purgé. La comparaison est exacte.")
-
+    nom = (validees or lignes)[-1]["spark_name"]
     reglages = cible._reglages(l, cle_forge)
     client = (client_factory or (lambda r: s3.creer_client(r, ca_bundle=ca_bundle)))(reglages)
+
+    # Une génération que le S3 porte et que le registre ignore (un export sans manifeste : ce que laisse une panne entre la fin de l'export et
+    # l'écriture du manifeste, §67.2) se purge en la NOMMANT. Seulement sous le préfixe de CETTE Forge, et seulement pour un Spark qu'elle connaît.
+    orphelines: list[str] = []
+    if generation is not None and not validees:
+        orphelines = _cles_de_la_generation(client, reglages, uid, nom, spark_id, generation)
+        if not orphelines:
+            raise Introuvable("Aucune sauvegarde de ce Spark ne correspond : il n'y a rien à purger.")
+    elif not validees:
+        raise Introuvable("Aucune sauvegarde validée de ce Spark ne correspond : il n'y a rien à purger.")
+
+    if not isinstance(confirm_name, str) or confirm_name != nom:
+        raise NomRefuse(f"Le nom frappé n'est pas celui du Spark (« {nom} ») : rien n'est purgé. La comparaison est exacte.")
+    if orphelines:
+        return _purger_les_cles(connection, client, reglages, orphelines, spark_id, nom, generation, mot, acteur)
     purgees: list[str] = []
     orphelins: list[str] = []
     octets = 0
@@ -105,3 +115,45 @@ def _journaliser(connection: sqlite3.Connection, acteur: str | None, resultat: s
                         "les points de reprise correspondants n'existent plus." + (f" {len(orphelins)} objet(s) d'export n'ont pas pu être supprimés." if orphelins else ""))
     audit.record(connection, acteur, "backup.purge", resultat, message, target_type="spark", target_id=spark_id,
                  payload={"spark": nom, "generations": purgees, "octets": octets, "orphelins": len(orphelins)})
+
+
+#: Une génération est `g` + horodatage UTC compact + 6 hexadécimaux (§67.3). Tout le reste est refusé AVANT de composer un préfixe d'objet.
+GENERATION = re.compile(r"^g[0-9]{8}T[0-9]{6}Z-[0-9a-f]{6}$")
+
+
+def _cles_de_la_generation(client, reglages: s3.Reglages, uid: str, nom: str, spark_id: str, generation: str) -> list[str]:
+    """Les objets d'UNE génération sous le préfixe de CETTE Forge : le manifeste d'abord s'il existe, puis le reste. `[]` si rien."""
+    if not GENERATION.match(generation):
+        return []
+    prefixe = f"{reglages.prefixe_forge(uid)}sparks/{nom}--{spark_id}/{generation}/"
+    cles = []
+    jeton = None
+    while True:
+        page = client.list_objects_v2(Bucket=reglages.bucket, Prefix=prefixe, **({"ContinuationToken": jeton} if jeton else {}))
+        cles += [o["Key"] for o in page.get("Contents", []) if o["Key"].startswith(prefixe)]
+        if not page.get("IsTruncated"):
+            break
+        jeton = page.get("NextContinuationToken")
+    return sorted(cles, key=lambda k: (not k.endswith("manifeste.enc"), k))
+
+
+def _purger_les_cles(connection: sqlite3.Connection, client, reglages: s3.Reglages, cles: list[str], spark_id: str, nom: str,
+                     generation: str, mot: str, acteur: str | None) -> dict:
+    """Supprime des objets que le registre ignore — le manifeste d'abord, s'il y en a un. Aucune ligne de registre à écrire : il n'en a pas."""
+    octets = 0
+    orphelins: list[str] = []
+    for cle in cles:
+        try:
+            taille = client.head_object(Bucket=reglages.bucket, Key=cle)["ContentLength"]
+            client.delete_object(Bucket=reglages.bucket, Key=cle)
+            octets += int(taille)
+        except Exception as erreur:  # noqa: BLE001
+            orphelins.append(cle)
+            if cle.endswith("manifeste.enc"):
+                _journaliser(connection, acteur, "error", f"La purge de la génération {generation} de « {nom} » s'est arrêtée : {s3.caviarder(erreur, reglages)}",
+                             spark_id, nom, [], orphelins)
+                raise PurgeError(f"La purge s'est arrêtée : le S3 a refusé de supprimer le manifeste ({s3.caviarder(erreur, reglages)}).") from erreur
+    with transaction(connection):
+        cible.exiger(connection, mot)
+    _journaliser(connection, acteur, "ok", None, spark_id, nom, [generation], orphelins, octets)
+    return {"spark_id": spark_id, "spark": nom, "purged": [generation], "bytes": octets, "orphans": orphelins}

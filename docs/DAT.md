@@ -17597,7 +17597,16 @@ directe du bucket) ; `404 backup_purge_not_found` pour un Spark ou une générat
 génération du Spark court ; `409 backup_state` si la destination n'est ni saine ni dégradée. **L'ordre est prouvé par un espion sur le client S3** : le manifeste, puis l'export, puis le registre
 (`supprimee`, écrit AVANT l'export : une panne au milieu ne laisse jamais une génération « validée » sans manifeste) ; un export qui résiste est rapporté (`orphans`), jamais avalé. Après une purge, les
 instantanés perdent leur coche (dérivée) et **aucune sauvegarde n'est redemandée d'office** : le propriétaire l'a voulu. **Limite dite** : la purge s'applique aux générations que LE REGISTRE de cette Forge connaît ;
-celles que le S3 porte sous le préfixe de cette Forge mais que son registre ignore (un registre perdu) se purgeront avec l'inventaire (livraison B). Nommée dans le briefing et le runbook comme un geste du propriétaire.
+celles que le S3 porte sous le préfixe de cette Forge mais que son registre ignore (un export sans manifeste) se purgent en NOMMANT leur génération (livraison B). Nommée dans le briefing et le runbook comme un geste du propriétaire.
+
+**Réalisé (SPK-165, livraison B)** : `sauvegarde_inventaire.py` et la migration 028. `POST /v1/backup/inventory` **relit le bucket** (`ListObjectsV2` paginé sous `forges/`, puis `forge.json` de chaque Forge) et rend, **sans rien déchiffrer** : par Forge
+(`uid`, `hostname`, `created_at` — de `forge.json`, en clair —, `own`), par Spark (`name`, `spark_id`, `present` ici ou non, `last`, `bytes`, `retained_bytes`), par génération (`id`, `complete`, `export_size` = la taille de l'OBJET au S3, `committed_at` = le
+`LastModified` du manifeste, `kept`, et pour les générations de CETTE Forge : `snapshots`, `carries_alone`, `retained_bytes`) ; `missing_here` compte les Sparks sauvegardés (une génération complète) qui ne sont pas au registre — les nôtres détruits, ceux des autres
+Forges ; `totals`. **Une génération sans manifeste est `incomplete`** : listée, jamais comptée, jamais « la dernière ». Les objets qui ne sont pas de nous (`.sonde/`, un nom sans `--`) ne sont ni comptés ni devinés. Le résultat est **mis en cache** (`backup_target.inventory`,
+`inventory_at`) et `GET /v1/backup/inventory` le rend sans requête (`cached: true`, `read_at: null` si jamais lu) ; **quand le S3 ne répond pas**, `POST` rend `502` avec la **dernière lecture datée** (`detail.last`). `409` si la destination n'est ni saine ni dégradée. Aucun secret
+n'y entre (prouvé : ni la clé secrète, ni l'identifiant d'accès, ni la clé de sauvegarde). **La purge d'un export sans manifeste** : `POST /v1/backup/purge` avec la génération nommée atteint ce que le S3 porte et que le registre ignore, sous le préfixe de CETTE Forge seulement, avec
+les mêmes deux barrières ; l'identifiant est validé (`g` + horodatage + 6 hexadécimaux) AVANT de composer un préfixe. **Prouvé** : 10 preuves contre un vrai MinIO — dont l'écriture directe de l'identité et des objets d'une autre Forge, d'un export orphelin, la taille relue au S3, le S3 vidé sous le produit, le S3 muet —,
+4 de plus pour la purge d'un orphelin, et la migration 028 (retour arrière compris).
 
 - **Vérifier** relit le manifeste et la taille de l'objet. **Vérifier en profondeur**
   (*proposé*) télécharge, déchiffre et recalcule le SHA-256 : coûteux, à la demande, il

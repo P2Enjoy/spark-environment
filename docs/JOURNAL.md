@@ -16479,3 +16479,9 @@ génération** (écarté : un fil de plus — deux transferts lourds simultanés
 supprimé, la génération passe `supprimee` AVANT que l'export ne soit touché — une panne au milieu ne laisse jamais une génération « validée » dont le manifeste n'existe plus. Décision tenue : une Forge ne
 purge que ses générations (une ligne `distante` n'est jamais trouvée), et la frappe du nom est appliquée par le serveur — l'écran seul ne suffit pas (CLAUDE.md §10).
 
+**SPK-165, livraison B faite (2026-11-29).** L'inventaire. Choix vus à l'écriture : (1) « la dernière génération » d'une Forge **distante** ne se lit que par l'identifiant (le registre d'une autre Forge n'est pas le nôtre) — le même
+défaut d'ordre que celui trouvé en SPK-164 reste possible pour deux générations de la MÊME seconde, mais ces Sparks ne sont pas produits par cette Forge : c'est dit, pas corrigé ; (2) la purge d'un export orphelin
+n'était pas dans la spécification — « purger une génération » suppose qu'elle existe au registre —, or c'est ce qu'une panne entre l'export et le manifeste laisse sur un S3 payant : elle est ajoutée, avec les
+mêmes deux barrières, et l'identifiant est validé avant de composer un préfixe (une clé d'objet n'est jamais construite de ce qu'on ne reconnaît pas) ; (3) le cache est un JSON dans la ligne unique de `backup_target` :
+une photographie reconstruite à chaque lecture, pas une table — elle n'est jamais interrogée par morceaux.
+

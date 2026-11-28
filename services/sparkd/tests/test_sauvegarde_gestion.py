@@ -325,3 +325,57 @@ def test_une_forge_ne_purge_que_ses_generations(client, minio):
     r = client.post("/v1/backup/purge", json={"password": MOT, "spark_id": "S-AUTRE", "confirm_name": "crm"})
     assert r.status_code == 404, "une génération distante ne se purge pas d'ici"
     intact(client, minio, ident)
+
+
+# --- ce que le S3 porte et que le registre ignore : un export sans manifeste (SPK-165, livraison B) ----------------------------------------------
+
+
+ORPHELINE = "g29990101T000000Z-abcdef"
+
+
+def poser_un_orphelin(c, minio, ident):
+    """Un export SANS manifeste sous le préfixe de cette Forge : ce qu'une panne entre la fin de l'export et l'écriture du manifeste laisse (§67.2)."""
+    manifeste, _ = cles_de(c, ident)
+    base = manifeste.rsplit("/", 2)[0] + f"/{ORPHELINE}/"
+    s3_client(minio).put_object(Bucket=s3.BUCKET, Key=f"{base}export.enc", Body=b"o" * 777)
+    return base
+
+
+def test_un_export_sans_manifeste_se_purge_en_nommant_sa_generation_et_le_registre_n_en_sait_rien(client, minio):
+    ident = une_forge(client, minio, f"gs-{os.getpid()}-o")
+    base = poser_un_orphelin(client, minio, ident)
+    spark_id = client.get("/v1/sparks/crm").json()["id"]
+    r = client.post("/v1/backup/purge", json=corps(spark_id, generation=ORPHELINE))
+    assert r.status_code == 200, r.text
+    assert r.json()["purged"] == [ORPHELINE] and r.json()["bytes"] == 777
+    assert objets(minio, base) == [], "l'orphelin est parti"
+    manifeste, export = cles_de(client, ident)
+    assert {manifeste, export} <= set(objets(minio, manifeste.rsplit("/", 1)[0])), "la génération valide n'a pas bougé"
+
+
+def test_purger_un_orphelin_demande_le_meme_mot_de_passe_et_le_meme_nom(client, minio):
+    ident = une_forge(client, minio, f"gs-{os.getpid()}-p")
+    base = poser_un_orphelin(client, minio, ident)
+    spark_id = client.get("/v1/sparks/crm").json()["id"]
+    r = client.post("/v1/backup/purge", json=corps(spark_id, generation=ORPHELINE, password="pas-le-bon"))
+    assert r.status_code == 403
+    r = client.post("/v1/backup/purge", json=corps(spark_id, generation=ORPHELINE, confirm_name="boutique"))
+    assert r.status_code == 422 and r.json()["detail"]["error"] == "backup_purge_name"
+    assert len(objets(minio, base)) == 1, "l'orphelin est toujours là"
+
+
+def test_un_identifiant_de_generation_qui_n_en_est_pas_un_est_refuse_avant_de_toucher_au_s3(client, minio):
+    ident = une_forge(client, minio, f"gs-{os.getpid()}-q")
+    spark_id = client.get("/v1/sparks/crm").json()["id"]
+    for faux in ("../autre-forge/sparks", "g1", "", "*", "g29990101T000000Z-abcdef/../../x"):
+        r = client.post("/v1/backup/purge", json=corps(spark_id, generation=faux))
+        assert r.status_code == 404, repr(faux)
+    intact(client, minio, ident)
+
+
+def test_une_generation_qui_n_existe_nulle_part_reste_un_404(client, minio):
+    ident = une_forge(client, minio, f"gs-{os.getpid()}-r")
+    spark_id = client.get("/v1/sparks/crm").json()["id"]
+    r = client.post("/v1/backup/purge", json=corps(spark_id, generation="g29990101T000000Z-000000"))
+    assert r.status_code == 404 and r.json()["detail"]["error"] == "backup_purge_not_found"
+    intact(client, minio, ident)

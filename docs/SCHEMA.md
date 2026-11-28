@@ -292,7 +292,7 @@ archive disparaîtrait avec son Spark, au moment précis où on en a besoin. Le 
 de la sauvegarde externe la remplace (§8 bis, `docs/DAT.md` §67.5) ; la migration qui
 le livre la supprime.
 
-## 8 bis. La sauvegarde externe : `backup_target`, `backup_generation`, `backup_generation_snapshot`, `backup_job` (contrat, SPK-161 à SPK-163 — `forge.uid` et `backup_target` livrés par la migration 025, `backup_generation` et `backup_generation_snapshot` par la 026, `backup_job` par la 027)
+## 8 bis. La sauvegarde externe : `backup_target`, `backup_generation`, `backup_generation_snapshot`, `backup_job` (contrat, SPK-161 à SPK-163 — `forge.uid` et `backup_target` livrés par la migration 025, `backup_generation` et `backup_generation_snapshot` par la 026, `backup_job` par la 027, le cache de l'inventaire de `backup_target` par la 028)
 
 Contrat écrit le 2026-11-10 avant le code. Les décisions et leurs motifs sont à
 `docs/DAT.md` §67 ; cette section est la **seule source des colonnes**. Les numéros de
@@ -321,6 +321,7 @@ et ne distingue pas deux Forges qui partagent un bucket (§67.3).
 | `last_check_at`, `next_check_at`, `last_ok_at` | la sonde (§67.6) |
 | `last_check_report` | les verdicts V1 à V12, JSON **borné** (§21.4), messages du S3 caviardés |
 | `last_reminder_at` | le dernier rappel d'état dégradé (§67.9) |
+| `inventory`, `inventory_at` | **le cache de l'inventaire** (SPK-165, migration 028) : ce que le S3 portait à `inventory_at` — JSON par Forge, par Spark, par génération (noms, identifiants, tailles, dates : aucun secret) —, reconstruit à chaque lecture et jamais mis à jour par morceaux (`docs/DAT.md` §67.10). `NULL` : jamais lu |
 | `guard_hash`, `guard_salt`, `guard_params`, `guard_set_at` | le mot de passe de garde — **même mécanisme que `notify_channels`** (§35.3), mot de passe propre. `NULL` tant que le premier usage ne l'a pas posé |
 | `updated_at` | |
 

@@ -124,6 +124,21 @@ ce qui n'a pas encore été reversé (`docs/CONTINGENCE.md` §2.2).
 
 ## 3. Opérations en attente
 
+### OP-59 · L'inventaire de la sauvegarde externe : migration 028 (SPK-165, livraison B)
+
+```
+État          : EN ATTENTE — à jouer sur instruction du responsable, APRÈS OP-58. Éprouvée sur la pile de preuve (contre un vrai MinIO) ; PAS sur la Forge.
+Quoi          : la migration 028 (`backup_target.inventory`, `inventory_at` : le cache de l'inventaire) ; `GET/POST /v1/backup/inventory` ; la purge d'un export sans manifeste.
+Migration     : 028_inventaire_sauvegarde.sql (deux colonnes). Retour arrière : `downgrade` retire les colonnes ; le S3 n'est pas touché, l'inventaire se relit.
+À redéployer  : sparkd.
+Variables     : AUCUNE.
+Effet à connaître : `POST /v1/backup/inventory` LIT tout le bucket sous le préfixe de la destination (une pagination de `ListObjectsV2`, plus `forge.json` de chaque Forge) : sur un bucket qui
+                grossit, c'est une lecture par ouverture de la fenêtre — sans mot de passe, sans écriture. Elle ne déchiffre rien.
+Vérifier      : `POST /v1/backup/inventory` rend la Forge et ses Sparks avec `read_at` ; `GET` le rend sans requête (`cached: true`) ; arrêter le S3 : `POST` rend `502` avec la dernière lecture.
+Retour arrière: voir ci-dessus.
+Risques       : un bucket très volumineux rend la lecture lente (non mesuré : l'inventaire n'est pas paginé côté API en v1) ; un bucket partagé avec d'autres usages montre leurs objets sous le préfixe seulement.
+```
+
 ### OP-58 · Le plafond de débit réglable et la purge d'une sauvegarde externe (SPK-165, livraison A)
 
 ```

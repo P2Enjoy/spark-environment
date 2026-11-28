@@ -3,6 +3,10 @@
 ## [Non publié]
 
 ### Ajouté
+- **SPK-165 (livraison B) — l'inventaire de la destination.** Migration 028 (le cache) ; `POST /v1/backup/inventory` relit le bucket **sans rien déchiffrer** et rend, par Forge puis par Spark puis par
+  génération, les tailles et les dates réelles du S3, ce que les anciennes générations conservées portent seules et les octets retenus, et **le nombre de Sparks sauvegardés qui ne sont pas sur cette
+  Forge** ; une génération sans manifeste est dite **incomplète** et jamais comptée ; `GET` rend la dernière lecture datée, et un S3 muet la rend avec l'erreur. La purge atteint aussi un export sans
+  manifeste, en nommant sa génération. OP-59.
 - **SPK-165 (livraison A) — le plafond de débit se règle, et la purge existe.** `PUT /v1/backup/target/settings` (gardé, 0 à 100 000 Mbit/s, `backup.settings` : ne notifie pas ; vaut dès la génération
   suivante, et ralentit réellement l'envoi). `POST /v1/backup/purge` : **la seule voie d'effacement d'une sauvegarde externe**, une génération ou toutes celles d'un Spark, avec **deux barrières
   appliquées par le serveur** — le mot de passe de garde (`403`) ET la frappe du nom du Spark (`422`) —, le **manifeste supprimé d'abord**, une Forge qui ne purge que ses propres générations, une
