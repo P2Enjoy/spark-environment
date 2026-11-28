@@ -3,6 +3,12 @@
 ## [Non publié]
 
 ### Ajouté
+- **SPK-161 (livraison B1) — le chiffrement de la sauvegarde externe et la clé de sauvegarde.** `sauvegarde_chiffrement.py` : la construction
+  STREAM du §67.4 (segments de 1 Mio, sous-clé HKDF par objet, nonce = numéro de segment + drapeau « dernier », donnée associée = l'en-tête),
+  la clé de sauvegarde (32 octets, montrée en base32 par groupes de quatre avec quatre caractères de contrôle, relue malgré la casse et les
+  espaces), son identifiant HMAC calculable de la seule clé, et le bloc de vérification. 46 preuves : chaque altération refusée (segment altéré,
+  permuté, flux tronqué même à une frontière, prolongé, mauvaise clé, objet déplacé), un vecteur connu épinglant le format et un décodeur
+  indépendant qui le relit d'après le texte. **Relecture par une autre personne due avant le `[x]` de SPK-162.** Rien ne l'appelle encore.
 - **SPK-161 (livraison A) — le socle de la destination S3 de la sauvegarde externe.** Migration 025 : `forge.uid` (hexadécimal opaque, posé
   pour la Forge existante et pour toute ligne à venir, immuable), `backup_target` (une ligne, cinq états, secrets chiffrés à part de
   `env_entry`), suppression de l'ancienne table `backup`. Client S3 `boto3` (tranché au DAT §67.13) et **la batterie V1 à V12** typée

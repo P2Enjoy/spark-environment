@@ -17120,6 +17120,28 @@ de SPK-162, plus des preuves de refus pour chacune des cinq altérations ci-dess
 exécutable de plus à installer sur chaque Forge), le chiffrement du fournisseur seul (il
 lit tout). *À rouvrir si la relecture préfère `age`.*
 
+**Le format, octet par octet** (SPK-161, livraison B1 ; `sparkd/sauvegarde_chiffrement.py`), tout en grand-boutiste :
+
+    MAGIC "SPKSAUV1" (8) | sel (16) | taille de segment (4) | len(rôle) (1) | rôle | len(génération) (1) | génération
+    puis, par segment : texte chiffré (≤ la taille de segment) ‖ étiquette GCM (16)
+
+La sous-clé est `HKDF-SHA256(clé, sel, info = "spark-sauvegarde/v1|<rôle>|<génération>")` ; le nonce est le numéro du
+segment sur 11 octets suivi d'un octet `01` pour le **dernier** segment et `00` sinon ; la donnée associée de chaque
+segment est **tout l'en-tête**. Un objet vide a un segment : seulement l'étiquette. Un chiffré qui ne se déchiffre pas
+rend toujours **le même message** (un message qui distinguerait « mauvaise clé » de « segment altéré » serait un oracle),
+et le destinataire jette ce qu'il a reçu.
+
+**La clé se montre** en 14 groupes de quatre caractères (`A–Z`, `2–7`) : 52 caractères de base32 pour les 32 octets, et
+quatre de contrôle (début de la base32 de `SHA-256("spark-sauvegarde/controle|" ‖ clé)`) qui attrapent une faute de
+frappe. Casse, espaces, tirets et retours à la ligne sont indifférents à la saisie. **L'identifiant de clé** est
+`HMAC-SHA256(clé, "spark-sauvegarde/id-de-cle")` tronqué à 12 hexadécimaux : il se calcule de la **seule** clé, ce qui
+permet à une Forge neuve de le recalculer d'une clé tapée avant de télécharger quoi que ce soit.
+
+**Ce qui est prouvé, et ce qui ne l'est pas.** Les cinq altérations du §67.4 sont refusées une à une, ainsi que le flux
+prolongé et l'objet déplacé ; un **vecteur connu** épingle le format, relu par un décodeur écrit d'après le seul texte
+ci-dessus. Cela prouve que le code **fait ce que ce texte dit** — pas que ce texte est **bon** : la relecture par une
+personne qui n'en est pas l'auteur reste due avant le `[x]` de SPK-162.
+
 **Les secrets d'environnement** d'un Spark sont déchiffrés avec le coffre de la Forge au
 moment de la fiche, et **rechiffrés par le flux ci-dessus** ; à la récupération, ils
 sont déchiffrés avec la clé de sauvegarde et rechiffrés avec le coffre de la Forge qui

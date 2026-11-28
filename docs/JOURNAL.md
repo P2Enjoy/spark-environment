@@ -16363,3 +16363,8 @@ fournisseurs deviendrait celle du produit. Le client est une couture, pour que l
 3. le certificat du banc TLS vivait 2 jours, donc V2 avertissait — la preuve attendait « ok » : le banc vit 30 jours, et l'avertissement se prouve
    par l'horloge avancée.
 Le test de retour arrière de la migration 024 supposait qu'elle était la dernière ; il défait maintenant les suivantes d'abord.
+
+**SPK-161, livraison B1 faite (2026-11-28).** La construction STREAM et la clé de sauvegarde, avant l'état et les routes : c'est la seule pièce qui
+demande une relecture extérieure, et elle se prouve seule. Une preuve était fautive, pas le code : le texte d'entrée « pas une clé » figurait par
+hasard dans le message fixe de refus ; l'entrée est devenue une saisie qui ne peut pas s'y trouver. Le vecteur connu épingle le format ; un second
+décodeur, écrit dans le test d'après le seul texte du DAT, le relit — il prouve que le code fait ce que la spécification dit, non qu'elle est bonne.

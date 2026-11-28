@@ -10796,6 +10796,9 @@ qu'un export optimisé ZFS ne répète pas les blocs partagés avec les instanta
   compte restreint contre un vrai MinIO), `boto3` dans le projet. Elle a attrapé un défaut au passage : la règle « http seulement vers le local
   ou le privé » s'appuyait sur `ipaddress.is_private`, qui range les plages de documentation parmi les privées. **Restent B puis C** ; l'unité
   reste `[ ]`.
+- **Livraison B1 faite le 2026-11-28** : `sauvegarde_chiffrement.py` (la construction STREAM, la clé de sauvegarde, son identifiant, le bloc de
+  vérification) — 46 preuves, dont le refus de chaque altération et un décodeur indépendant. **Reste B2** (l'état, la sonde horaire, les
+  routes gardées, l'audit et la notification) **puis C**.
 
 ### [ ] SPK-162 · Une génération : fiche, manifeste, chiffrement, export et envoi
 
