@@ -16375,3 +16375,12 @@ passe se contrôle maintenant en lecture, le réseau se fait hors transaction, e
 une conséquence voulue : **une configuration refusée n'arme pas le garde** ; et une preuve tautologique (`… or True`) que j'avais laissée, remplacée
 par une échéance reculée dans le registre. Vérification que les preuves savent échouer : le garde neutralisé dans le code fait rougir trois
 d'entre elles. La clé de la Forge se charge à l'échéance seulement : la charger la crée, et une Forge sans destination n'a pas à en fabriquer une.
+
+**SPK-161, livraison C faite (2026-11-28).** L'onglet, observé sur l'application exécutée avant d'être dit terminé : les captures ont montré trois
+défauts que ni les 26 preuves de composant ni le parcours ne voyaient — **la clé de sauvegarde rognée** dans un champ d'une ligne (la quatorzième
+partie manquait, alors que c'est ce qu'on doit copier), **un tableau dont la colonne « Détail »** — la seule qui explique — **sortait de l'écran
+à 390 px**, et **la barre d'onglets**, où « Sauvegarde externe » repoussait *Journal* hors de la vue à 1440 px (l'onglet est devenu « Sauvegarde »,
+le titre de page garde « Sauvegarde externe »). Les garde-fous existants ont aussi parlé : deux classes sans règle CSS, un renvoi vers un chapitre
+absent, une liste d'onglets figée dans un test. Une erreur de numérotation attrapée à la relecture : SPK-DS-55 était déjà l'aperçu du SLA.
+Écart de procédure : le parcours a d'abord lu la page pendant son chargement (le titre existe déjà dans l'état de chargement) ; il attend maintenant
+la commande, qui n'existe qu'une fois la vue chargée.

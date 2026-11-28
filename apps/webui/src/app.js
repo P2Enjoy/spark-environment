@@ -49,6 +49,7 @@ import { DEPOT_VIDE, libelleEngagement, libelleIndication }
   from './components/forge-depot.js';
 import { renderJournalForgePage, FILTRES_VIDES } from './components/forge-journal.js';
 import { ALERTES_VIDE, renderAlertes, renderApercu, saisieAlertes, saisieSmtp } from './components/forge-alertes.js';
+import { SAUVEGARDE_VIDE, renderSauvegarde, saisieConfig } from './components/forge-sauvegarde.js';
 import { PROPOSITIONS_FORGE_VIDE, renderPropositionsForge }
   from './components/forge-propositions.js';
 import { ongletsSparks, renderProjetsGestion, PROJETS_UI_VIDE, ADRESSE_GESTION,
@@ -175,6 +176,8 @@ const etat = { status: 'loading', sparks: [], usage: {}, error: null, forgeListe
                forgeDns: { ...FORGE_DNS_VIDE, selection: [] },
                // SPK-62 · §47.3.0 bis : l'onglet des canaux d'alerte.
                alertes: { ...ALERTES_VIDE },
+               // SPK-161 · §67.10 : la destination de la sauvegarde externe.
+               sauvegarde: { ...SAUVEGARDE_VIDE },
                catalogue: { status: 'loading', images: [], error: null,
                             ui: { ...CATALOGUE_VIDE, values: { ...CATALOGUE_VIDE.values } } },
                // SPK-92 · §33.6 : ce que le DÉPÔT publie, lu à l'ouverture de la
@@ -230,7 +233,7 @@ function marquerNavigation() {
   const courant = etat.route === 'serveurs' ? '#/serveurs'
     : etat.route === 'manuel' ? '#/manuel'
     : ['forge', 'images', 'environnement', 'journal', 'forgedns',
-       'supervision', 'misesajour', 'alertes', 'propositions', 'forgesla', 'forgesante'].includes(etat.route)
+       'supervision', 'misesajour', 'alertes', 'sauvegarde', 'propositions', 'forgesla', 'forgesante'].includes(etat.route)
       ? '#/forge' : '#/sparks';
   for (const lien of racine.querySelectorAll('nav a')) {
     if (lien.getAttribute('href') === courant) lien.setAttribute('aria-current', 'page');
@@ -363,6 +366,8 @@ function peindre() {
       ? renderOngletsForge('#/forge/dns') + renderForgeDns(etat.forgeDns)
       : etat.route === 'alertes'
       ? renderOngletsForge('#/forge/alertes') + renderAlertes(etat.alertes)
+      : etat.route === 'sauvegarde'
+      ? renderOngletsForge('#/forge/sauvegarde') + renderSauvegarde(etat.sauvegarde)
       : etat.route === 'propositions'
       ? renderOngletsForge('#/forge/propositions')
         + renderPropositionsForge(etat.propositionsForge)
@@ -711,6 +716,7 @@ function brancher() {
   brancherPanneaux();
   brancherSla();
   brancherSante();
+  brancherSauvegarde();
   brancherTerminal();
   brancherAmorcage();
   // §6.27 : le contrat de la modale est tenu à UN SEUL endroit — focus entrant,
@@ -748,6 +754,11 @@ function brancher() {
       etat.sante.refusal = null;
       etat.sante.test = null;
       etat.sante.resultatStandard = null;
+      // SPK-161 : la modale de la sauvegarde externe suit le MÊME contrat. Plusieurs commandes l'ouvrent : le
+      // focus revient à CELLE qui l'a ouverte, retrouvée par son type (`brancherModale` ne sait chercher que
+      // `[data-ouvre=<id>]`, et le premier venu ne serait pas le bon).
+      const sauvegardeOuverte = etat.sauvegarde.modale?.type ?? null;
+      etat.sauvegarde.modale = null;
       // SPK-58 : la facette Environnement suit le MÊME contrat, et l'oublier
       // ici RÉOUVRAIT la modale — MESURÉ par le parcours E2E du refus :
       // `close()` s'exécutait, puis la repeinte trouvait `open` encore vrai et
@@ -770,6 +781,9 @@ function brancher() {
       // Le renommage a un déclencheur PAR projet : `brancherModale` ne peut pas
       // le retrouver par l'identifiant de la modale, on le rend ici (§6.27).
       if (renomme) racine.querySelector(`[data-renomme-projet="${CSS.escape(renomme)}"]`)?.focus();
+      if (sauvegardeOuverte) {
+        racine.querySelector(`[data-sauvegarde-ouvre="${sauvegardeOuverte}"]`)?.focus();
+      }
     },
   });
   // SPK-63 : la frappe n'appelle PAS `peindre()`. Le §6.9 bis a déjà enseigné la
@@ -5886,6 +5900,155 @@ async function chargerAlertes() {
   peindre();
 }
 
+// --- SPK-161 · l'onglet « Sauvegarde externe » (docs/DAT.md §67.6, §67.10) ----------------------------------------
+
+/**
+ * Charge la destination, et si un canal d'alerte veille (une destination dégradée n'est vue hors de cette
+ * console que par lui : l'écran le dit quand il n'y en a aucun, SPK-DS-26).
+ *
+ * @spec docs/BACKLOG.md#SPK-161 · docs/DAT.md §67.6, §67.10 · docs/DESIGN_SYSTEM.md §6.13 (chargement, erreur),
+ *       §14.3 (le focus revient à la commande qui a ouvert une modale)
+ */
+async function chargerSauvegarde() {
+  etat.route = 'sauvegarde';
+  etat.sauvegarde = { ...SAUVEGARDE_VIDE, status: 'loading' };
+  peindre();
+  try {
+    const cible = await api('/v1/backup/target');
+    // Les canaux se lisent À PART : ne pas pouvoir les lire n'est pas une raison de cacher la destination.
+    let alertes = null;
+    try {
+      const canaux = await api('/v1/notify/channels');
+      // Ce qui VEILLE réellement (`live`), pas ce qui est enregistré : un canal posé par variable
+      // d'environnement veille sans figurer au registre, et l'écran ne doit pas dire le contraire.
+      alertes = Boolean(canaux?.live?.configured) || Boolean(canaux?.live_smtp?.configured);
+    } catch { alertes = null; }
+    etat.sauvegarde = { ...SAUVEGARDE_VIDE, status: 'ready', cible, alertes,
+                        luA: new Date().toISOString().slice(11, 16) };
+  } catch (erreur) {
+    etat.sauvegarde = { ...SAUVEGARDE_VIDE, status: 'error', error: erreur.message };
+  }
+  // Un chargement TARDIF ne repeint pas un autre écran.
+  if (etat.route !== 'sauvegarde') return;
+  peindre();
+}
+
+/** Ouvre UNE modale (§6.27 : une seule à la fois). Elle part d'une saisie vide : rien n'est repris d'une fois à l'autre. */
+function ouvrirModaleSauvegarde(type) {
+  etat.sauvegarde = { ...etat.sauvegarde, confirmeDesactivation: false, refusGeste: null,
+                      modale: { type, etape: 'saisie', saisie: null, refus: null, rapport: null, occupee: false,
+                                cle: null, motDePasse: null } };
+  peindre();
+}
+
+/** Le refus RÉEL du serveur, mot pour mot (§1.5 bis), avec son rapport s'il en porte un. */
+function refusSauvegarde(corps, statut) {
+  const detail = corps?.detail ?? corps ?? {};
+  return { refus: detail.message ?? `La Forge a répondu ${statut ?? '?'} sans donner de raison.`,
+           rapport: detail.report ?? null };
+}
+
+/**
+ * Soumet la modale ouverte. Le mot de passe de la sauvegarde part à CHAQUE geste ; il n'est jamais réécrit dans
+ * la page (SPK-140), et n'est retenu en mémoire que le temps de l'étape « clé » qui suit une configuration.
+ *
+ * @spec docs/BACKLOG.md#SPK-161 · docs/DAT.md §67.6 (le garde), §67.4 · docs/DESIGN_SYSTEM.md §1.3 (une réponse
+ *       sans effet n'est jamais présentée comme un succès), §6.27 (le refus reste DANS la modale, la saisie aussi)
+ */
+async function soumettreSauvegarde(formulaire) {
+  const modale = etat.sauvegarde.modale;
+  if (!modale) return;
+  const donnees = new FormData(formulaire);
+  const mot = String(donnees.get('password') ?? '') || modale.motDePasse || '';
+  const poser = (extra) => { etat.sauvegarde = { ...etat.sauvegarde, modale: { ...modale, ...extra } }; };
+
+  poser({ occupee: true, refus: null });
+  peindre();
+  const refuser = (corps, statut, saisie) => {
+    const { refus, rapport } = refusSauvegarde(corps, statut);
+    poser({ occupee: false, refus, rapport, ...(saisie ? { saisie } : {}) });
+    peindre();
+  };
+  const finir = (cible, extra = {}) => {
+    etat.sauvegarde = { ...etat.sauvegarde, cible, modale: null, refusGeste: null,
+                        confirmeDesactivation: false, ...extra };
+    peindre();
+  };
+
+  if (modale.type === 'configurer' && modale.etape === 'cle') {
+    const retape = String(donnees.get('cle_retapee') ?? '');
+    const { ok, statut, corps } = await appel('POST', '/v1/backup/target/key/confirm', { password: mot, key: retape });
+    if (!ok) return refuser(corps, statut, { ...(modale.saisie ?? {}), cle_retapee: retape });
+    return finir(corps);
+  }
+  if (modale.type === 'configurer') {
+    const saisie = saisieConfig(donnees);
+    const secret = String(donnees.get('secret_access_key') ?? '');
+    const { ok, statut, corps } = await appel('PUT', '/v1/backup/target',
+      { password: mot, ...saisie, ...(secret ? { secret_access_key: secret } : {}) });
+    if (!ok) return refuser(corps, statut, saisie);
+    if (corps.cle) {
+      // La clé n'est rendue QUE par cette réponse : on passe à l'étape qui la montre, dans la même modale.
+      etat.sauvegarde = { ...etat.sauvegarde, cible: corps.etat,
+                          modale: { ...modale, etape: 'cle', cle: corps.cle, occupee: false, refus: null,
+                                    rapport: null, saisie: null, motDePasse: mot } };
+      return peindre();
+    }
+    return finir(corps.etat);
+  }
+  if (modale.type === 'confirmer') {
+    const retape = String(donnees.get('cle_retapee') ?? '');
+    const { ok, statut, corps } = await appel('POST', '/v1/backup/target/key/confirm', { password: mot, key: retape });
+    if (!ok) return refuser(corps, statut, { cle_retapee: retape });
+    return finir(corps);
+  }
+  if (modale.type === 'reveler') {
+    const { ok, statut, corps } = await appel('POST', '/v1/backup/target/key/reveal', { password: mot });
+    if (!ok) return refuser(corps, statut);
+    poser({ etape: 'revelee', cle: corps.cle, occupee: false, refus: null });
+    return peindre();
+  }
+  const chemin = { verifier: 'verify', desactiver: 'disable', reactiver: 'enable' }[modale.type];
+  const { ok, statut, corps } = await appel('POST', `/v1/backup/target/${chemin}`, { password: mot });
+  if (!ok) return refuser(corps, statut);
+  // « Vérifier » rend `{etat, rapport}` ; les autres rendent l'état. L'écran montre l'état RELU, jamais l'espéré.
+  return finir(corps.etat ?? corps);
+}
+
+/**
+ * Les commandes de l'onglet : elles ouvrent une modale, ou confirment dans le flux (§6.22).
+ *
+ * @spec docs/BACKLOG.md#SPK-161 · docs/DESIGN_SYSTEM.md §6.22, §6.27, §14.3
+ */
+function brancherSauvegarde() {
+  for (const bouton of racine.querySelectorAll('[data-sauvegarde-ouvre]')) {
+    bouton.addEventListener('click', () => ouvrirModaleSauvegarde(bouton.dataset.sauvegardeOuvre));
+  }
+  racine.querySelector('[data-sauvegarde-desactiver]')?.addEventListener('click', () => {
+    etat.sauvegarde = { ...etat.sauvegarde, confirmeDesactivation: true };
+    peindre();
+    racine.querySelector('[data-sauvegarde-ouvre="desactiver"]')?.focus();
+  });
+  racine.querySelector('[data-sauvegarde-annule-desactivation]')?.addEventListener('click', () => {
+    etat.sauvegarde = { ...etat.sauvegarde, confirmeDesactivation: false };
+    peindre();
+    racine.querySelector('[data-sauvegarde-desactiver]')?.focus();
+  });
+  const formulaire = racine.querySelector('[data-modale="sauvegarde"]');
+  if (formulaire) {
+    // La saisie en cours est RETENUE dans l'état, sans repeindre : un chargement tardif repeint la vue courante
+    // et effacerait ce qu'on vient de taper. Les secrets et les mots de passe ne sont jamais retenus.
+    formulaire.addEventListener('input', () => {
+      const m = etat.sauvegarde.modale;
+      if (m?.type === 'configurer' && m.etape === 'saisie') m.saisie = saisieConfig(new FormData(formulaire));
+    });
+    formulaire.addEventListener('submit', (evenement) => {
+      evenement.preventDefault();
+      soumettreSauvegarde(formulaire);
+    });
+  }
+}
+
 /**
  * L'aperçu du message, sur le gabarit TAPÉ (SPK-151).
  *
@@ -6520,6 +6683,7 @@ function router() {
   if (location.hash === '#/serveurs') return chargerServeurs();
   if (location.hash === '#/forge/dns') return chargerInventaireDns();
   if (location.hash === '#/forge/alertes') return chargerAlertes();
+  if (location.hash === '#/forge/sauvegarde') return chargerSauvegarde();
   if (location.hash === '#/forge/mises-a-jour') return chargerSysteme();
   if (location.hash === '#/forge/sla') return chargerSurveillance('sla');
   if (location.hash === '#/forge/sante') return chargerSurveillance('sante');

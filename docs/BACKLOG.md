@@ -10751,7 +10751,7 @@ qu'un export optimisé ZFS ne répète pas les blocs partagés avec les instanta
   (SPK-166) : nécessite une action humaine, la session n'a pas le feu vert pour charger
   une machine qui héberge de vrais Sparks.
 
-### [ ] SPK-161 · La destination S3 d'une Forge : configurer, vérifier, rester vérifiée
+### [~] SPK-161 · La destination S3 d'une Forge : configurer, vérifier, rester vérifiée
 
 - Spécification : `docs/DAT.md` §67.4 (la clé de sauvegarde), §67.5, §67.6, §67.9
   (`backup.configure`, `backup.disable`, `backup.key_reveal`), §67.10 (l'onglet, état
@@ -10804,6 +10804,13 @@ qu'un export optimisé ZFS ne répète pas les blocs partagés avec les instanta
   alertes, le contrat d'API. 46 preuves contre un vrai MinIO, dont les refus par requête directe — le garde neutralisé les fait rougir.
   **Reste C** (l'écran, MinIO dans la pile de développement, le seed, l'E2E au clavier, les captures, le manuel, DESIGN_SYSTEM_APP), puis
   la preuve sur le S3 réel du propriétaire.
+- **Livraison C faite le 2026-11-28** : l'onglet **Sauvegarde** (`forge-sauvegarde.js`, 26 preuves de composant), le câblage de la console, le parcours
+  E2E contre un vrai MinIO (état vide → refus → clé → retape → gestes gardés → désactivation, refus par requête directe, clavier, 390 px), les
+  captures **observées** (qui ont révélé trois défauts corrigés : la clé rognée dans un champ d'une ligne, un tableau dont le détail sortait de
+  l'écran à 390 px, la barre d'onglets qui repoussait *Journal*), le chapitre M15, SPK-DS-56. **Passée `[~]`** : tout ce qui se prouve hors S3
+  réel l'est. **Restent** : MinIO dans la pile de développement (`make runDev`) et la destination seedée par l'API (point 7 de la portée) ;
+  **la preuve contre le S3 réel du propriétaire — nécessite une action humaine** (§67.13) ; la relecture extérieure de la construction STREAM
+  (due avant le `[x]` de SPK-162).
 
 ### [ ] SPK-162 · Une génération : fiche, manifeste, chiffrement, export et envoi
 

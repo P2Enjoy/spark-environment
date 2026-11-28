@@ -624,7 +624,7 @@ retour arrière. La marche à suivre complète, avec ses six vérifications, est
 **La destination S3 de la sauvegarde externe (SPK-161, `docs/DAT.md` §67).** `GET/PUT /v1/backup/target` et ses gestes
 (`verify`, `disable`, `enable`, `key/confirm`, `key/reveal`) : toute écriture exige un mot de passe propre, posé au premier usage ; une
 destination n'est enregistrée qu'après avoir passé la batterie V1–V12 ; la clé de sauvegarde se montre une fois, se retape, se
-réaffiche avec le mot de passe. **Aucune archive ne part encore** (SPK-162) et il n'y a pas d'écran (livraison C de SPK-161).
+réaffiche avec le mot de passe. L'onglet **Forge → Sauvegarde** de la console les porte (`docs/manuel/M15-sauvegarde-externe.md`). **Aucune archive ne part encore** (SPK-162) : cette section règle et surveille la destination.
 
 **Un compte par usage (SPK-119, `docs/DAT.md` §46.8).** Une clé à `permitopen` ne peut pas
 joindre une socket : le rebond vers les cellules et le secours de `sparkd` sont donc deux comptes,

@@ -30,6 +30,7 @@ n'existe plus. Voir [DAT §30](../DAT.md).
 | [M12 · Annexes](M12-annexes.md) | variables d'environnement, journal d'audit, messages courants |
 | [M13 · Relier des Sparks entre eux](M13-reseaux-prives.md) | réseaux privés : créer, attacher, se joindre par nom, détacher |
 | [M14 · Surveiller la santé d'un Spark](M14-sante.md) | sondes HTTPS et scripts, états, seuil d'échecs, alerte, proposition depuis la cellule |
+| [M15 · Sauvegarder les disques hors de la Forge](M15-sauvegarde-externe.md) | la destination S3, la clé de sauvegarde, les cinq états, les douze vérifications, les gestes gardés par mot de passe |
 
 ## Essayer sans serveur
 

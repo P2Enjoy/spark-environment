@@ -352,6 +352,10 @@ export const ONGLETS_FORGE = [['#/forge', 'Pools'], ['#/forge/images', 'Images']
                              // avant le journal : on règle ce qui veille, puis
                              // on lit ce qui s'est passé.
                              ['#/forge/alertes', 'Alertes'],
+                             // SPK-161 · §67.10 : où partent les disques de la FORGE — une
+                             // destination S3, sa clé, sa vérification. Ce n'est pas la
+                             // surveillance d'un Spark : c'est ce qui sort de la machine.
+                             ['#/forge/sauvegarde', 'Sauvegarde'],
                              ['#/forge/journal', 'Journal']];
 
 /**

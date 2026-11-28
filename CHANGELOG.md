@@ -3,6 +3,12 @@
 ## [Non publié]
 
 ### Ajouté
+- **SPK-161 (livraison C) — l'onglet Sauvegarde de la Forge.** Forge → **Sauvegarde** : l'état vide, la modale « saisie → rapport → clé »
+  (un refus du S3 reste dans la modale avec ce qu'on a tapé, hors secrets), la clé montrée une fois dans un champ multiligne à chasse fixe puis
+  retapée, et trois sections — État, Destination, Clé de sauvegarde — avec leurs gestes gardés par mot de passe (vérifier maintenant, modifier,
+  désactiver avec confirmation dans le flux, réactiver, afficher la clé). Le rapport des douze vérifications est une liste, lisible à 390 px.
+  Parcours E2E contre un vrai MinIO, depuis l'accueil, au clavier, refus par requête directe compris ; captures observées ; chapitre de manuel
+  M15 ; SPK-DS-56. **Aucune archive ne part encore** (SPK-162).
 - **SPK-161 (livraison B2) — l'état de la destination S3, ses routes gardées et la sonde.** `cible_sauvegarde.py` et `GET/PUT /v1/backup/target`,
   `verify`, `disable`, `enable`, `key/confirm`, `key/reveal` : toute écriture exige un mot de passe propre (posé au premier usage), contrôlé en
   lecture avant le réseau ; une destination n'est enregistrée qu'après la batterie V1–V12 (sinon `422` avec le rapport, et le garde n'est pas

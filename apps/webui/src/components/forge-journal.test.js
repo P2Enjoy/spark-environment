@@ -50,7 +50,9 @@ test('le journal est un onglet de l’FORGE, à côté de Pools et Images', () =
                              '#/forge/propositions',
                              '#/forge/supervision', '#/forge/sla', '#/forge/sante',
                              '#/forge/mises-a-jour',
-                             '#/forge/alertes', '#/forge/journal']);
+                             // SPK-161 : la destination de la sauvegarde externe, entre les alertes
+                             // et le journal — elle décrit où partent les disques de la FORGE.
+                             '#/forge/alertes', '#/forge/sauvegarde', '#/forge/journal']);
 });
 
 test('l’écran dit qu’il couvre TOUS les Sparks', () => {

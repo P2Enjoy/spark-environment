@@ -2281,6 +2281,46 @@ au même endroit, mot pour mot.
 
 **Accessibilité.** Tout se fait au clavier ; le repli est un `details` natif ; l'état n'est jamais porté par la couleur seule.
 
+### SPK-DS-56 · La sauvegarde externe : un état vide qui offre, une modale qui enchaîne saisie → rapport → clé, un rapport en liste
+
+**Date** : 2026-11-28 · **Règles communes appliquées** : §1.3 (pas de succès simulé), §1.5 (la couleur ne porte pas seule), §6.13
+(états d'une vue), §6.22 et §6.23 (confirmation dans le flux), §6.27 (modale limitée à une section), §8.1 (aucun contenu essentiel
+masqué), §14.6 (mesure indisponible) · `docs/DAT.md` §67.10 · `docs/manuel/M15-sauvegarde-externe.md`
+
+**Où.** Forge, onglet **Sauvegarde** (le titre de la page reste « Sauvegarde externe » : comme *Alertes* / « Alerte hors bande », l'onglet
+est court pour que la dernière entrée de la barre ne sorte pas de l'écran à 1440 px — MESURÉ sur la première capture, où *Journal*
+était rogné). Sans destination, **une seule commande** : « Configurer la destination ». Configurée, trois sections titrées — **État**,
+**Destination**, **Clé de sauvegarde** — chacune avec ses commandes ; la fenêtre de gestion complète (Sparks sauvegardés, Travaux,
+récupération) est celle de SPK-165.
+
+**Le rapport de vérification est une LISTE, pas un tableau.** Un tableau à trois colonnes (contrôle, résultat, détail) rejetait le
+détail — la seule colonne qui explique — hors de l'écran à 390 px, derrière un défilement que rien ne signalait. Chaque vérification est
+un élément de liste : code, titre, verdict en toutes lettres, cause typée, puis le message, « À faire », et le message du S3
+**replié** (`details`). **Dans la modale**, où douze lignes noieraient celle qui explique le refus, on ne garde que les échecs et les
+avertissements, et l'on **compte** le reste (« 10 autres vérifications : OK, non vérifiables ou non exécutées »).
+
+**La modale enchaîne trois étapes dans la même surface** (§6.27 : une modale n'en ouvre pas une autre) : la **saisie**, le **rapport**
+(un refus du serveur reste DANS la modale, la saisie aussi, la clé secrète et les mots de passe jamais), puis la **clé**. La clé est
+affichée dans un **champ multiligne en lecture seule**, en **chasse fixe** : un champ d'une ligne la rognait (la quatorzième partie
+manquait alors qu'on doit la copier entière), et une valeur comparée caractère par caractère est en police à chasse fixe (§3.1). Le champ
+dit d'où vient la valeur (§6.9), et la modale dit qu'elle n'est montrée qu'**une fois**.
+
+**Le mot de passe est demandé à chaque geste, jamais retenu** — sauf, en mémoire de la page, le temps de l'étape « clé » qui suit
+immédiatement une configuration. « Afficher la clé » est en deux temps : le mot de passe, puis la clé et **« Fermer »** seul (il n'y a plus
+rien à engager, §6.27).
+
+**La désactivation se confirme dans le flux** (un bloc sous la commande, qui nomme la conséquence), puis ouvre le geste gardé. Réactiver
+et vérifier n'ont pas de confirmation : l'un revérifie avant de rétablir, l'autre ne détruit rien (§6.24).
+
+**Les avertissements durent tant que leur cause dure** (SPK-DS-10) : accent, `role="status"`, jamais rouge — *À finaliser*, *Transport non
+chiffré*, *Aucun canal d'alerte n'est actif* (qui n'est dit que si la lecture des canaux a réussi : non lue, l'écran ne prétend ni
+l'un ni l'autre, SPK-DS-26 ; et le critère est ce qui **veille** réellement, pas ce qui est enregistré). Une destination **dégradée** dit
+sa cause, son remède et depuis quand — jamais une pastille rouge seule.
+
+**Accessibilité.** Tout se fait au clavier (le parcours E2E ouvre, saisit et valide « Vérifier maintenant » sans souris) ; le focus entre
+dans le premier champ modifiable et revient à la commande qui a ouvert la modale, retrouvée par son type ; les états portent leur
+libellé ; aucun débordement horizontal à 390 px (assertion de mesure dans le parcours).
+
 ### SPK-DS-E01 · Pas de Tailwind
 
 **Date** : 2026-08-19

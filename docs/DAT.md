@@ -17429,6 +17429,11 @@ exacte est fixée par SPK-165 **après lecture intégrale du design system** ; l
   existe des Sparks (ou des instantanés) sur S3 que la Forge n'a pas : « N Sparks
   sauvegardés ne sont pas sur cette Forge ». C'est la deuxième des trois portes de la
   récupération (§67.11), celle de la connexion.
+- **Réalisé (SPK-161, livraison C)** : l'onglet **Sauvegarde** (titre : « Sauvegarde externe »), l'état vide, la modale « saisie → rapport →
+  clé » — **la clé affichée dans un champ multiligne à chasse fixe**, le rapport en **liste** (un tableau rejetait le détail hors de l'écran à
+  390 px) —, et trois sections minimales (**État**, **Destination**, **Clé de sauvegarde**) avec leurs gestes gardés. La fenêtre de gestion
+  complète (Sparks sauvegardés, Travaux, récupération, purge) reste celle de SPK-165. Prouvé par un parcours E2E contre un vrai MinIO,
+  depuis l'accueil, au clavier et à la souris, refus par requête directe compris (`docs/DESIGN_SYSTEM_APP.md` SPK-DS-56).
 - **Vérifier** relit le manifeste et la taille de l'objet. **Vérifier en profondeur**
   (*proposé*) télécharge, déchiffre et recalcule le SHA-256 : coûteux, à la demande, il
   ne restaure rien.

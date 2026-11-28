@@ -15,7 +15,7 @@ l'apparence change.
 carte des chapitres et de leurs unités ; le contrat de fraîcheur — illustrations
 produites, lien vérifié dans les deux sens — est au §30 du [DAT](DAT.md).
 
-**Tous les chapitres sont rédigés (M1 à M14).** M2 l'a été avec SPK-26 ; il
+**Tous les chapitres sont rédigés (M1 à M15).** M2 l'a été avec SPK-26 ; il
 délimite explicitement ce qui n'est pas encore outillé — la mise en place des
 prérequis, et le repartitionnement du stockage qui attend un arbitrage (SPK-28).
 
@@ -180,3 +180,13 @@ relues ligne par ligne avec le verdict du produit. Ce qui est garanti et ce qui 
 l'est pas.
 
 Unités : SPK-184, SPK-185, SPK-186 ; §75 du DAT.
+
+## M15 · Sauvegarder les disques hors de la Forge
+
+Pourquoi un instantané ne suffit pas, et ce qu'ajoute une destination S3 : des archives chiffrées avant l'envoi. Ce qu'il faut
+avoir (bucket, compte, un endroit pour la clé). Ouvrir l'onglet, configurer, lire un refus ligne par ligne. La clé : montrée une
+fois, retapée, réaffichée avec le mot de passe. Les cinq états, la sonde horaire, ce qu'une destination dégradée dit. Les gestes
+gardés. Ce qui est garanti, et ce qui ne l'est pas — dont l'honnêteté sur ce que la section ne fait pas encore (aucune archive
+n'est envoyée).
+
+Unités : SPK-161 ; §67 du DAT.

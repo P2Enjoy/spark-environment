@@ -124,7 +124,7 @@ ce qui n'a pas encore été reversé (`docs/CONTINGENCE.md` §2.2).
 
 ## 3. Opérations en attente
 
-### OP-54 · La destination de la sauvegarde externe : migration 025, client S3, routes et sonde (SPK-161, livraisons A et B)
+### OP-54 · La destination de la sauvegarde externe : migration 025, client S3, routes, sonde et onglet (SPK-161, livraisons A, B et C)
 
 ```
 État          : EN ATTENTE — à jouer sur instruction du responsable. Éprouvée sur la pile de preuve (75 preuves contre un vrai MinIO,
@@ -134,9 +134,9 @@ Quoi          : la migration 025 (`forge.uid`, immuable et posé pour la ligne q
                 Les routes `GET/PUT /v1/backup/target`, `…/verify`, `…/disable`, `…/enable`, `…/key/confirm`, `…/key/reveal` (écritures
                 gardées par un mot de passe PROPRE, posé à son premier usage) et la sonde horaire (un fil de plus dans `sparkd`, à
                 connexion propre). Trois actions rejoignent la liste fermée des alertes : `backup.configure`, `backup.disable`,
-                `backup.key_reveal`. Aucun écran (livraison C) : le premier usage se fait par l'API, ou par l'écran quand il existera.
+                `backup.key_reveal`. Et l'onglet **Forge → Sauvegarde** de la console, qui les porte (redéployer la console avec `sparkd`).
 Migration     : 025_sauvegarde_externe.sql. Le retour arrière recrée `backup` vide et supprime `backup_target` ET `forge.uid`.
-À redéployer  : sparkd. `pip install` de la version suivante installe `boto3` : la Forge doit joindre PyPI à cette occasion.
+À redéployer  : sparkd ET la console. `pip install` de la version suivante installe `boto3` : la Forge doit joindre PyPI à cette occasion.
 Variables     : AUCUNE.
 Effet à connaître : tant qu'aucune destination n'est configurée, la sonde ne fait RIEN et ne charge pas la clé de la Forge. Une destination
                 configurée envoie, à la configuration, `forge.json` et `cles/<id>.verif` sur le S3 — et rien d'autre ; aucune archive

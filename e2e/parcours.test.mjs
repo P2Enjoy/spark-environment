@@ -4,6 +4,9 @@
  * @verifies docs/BACKLOG.md#SPK-24, docs/BACKLOG.md#SPK-70,
  *           docs/BACKLOG.md#SPK-97 (l'import d'un lot collé, docs/DAT.md §43.10),
  *           docs/BACKLOG.md#SPK-103 (deux blocs et la recherche, §43.11),
+ *           docs/BACKLOG.md#SPK-161 (l'onglet « Sauvegarde externe » : l'état vide, la modale
+ *           saisie → rapport → clé, la clé retapée, les gestes gardés par un mot de passe, contre un
+ *           vrai MinIO, docs/DAT.md §67.6, §67.4, §67.10 ; SPK-DS-56),
  *           docs/BACKLOG.md#SPK-113 (le dossier dit que `http://` d'une route TLS est
  *           renvoyé vers `https://` en 308, calculé depuis la configuration, §18.3),
  *           docs/BACKLOG.md#SPK-128 (le dossier dit l'en-tête que l'ingress
@@ -56,6 +59,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { monterPile } from './pile.mjs';
+import { ADMIN as ADMIN_MINIO, demarrerMinio, jouerMc, minioVivant, retirerConteneurs } from './s3/minio.mjs';
 import { monterSmtpDoublon } from './smtp-doublon.mjs';
 import { monterDoublonDns } from './dns-doublon.mjs';
 import { monterCanalNotify } from './notify-doublon.mjs';
@@ -8407,4 +8411,230 @@ test('un Spark protégé refuse les sondes standards : par requête directe ET �
     assert.equal((await pile.lireSparkd('/v1/sparks/postgres-dedie/health')).corps.checks.length, 0, 'rien n’a été posé');
     await capturer('spk190-sante-standard-refus', { hauteur: 1500 });
   });
+});
+
+/** Un port libre sur la boucle locale : demandé au système, jamais deviné. */
+async function portLibre() {
+  const serveur = createServer();
+  await new Promise((ok) => serveur.listen(0, '127.0.0.1', ok));
+  const { port } = serveur.address();
+  await new Promise((ok) => serveur.close(ok));
+  return port;
+}
+
+test('la sauvegarde externe : de l’état vide à une destination finalisée, contre un vrai S3, depuis l’accueil', async () => {
+  // @verifies docs/BACKLOG.md#SPK-161 · docs/DAT.md §67.6 (configurer, vérifier, le mot de passe de garde à chaque
+  //           geste), §67.4 (la clé montrée une fois, retapée, réaffichée), §67.10 (l'état vide et la modale
+  //           « saisie → rapport → clé ») · docs/DESIGN_SYSTEM_APP.md SPK-DS-56 · CLAUDE.md §10, §16
+  //
+  // Un vrai MinIO sur la boucle locale (docs/DAT.md §67.13) : ce que la batterie V1–V12 dit d'un refus est ce que
+  // le S3 en dit. Ses identifiants sont JETABLES et ne valent que sur ce poste.
+  const nom = 'spk161-e2e-minio';
+  const port = await portLibre();
+  const url = `http://127.0.0.1:${port}`;
+  retirerConteneurs(nom);
+  demarrerMinio({ nom, port });
+  try {
+    assert.ok(minioVivant(port), 'MinIO doit démarrer');
+    jouerMc(port, 'mc mb --ignore-existing l/archives-e2e >/dev/null');
+
+    await parcours('sauvegarde-externe', async () => {
+      const MOT = 'mot-de-garde-e2e';
+      const cleSecrete = ADMIN_MINIO.motDePasse;
+      const modale = page.locator('dialog#sauvegarde');
+      const engager = page.locator('dialog#sauvegarde button[data-engage="sauvegarde"]');
+      const focusId = () => page.evaluate(() => document.activeElement?.id || document.activeElement?.dataset?.sauvegardeOuvre || '');
+
+      // --- 1. Depuis l'accueil : la Forge, son onglet, l'état VIDE qui nomme ce qui manque ---
+      await accueil();
+      await page.click('nav a[href="#/forge"]');
+      await page.click('.onglets a[href="#/forge/sauvegarde"]');
+      // La commande n'existe qu'une fois la vue CHARGÉE : le titre, lui, est déjà là pendant le chargement.
+      await page.waitForSelector('[data-sauvegarde-ouvre="configurer"]', { timeout: 20000 });
+      assert.match(await page.textContent('body'), /Aucune destination de sauvegarde n’est configurée/);
+      assert.equal(await page.locator('[data-sauvegarde-ouvre="verifier"], [data-sauvegarde-desactiver]').count(), 0,
+        'sans destination, rien d’autre que de la configurer');
+      await capturer('spk161-sauvegarde-vide', { hauteur: 700 });
+
+      // --- 2. La modale : focus entrant dans le premier champ, un seul point d'engagement ---
+      await page.click('[data-sauvegarde-ouvre="configurer"]');
+      await modale.waitFor({ timeout: 10000 });
+      assert.equal(await focusId(), 'sauv-url', 'le focus entre dans le premier champ modifiable (§6.27)');
+      assert.match(await page.locator('dialog#sauvegarde h2').innerText(), /Destination de la sauvegarde externe/);
+
+      // --- 3. Une clé secrète fausse : le S3 refuse, la modale DIT pourquoi, la saisie reste, rien n'est gardé ---
+      await page.fill('#sauv-url', url);
+      await page.fill('#sauv-region', 'us-east-1');
+      await page.fill('#sauv-bucket', 'archives-e2e');
+      await page.selectOption('#sauv-adressage', 'path');
+      await page.fill('#sauv-acces', ADMIN_MINIO.utilisateur);
+      await page.fill('#sauv-secret', 'mauvaise-cle-secrete');
+      await page.fill('#sauv-mot', MOT);
+      await engager.click();
+      await page.waitForSelector('dialog#sauvegarde .refus[role="alert"]', { timeout: 30000 });
+      const refus = await page.locator('dialog#sauvegarde').innerText();
+      assert.match(refus, /ne passe pas la vérification \(signature\)/);
+      assert.match(refus, /V4/);
+      assert.match(refus, /La clé secrète ne correspond pas/);
+      assert.equal(await page.inputValue('#sauv-bucket'), 'archives-e2e', 'un refus n’efface pas la saisie (§6.27)');
+      assert.equal(await page.inputValue('#sauv-secret'), '', 'la clé secrète tapée ne revient jamais dans la page');
+      assert.equal(await page.inputValue('#sauv-mot'), '', 'le mot de passe non plus');
+      assert.ok(!(await page.content()).includes('mauvaise-cle-secrete'));
+      await capturer('spk161-sauvegarde-refus', { hauteur: 1300 });
+      // Rien n'a été enregistré, et le garde n'est pas armé par une configuration refusée.
+      const refusee = (await pile.lireSparkd('/v1/backup/target')).corps;
+      assert.equal(refusee.state, 'non_configuree');
+      assert.equal(refusee.guard_set, false);
+
+      // --- 4. La bonne clé secrète : le rapport passe, la CLÉ se montre — une fois, en lecture seule ---
+      await page.fill('#sauv-secret', cleSecrete);
+      await page.fill('#sauv-mot', MOT);
+      await engager.click();
+      await page.waitForSelector('#sauv-cle', { timeout: 60000 });
+      const cle = await page.inputValue('#sauv-cle');
+      assert.match(cle, /^([A-Z2-7]{4}-){13}[A-Z2-7]{4}$/, 'quatorze groupes de quatre caractères');
+      assert.equal(await page.locator('#sauv-cle').getAttribute('readonly'), '', 'la clé affichée se copie, elle ne se modifie pas');
+      assert.match(await page.locator('dialog#sauvegarde').innerText(), /qu’une fois ici/);
+      assert.ok(!(await page.content()).includes(cleSecrete), 'la clé secrète du S3 n’est nulle part dans la page');
+      await capturer('spk161-sauvegarde-cle', { hauteur: 1000 });
+      const apres = (await pile.lireSparkd('/v1/backup/target')).corps;
+      assert.equal(apres.state, 'a_finaliser', 'tant que la clé n’est pas retapée, aucune sauvegarde ne part');
+      assert.equal(apres.guard_set, true);
+      assert.ok(!JSON.stringify(apres).includes(cle.replaceAll('-', '')), 'l’API ne rend jamais la clé en lecture');
+
+      // --- 5. Une autre clé, retapée : refusée, la modale reste, la saisie aussi, sans citer ce qui a été tapé ---
+      const autre = cle.slice(0, -1) + (cle.endsWith('A') ? 'B' : 'A');
+      await page.fill('#sauv-retape', autre);
+      await engager.click();
+      await page.waitForSelector('dialog#sauvegarde .refus[role="alert"]', { timeout: 15000 });
+      assert.ok(!(await page.locator('dialog#sauvegarde .refus').innerText()).includes(autre));
+      assert.equal(await page.inputValue('#sauv-retape'), autre, 'la saisie reste');
+
+      // --- 6. La bonne clé, retapée en minuscules et sans tirets : la destination est finalisée ---
+      await page.fill('#sauv-retape', cle.toLowerCase().replaceAll('-', ' '));
+      await engager.click();
+      await modale.waitFor({ state: 'detached', timeout: 15000 });
+      await page.waitForSelector('text=Saine', { timeout: 15000 });
+      const saine = (await pile.lireSparkd('/v1/backup/target')).corps;
+      assert.equal(saine.state, 'saine');
+      assert.equal(saine.key.confirmed, true);
+      assert.match(await page.locator('.principal, body').first().innerText(), /Confirmée/);
+      await capturer('spk161-sauvegarde-saine', { hauteur: 1500 });
+      await capturer('spk161-sauvegarde-saine-mobile', { largeur: 390, hauteur: 1800 });
+      // §8.1 : la page ne défile jamais horizontalement, à 390 px non plus — le détail d'une vérification
+      // (ce qui compte) ne sort pas de l'écran derrière un défilement que rien ne signale.
+      await page.setViewportSize({ width: 390, height: 900 });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+        'aucun débordement horizontal à 390 px');
+      assert.ok(await page.evaluate(() => [...document.querySelectorAll('.rapport-liste p')]
+        .every((p) => p.getBoundingClientRect().right <= window.innerWidth + 1)),
+      'le détail de chaque vérification reste dans l’écran');
+      await page.setViewportSize({ width: 1440, height: 1300 });
+
+      // --- 6 bis. « Modifier la destination » : réglages préremplis, clé secrète laissée vide, clé et confirmation gardées ---
+      await page.click('[data-sauvegarde-ouvre="configurer"]');
+      await modale.waitFor({ timeout: 10000 });
+      assert.equal(await page.inputValue('#sauv-bucket'), 'archives-e2e', 'les réglages sont préremplis');
+      assert.equal(await page.getAttribute('#sauv-secret', 'placeholder'), 'inchangée');
+      assert.equal(await page.inputValue('#sauv-acces'), '', 'l’identifiant ne s’affiche que masqué : il se ressaisit');
+      await page.fill('#sauv-prefixe', 'forge-e2e');
+      await page.fill('#sauv-acces', ADMIN_MINIO.utilisateur);
+      await page.fill('#sauv-mot', MOT);
+      await engager.click();
+      await modale.waitFor({ state: 'detached', timeout: 60000 });
+      await page.waitForSelector('text=forge-e2e', { timeout: 15000 });
+      const modifiee = (await pile.lireSparkd('/v1/backup/target')).corps;
+      assert.equal(modifiee.state, 'saine', 'la clé et sa confirmation sont conservées : pas de nouvelle clé à retaper');
+      assert.equal(modifiee.prefix, 'forge-e2e');
+      assert.equal(modifiee.key.confirmed, true);
+
+      // --- 7. « Afficher la clé » : Échap ferme et le focus REVIENT à sa commande ---
+      await page.click('[data-sauvegarde-ouvre="reveler"]');
+      await modale.waitFor({ timeout: 10000 });
+      await page.keyboard.press('Escape');
+      await modale.waitFor({ state: 'detached', timeout: 10000 });
+      assert.equal(await focusId(), 'reveler', 'le focus revient à la commande qui a ouvert la modale (§6.27, §14.3)');
+
+      // --- 8. Un mauvais mot de passe ne montre rien ; le bon montre LA MÊME clé, et il n'y a plus rien à engager ---
+      await page.click('[data-sauvegarde-ouvre="reveler"]');
+      await page.fill('#sauv-mot', 'mauvais-mot-de-passe');
+      await engager.click();
+      await page.waitForSelector('dialog#sauvegarde .refus[role="alert"]', { timeout: 15000 });
+      assert.match(await page.locator('dialog#sauvegarde .refus').innerText(), /Mot de passe refusé/);
+      assert.equal(await page.locator('#sauv-cle').count(), 0, 'un refus ne montre rien');
+      await page.fill('#sauv-mot', MOT);
+      await engager.click();
+      await page.waitForSelector('#sauv-cle', { timeout: 15000 });
+      assert.equal(await page.inputValue('#sauv-cle'), cle, 'la clé réaffichée est celle de la génération');
+      assert.equal(await engager.count(), 0, 'la clé est affichée : il ne reste que « Fermer »');
+      await page.click('dialog#sauvegarde [data-annule-modale]');
+      await modale.waitFor({ state: 'detached', timeout: 10000 });
+
+      // --- 9. « Vérifier maintenant », AU CLAVIER : focus, Entrée, saisie, Entrée ---
+      const avantVerif = (await pile.lireSparkd('/v1/backup/target')).corps.last_check_at;
+      await page.locator('[data-sauvegarde-ouvre="verifier"]').focus();
+      await page.keyboard.press('Enter');
+      await modale.waitFor({ timeout: 10000 });
+      assert.equal(await focusId(), 'sauv-mot', 'le premier champ modifiable reçoit le focus');
+      await page.keyboard.type(MOT);
+      await page.keyboard.press('Enter');
+      await modale.waitFor({ state: 'detached', timeout: 60000 });
+      const apresVerif = (await pile.lireSparkd('/v1/backup/target')).corps;
+      assert.ok(apresVerif.last_check_at >= avantVerif && apresVerif.report.verdicts.length === 12,
+        'la batterie entière a été rejouée, et l’écran montre l’état RELU');
+      assert.match(await page.locator('.rapport-liste').first().innerText(), /V8[\s\S]*Envoi par parts/);
+
+      // --- 10. Refus par REQUÊTE DIRECTE (CLAUDE.md §10) : aucune écriture sans le mot de passe ---
+      for (const [chemin, corps, methode] of [
+        ['/v1/backup/target/disable', {}, 'POST'], ['/v1/backup/target/key/reveal', {}, 'POST'],
+        ['/v1/backup/target/verify', { password: 'mauvais' }, 'POST'],
+        ['/v1/backup/target', { endpoint_url: url, region: 'us-east-1', bucket: 'archives-e2e',
+          access_key_id: ADMIN_MINIO.utilisateur, secret_access_key: cleSecrete }, 'PUT']]) {
+        const r = await pile.ecrireSparkd(chemin, corps, methode);
+        assert.equal(r.status, 403, `${methode} ${chemin} sans le bon mot de passe`);
+        assert.equal(r.corps.detail.error, 'backup_password');
+      }
+      assert.equal((await pile.lireSparkd('/v1/backup/target')).corps.state, 'saine', 'aucun refus n’a rien changé');
+
+      // --- 11. Désactiver : une confirmation DANS LE FLUX, puis le geste gardé ; réactiver revérifie ---
+      await page.click('[data-sauvegarde-desactiver]');
+      await page.waitForSelector('[role="group"][aria-label="Confirmer la désactivation"]', { timeout: 10000 });
+      assert.match(await page.locator('[role="group"][aria-label="Confirmer la désactivation"]').innerText(), /Plus aucune génération ne partira/);
+      assert.equal(await modale.count(), 0, 'une confirmation n’est pas une seconde surface (§6.22)');
+      await page.click('[data-sauvegarde-ouvre="desactiver"]');
+      await modale.waitFor({ timeout: 10000 });
+      await page.fill('#sauv-mot', MOT);
+      await engager.click();
+      await modale.waitFor({ state: 'detached', timeout: 15000 });
+      await page.waitForSelector('text=Désactivée', { timeout: 15000 });
+      assert.equal((await pile.lireSparkd('/v1/backup/target')).corps.state, 'desactivee');
+      assert.equal(await page.locator('[data-sauvegarde-ouvre="verifier"]').count(), 0, 'plus de vérification : la sonde est coupée');
+      await capturer('spk161-sauvegarde-desactivee', { hauteur: 1300 });
+      await page.click('[data-sauvegarde-ouvre="reactiver"]');
+      await modale.waitFor({ timeout: 10000 });
+      await page.fill('#sauv-mot', MOT);
+      await engager.click();
+      await modale.waitFor({ state: 'detached', timeout: 60000 });
+      await page.waitForSelector('text=Saine', { timeout: 15000 });
+      assert.equal((await pile.lireSparkd('/v1/backup/target')).corps.state, 'saine', 'revérifiée avant d’être déclarée saine');
+
+      // --- 12. Le journal dit les gestes, sans clé ni secret ni mot de passe ---
+      const journal = (await pile.lireSparkd('/v1/audit?limit=100')).corps;
+      const lignes = journal.entries ?? journal;
+      const actions = new Set(lignes.map((l) => l.action));
+      for (const attendue of ['backup.configure', 'backup.key_confirm', 'backup.key_reveal', 'backup.verify', 'backup.disable', 'backup.enable']) {
+        assert.ok(actions.has(attendue), `le journal garde ${attendue}`);
+      }
+      const brut = JSON.stringify(lignes);
+      for (const interdit of [cle, cle.replaceAll('-', ''), cleSecrete, MOT]) {
+        assert.ok(!brut.includes(interdit), 'aucun secret dans le journal');
+      }
+
+      // La pile est rendue désactivée : la sonde ne cherche pas un MinIO qui va disparaître.
+      const fin = await pile.ecrireSparkd('/v1/backup/target/disable', { password: MOT });
+      assert.equal(fin.status, 200);
+    });
+  } finally {
+    retirerConteneurs(nom);
+  }
 });

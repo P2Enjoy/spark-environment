@@ -560,6 +560,10 @@ tbody tr:hover { background: var(--color-hover); }
   cursor: default;
 }
 .controle--erreur { border-color: var(--color-danger); }
+/* SPK-161 · §3.1 : une valeur qu'on compare caractère par caractère — la clé de sauvegarde — est en chasse
+   fixe, et un champ multiligne y a la hauteur de ce qu'il porte (padding vertical, sans hauteur de ligne). */
+.controle.technique { font-family: var(--font-mono); padding: var(--space-2) var(--space-3); }
+textarea.controle { resize: vertical; }
 .champ__aide { margin: 0; font-size: var(--text-compact); color: var(--color-text-3); }
 .champ__erreur {
   margin: 0; font-size: var(--text-compact);
@@ -1085,6 +1089,16 @@ tbody tr:hover { background: var(--color-hover); }
 .progression li strong { color: var(--color-ink); }
 .tableau-defilant { overflow-x: auto; }
 .tableau-defilant table { min-width: 34rem; }
+
+/* SPK-161 · SPK-DS-56 — le rapport de vérification d'une destination : une liste, pas un tableau. Le détail
+   d'une ligne est ce qui compte ; à 390 px un tableau le rejetait hors de l'écran (§8.1). */
+.rapport-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.rapport-liste > li { border-bottom: 1px solid var(--color-border); padding-bottom: var(--space-3); }
+.rapport-liste > li:last-child { border-bottom: 0; padding-bottom: 0; }
+.rapport-liste p { margin: 0; }
+.rapport-liste p + p, .rapport-liste details { margin-top: var(--space-1); }
+.rapport-liste__titre { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.rapport-liste .technique { overflow-wrap: anywhere; }
 
 @media (max-width: 767px) {
   .installation__entete { align-items: stretch; flex-direction: column; }
