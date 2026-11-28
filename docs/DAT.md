@@ -17207,6 +17207,25 @@ puis **toutes les heures** par une sonde légère (V1–V9 sans la part de 5 Mio
 *constante documentée, proposée*. Aucune écriture hors de `.sonde/` ; la sonde est
 supprimée, et une sonde qui ne part pas est signalée comme orpheline.
 
+**Réalisé (SPK-161, livraison A)** : `sparkd/destination_s3.py`. Ce que la réalisation a établi et que le tableau ne disait pas :
+
+- **V1 : « privé » est défini explicitement** — boucle locale, RFC 1918, lien-local, ULA IPv6, et rien d'autre.
+  `ipaddress.is_private` de Python range aussi les plages de documentation (`203.0.113.0/24`…) : une règle qui
+  laisse passer du `http` non chiffré ne doit pas s'y fier. Un `http` vers une adresse routable est refusé.
+- **V2** rend trois causes de réseau (`dns`, `connexion`, `delai`) et `tls` ; le certificat auto-signé passe avec son
+  autorité (`ca_bundle`), et un certificat à moins de 14 jours avertit sans bloquer.
+- **V4 contre un port TLS parlé en `http`** : `boto3` lève une erreur d'analyse (« syntax error »), pas une erreur S3 ;
+  le message suppose le TLS sans l'affirmer.
+- **V8 : un compte qui ne peut pas annuler laisse son envoi ouvert.** Le verdict le dit (`faits.envoi_orphelin`) au lieu
+  de se croire propre ; le remède est un compte plus large, ou le balayage du §67.3 — qui exige le même droit.
+- **Le rapport est borné** (moins de 8 Kio) et caviardé : ni la clé secrète, ni l'identifiant d'accès, ni une signature
+  n'en sortent, même quand le S3 les cite dans son message.
+- Les lignes qui ne dépendent pas de V1–V4 (V5 à V9) sont **indépendantes** ; une ligne dont dépend une autre et qui
+  échoue rend la suivante `non_execute` — jamais « en échec » : on n'a pas mesuré.
+- **Prouvé contre un vrai MinIO** (75 preuves, `tests/test_destination_s3.py`) : une cause typée par compte restreint
+  (lecture seule, sans liste, sans lecture, sans parts, sans suppression), région imposée, TLS auto-signé. Ce que MinIO ne
+  produit pas à volonté — l'intégrité, le versionnage, l'exposition publique — est joué par un client factice, et dit.
+
 **Toute modification** — configurer, changer la destination, désactiver, réactiver —
 exige le **mot de passe de garde** (§47.3.3, même refus `403`), à chaque écriture. Le
 motif est le §47.3.3 retourné : une destination est un **canal de sortie** de tous les

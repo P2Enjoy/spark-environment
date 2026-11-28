@@ -10792,6 +10792,10 @@ qu'un export optimisé ZFS ne répète pas les blocs partagés avec les instanta
   audit et notification ; refus prouvés par requête directe, aucun secret dans une réponse ni un journal ;
   **C. l'écran et la pile** — l'onglet *Forge → Sauvegarde externe*, sa modale, MinIO épinglé dans la pile de développement et le seed,
   E2E au clavier, captures observées, manuel, DESIGN_SYSTEM_APP.
+- **Livraison A faite le 2026-11-28** : migration 025 (17 preuves), `destination_s3.py` et la batterie V1–V12 (75 preuves, une cause typée par
+  compte restreint contre un vrai MinIO), `boto3` dans le projet. Elle a attrapé un défaut au passage : la règle « http seulement vers le local
+  ou le privé » s'appuyait sur `ipaddress.is_private`, qui range les plages de documentation parmi les privées. **Restent B puis C** ; l'unité
+  reste `[ ]`.
 
 ### [ ] SPK-162 · Une génération : fiche, manifeste, chiffrement, export et envoi
 

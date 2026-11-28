@@ -54,15 +54,20 @@ def test_la_vraie_migration_cree_toutes_les_tables(db):
     designait aussi le processus Node du poste, et le meme mot valait pour deux
     machines. Ce que la preuve etablit — la migration cree TOUTES les tables —
     est inchange ; c'est un nom de la liste qui a change.
+
+    REVISE par SPK-161 (migration 025, docs/SCHEMA.md §8 bis) : l'ancienne table
+    `backup`, jamais ecrite ni lue par le code et dont `ON DELETE CASCADE` emportait
+    l'archive avec son Spark, est SUPPRIMEE ; `backup_target` la remplace.
     """
     tables = {r["name"] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     attendues = {
         "forge", "cpu_core", "cpu_thread", "spark", "spark_cpu_pin",
-        "ingress_route", "ssh_key", "spark_ssh_key", "snapshot", "backup",
+        "ingress_route", "ssh_key", "spark_ssh_key", "snapshot", "backup_target",
         "audit_log", "schema_migration", "spark_bootstrap_observation",
     }
     assert attendues <= tables
     assert "host" not in tables, "l'ancien nom ne doit plus exister (SPK-42)"
+    assert "backup" not in tables, "l'ancienne table a disparu avec sa cascade (SPK-161)"
 
 
 def test_forge_est_une_ligne_unique(db):

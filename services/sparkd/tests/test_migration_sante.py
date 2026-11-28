@@ -67,9 +67,13 @@ def test_supprimer_le_spark_supprime_ses_sondes_et_leur_historique(db):
 
 def test_le_retour_arriere_supprime_les_tables_pas_le_spark(db):
     sonde(db)
+    # Les migrations suivantes se défont d'abord (la 025 n'a pas de lien avec la santé) : ce
+    # test visait la dernière migration le jour où il a été écrit, il vise la 024 maintenant.
+    while max(migrations.applied(db)) > 24:
+        migrations.downgrade(db)
     assert migrations.downgrade(db) == [24]
     assert db.execute("SELECT COUNT(*) FROM spark").fetchone()[0] == 1
     for table in ("health_check", "health_result"):
         with pytest.raises(sqlite3.OperationalError, match="no such table"):
             db.execute(f"SELECT * FROM {table}")
-    assert migrations.upgrade(db) == [24]
+    assert migrations.upgrade(db)[0] == 24            # la 024 d'abord, les suivantes après

@@ -16355,3 +16355,11 @@ API gardée, clé de sauvegarde, écran, E2E.
 fournisseurs deviendrait celle du produit. Le client est une couture, pour que la batterie se prouve sans lui lié en dur.
 
 **Conséquence.** Une dépendance de plus sur chaque Forge (32 Mo) : à l'opération de déploiement de cette unité.
+
+**SPK-161, livraison A faite (2026-11-28).** Migration 025 (`forge.uid` par trigger, car SQLite n'admet pas `randomblob` en valeur par défaut d'un
+`ADD COLUMN` ; immuable ; `backup_target` à une ligne) et `destination_s3.py`. Trois choses que les preuves ont apprises :
+1. `ipaddress.is_private` range `203.0.113.0/24` parmi les privées — la règle du `http` toléré est maintenant une liste explicite de réseaux ;
+2. un compte sans droit d'annulation laisse son envoi par parts ouvert : V8 le dit au lieu de se croire propre ;
+3. le certificat du banc TLS vivait 2 jours, donc V2 avertissait — la preuve attendait « ok » : le banc vit 30 jours, et l'avertissement se prouve
+   par l'horloge avancée.
+Le test de retour arrière de la migration 024 supposait qu'elle était la dernière ; il défait maintenant les suivantes d'abord.

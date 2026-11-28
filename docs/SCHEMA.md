@@ -292,7 +292,7 @@ archive disparaîtrait avec son Spark, au moment précis où on en a besoin. Le 
 de la sauvegarde externe la remplace (§8 bis, `docs/DAT.md` §67.5) ; la migration qui
 le livre la supprime.
 
-## 8 bis. La sauvegarde externe : `backup_target`, `backup_generation`, `backup_generation_snapshot`, `backup_job` (contrat, SPK-161 à SPK-163 — non livré)
+## 8 bis. La sauvegarde externe : `backup_target`, `backup_generation`, `backup_generation_snapshot`, `backup_job` (contrat, SPK-161 à SPK-163 — `forge.uid` et `backup_target` livrés par la migration 025 ; le reste non livré)
 
 Contrat écrit le 2026-11-10 avant le code. Les décisions et leurs motifs sont à
 `docs/DAT.md` §67 ; cette section est la **seule source des colonnes**. Les numéros de

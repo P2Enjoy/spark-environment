@@ -3,6 +3,12 @@
 ## [Non publié]
 
 ### Ajouté
+- **SPK-161 (livraison A) — le socle de la destination S3 de la sauvegarde externe.** Migration 025 : `forge.uid` (hexadécimal opaque, posé
+  pour la Forge existante et pour toute ligne à venir, immuable), `backup_target` (une ligne, cinq états, secrets chiffrés à part de
+  `env_entry`), suppression de l'ancienne table `backup`. Client S3 `boto3` (tranché au DAT §67.13) et **la batterie V1 à V12** typée
+  (`destination_s3.py`) : une cause et un remède par ligne, le message du S3 replié et caviardé, `http` refusé hors des réseaux locaux, un
+  envoi non annulable dit « orphelin ». Prouvée contre un vrai MinIO — un compte restreint par cause. Rien ne l'appelle encore (livraison B) ;
+  OP-54.
 - **SPK-119 — un compte par usage sur la Forge, et le préflight qui le garde.** Deux comptes, `spark-rebond` (le port 22 et rien d'autre)
   et `spark-secours` (la socket de `sparkd`, ni commande ni terminal) : `scripts/comptes-forge.sh` rend leur fragment `sshd` sans rien
   écrire ; le contrôle `SSH-COMPTES` du préflight relit ce que `sshd` en applique (`sshd -T -C user=…`), ÉCHEC si un compte existant a

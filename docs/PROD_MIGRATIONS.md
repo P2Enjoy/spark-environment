@@ -124,6 +124,27 @@ ce qui n'a pas encore été reversé (`docs/CONTINGENCE.md` §2.2).
 
 ## 3. Opérations en attente
 
+### OP-54 · La destination de la sauvegarde externe : migration 025 et client S3 (SPK-161, livraison A)
+
+```
+État          : EN ATTENTE — à jouer sur instruction du responsable. Éprouvée sur la pile de preuve (75 preuves contre un vrai MinIO,
+                17 sur la migration) ; PAS encore sur la Forge.
+Quoi          : la migration 025 (`forge.uid`, immuable et posé pour la ligne qui existe ; `backup_target`, une ligne à l'état
+                `non_configuree` ; suppression de l'ancienne table `backup`, jamais écrite ni lue) ; la dépendance `boto3` (32 Mo).
+                Aucune route, aucun écran, aucune écriture sur un S3 dans cette livraison : la batterie V1–V12 existe dans le code,
+                mais rien ne l'appelle encore (livraison B).
+Migration     : 025_sauvegarde_externe.sql. Le retour arrière recrée `backup` vide et supprime `backup_target` ET `forge.uid`.
+À redéployer  : sparkd. `pip install` de la version suivante installe `boto3` : la Forge doit joindre PyPI à cette occasion.
+Variables     : AUCUNE.
+Effet à connaître : `forge.uid` est tiré au hasard pour la Forge existante ; il identifiera ses archives sur le S3 (§67.3) et ne
+                change plus — une base restaurée d'avant la 025 en recevrait un NOUVEAU : ses archives anciennes ne seraient plus
+                les siennes. Sauvegarder le registre d'abord (§2 bis).
+Vérifier      : `sparkd` démarre ; `sqlite3 <registre> "SELECT uid FROM forge; SELECT state FROM backup_target;"` rend un uid de 32
+                hexadécimaux et `non_configuree` ; `python -c "import boto3"` dans le venv de `sparkd`.
+Retour arrière: redéployer le code précédent ET défaire la migration (`downgrade`) avant ; le registre sauvegardé d'abord.
+Risques       : la dépendance de plus sur chaque Forge ; l'`uid` perdu si le registre est restauré d'avant la 025.
+```
+
 ### OP-53 · `http://` d'une route TLS renvoie vers `https://` (SPK-113)
 
 ```

@@ -24,6 +24,10 @@ dependencies = [
     # Python n'embarque AUCUN chiffrement symetrique, et `openssl enc` ne gere
     # pas l'etiquette d'authentification de GCM : le chiffre serait malleable.
     "cryptography>=42",
+    # Client S3 de la sauvegarde externe (SPK-161, docs/DAT.md §67.13 : tranché le 2026-11-28). Maintenu
+    # par AWS, Apache-2.0, 32 Mo installés ; mesuré contre MinIO sans réglage particulier. Borné en
+    # majeure : une 2.x changerait ce que la batterie V1–V12 lit des erreurs.
+    "boto3>=1.43,<2",
 ]
 
 [project.optional-dependencies]
