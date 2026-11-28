@@ -16429,3 +16429,10 @@ Choix : trois échecs consécutifs se lisent dans `audit_log` (les trois derniè
 Décision de non-faire : le journal ne traduit pas `backup.degraded`/`backup.healed` (§21.5 bis : la console ne traduit que les formes qu'elle reconnaît, le message est déjà rédigé).
 Correction faite en écrivant la documentation : une première rédaction du DAT disait que le plafond de débit « n'était pas ajouté » ; il existe depuis SPK-162 (`bandwidth_limit_mbit`),
 seul son réglage par le propriétaire est à SPK-165 — la relecture du code a corrigé le texte avant le commit.
+
+**SPK-164 : découpage décidé (2026-11-28).** Une unité de trois livraisons — **A** le service (marques et détail dans `couverture`, progression de l'envoi en mémoire, « Vérifier » une génération,
+`last_backup` dans la réponse d'une destruction), **B** l'onglet *Instantanés* et le seed, **C** la destruction qui lit les marques. Hypothèse écartée : stocker la marque sur
+l'instantané — une marque stockée périmerait à la moindre panne ; elle est dérivée à chaque lecture. Hypothèse écartée : une colonne `progress_bytes` (migration 028) pour la progression — la
+progression d'un envoi ne survit de toute façon pas à un redémarrage (ce qui était en cours repart de zéro), la garder en mémoire du fil suffit et ne touche pas au schéma. Le pourcentage est
+écarté : l'estimation est une borne haute, un pourcentage ne finirait jamais à 100. Le lien vers la récupération n'est pas offert avant SPK-166 : promettre un geste qui n'existe pas serait pire
+que de le dire. Décisions écrites au DAT §67.8 (« Décisions d'écriture ») avant le code.

@@ -17455,6 +17455,25 @@ reste celui du §6.23 ; **détruire quand même** reste possible, en connaissanc
 Après la destruction, le message de sortie nomme la **dernière sauvegarde** du Spark et
 mène à sa récupération (§67.11).
 
+**Décisions d'écriture (SPK-164, 2026-11-28)** — ce que le texte ci-dessus laissait ouvert :
+
+- **La marque est dérivée côté service, jamais stockée sur l'instantané, jamais calculée par l'écran.** `couverture` rend pour chaque instantané `mark` et `detail`. Une marque
+  verte (`sauvegarde`) exige une génération **validée** qui porte l'instantané : le manifeste est écrit en dernier, donc **rien n'est vert avant que le manifeste existe**.
+- **Priorité** quand plusieurs choses sont vraies : `sauvegarde` > `en_cours` > `destination_en_panne` (destination `dégradée`) > `non_sauvegarde`. Un instantané couvert reste
+  vert même si la destination tombe ensuite : l'archive existe. Une génération en cours l'emporte sur la panne : elle envoie.
+- **Visibilité** : les marques sont rendues quand la destination est finalisée — `saine`, `dégradée` ou `désactivée` ; jamais `non configurée` ni `à finaliser` (rien n'a pu être
+  promis). Désactivée : un instantané non couvert est `non_sauvegarde` avec la raison « destination désactivée », pas « planifié » : rien ne part.
+- **`en_cours` couvre les instantanés pris avant le début de la génération** (`created_at ≤ started_at`) ; un instantané pris pendant l'export n'en est pas couvert (§67.7) et
+  porte `non_sauvegarde`, « suivant ». La borne a la précision de la seconde : c'est une limite connue, la suite demandée à la validation rattrape le cas limite.
+- **La progression de l'envoi** est l'étape et le nombre d'octets envoyés — **pas un pourcentage** : l'estimation est une borne haute (§67.7), un pourcentage qui n'atteindrait
+  jamais 100 mentirait. Elle vit en mémoire du fil, sans migration : un redémarrage de `sparkd` remet de toute façon ce qui était en cours à zéro.
+- **« Vérifier » une génération** (`POST /v1/sparks/{nom}/backup/verify`) **relit le manifeste, le déchiffre avec la clé de sauvegarde, compare l'identifiant et la liste d'instantanés
+  au registre, et relit la taille de l'objet d'export** (§67.10). Un geste de lecture : pas de mot de passe, `backup.verify` ne notifie pas. La vérification en profondeur
+  (télécharger, déchiffrer, recalculer le SHA-256) reste *proposée*, à SPK-165.
+- **La destruction** n'orchestre rien côté serveur : « Prendre un dernier instantané et le sauvegarder » est la suite de deux gestes existants que la console enchaîne et dont elle
+  montre la progression — un instantané, puis « Sauvegarder maintenant » — et le bouton destructif reste celui du §6.23. Jamais de destruction différée. La réponse de la
+  destruction porte `last_backup` (la dernière génération validée du Spark détruit, lue au registre : une génération vit aussi longtemps que son archive, §67.5).
+
 ### 67.9 Le propriétaire est prévenu : journal et canaux
 
 Le §47.2 tient une liste **fermée**, et la sauvegarde externe y ajoute les gestes qui

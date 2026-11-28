@@ -10902,6 +10902,13 @@ qu'un export optimisé ZFS ne répète pas les blocs partagés avec les instanta
   (preuve) ; la couleur n'est jamais seule (§1.5) ; captures sur les formats d'écran
   usuels, données longues comprises ; le §19.5 respecté dans les libellés ; M9 mis à
   jour avec captures renouvelées.
+- **Découpage décidé le 2026-11-28** : **A** — le service : `couverture` rend, pour chaque instantané, sa marque (`sauvegarde` / `non_sauvegarde` / `en_cours` /
+  `destination_en_panne`) et son détail, et si les marques sont visibles (destination finalisée) ; la progression de l'envoi (en mémoire du fil, sans migration) ;
+  `POST /v1/sparks/{nom}/backup/verify` (relit le manifeste et la taille de l'objet) ; la réponse de la destruction qui porte la dernière sauvegarde du Spark détruit ;
+  contrat, briefing et runbook. **B** — l'onglet *Instantanés* : la marque à côté de chaque instantané, la coche globale, ✗ → « Sauvegarder maintenant », ✓ → détail et
+  « Vérifier » ; le seed ; M9 ; la règle SPK-DS. **C** — la destruction : la confirmation qui liste les marques, « Prendre un dernier instantané et le sauvegarder » (geste
+  séparé, avec sa progression dans le flux), le message de sortie qui nomme la dernière sauvegarde. Le lien vers la **récupération** n'est offert qu'avec SPK-166 : le message
+  de sortie nomme la sauvegarde et dit que la récupération n'est pas encore offerte par la console.
 
 ### [ ] SPK-165 · La fenêtre de gestion complète : inventaire, vérification, réglages, purge
 
