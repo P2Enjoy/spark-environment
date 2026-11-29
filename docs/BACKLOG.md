@@ -10948,6 +10948,8 @@ qu'un export optimisé ZFS ne répète pas les blocs partagés avec les instanta
 - **Livraison A faite le 2026-11-29** : `PUT /v1/backup/target/settings` et `POST /v1/backup/purge` ; 20 preuves contre un vrai MinIO — les refus (mot de passe, nom, génération inconnue ou d'un autre Spark, en
   cours, destination inactive, génération distante) par requête directe avec le bucket relu intact ; l'ordre manifeste → export → registre prouvé par un espion ; le plafond qui ralentit réellement ;
   `backup.purge` dans la liste fermée des alertes ; briefing, runbook, contrat, OP-58.
+- **Livraison C décidée le 2026-11-29** (DAT §67.11, « livraison C ») : la source par `forge_uid` + `spark_id` + `generation` (le dossier retrouvé par LISTE, aucune clé d'objet composée d'un texte non reconnu) ; le contrôle R2 de la clé, avant tout manifeste, contre `cles/<id>.verif` ; la clé
+  saisie jamais écrite ; la clé de lecture gardée sur coche explicite avec le mot de passe de garde (migration 031, `backup.read_key` notifié) ; lignes de contrôle renumérotées R1 à R11.
 - **Livraison B faite le 2026-11-29** : `sauvegarde_inventaire.py` et la migration 028 ; `GET/POST /v1/backup/inventory` (lu sans déchiffrer, mis en cache, daté, la dernière lecture rendue quand le S3 est muet) ;
   les anciennes générations conservées, ce qu'elles portent seules, les octets retenus, le compte des Sparks qui ne sont pas sur cette Forge ; la purge d'un export sans manifeste ; 14 preuves contre un vrai MinIO
   dont l'identité et les objets d'une autre Forge écrits sous le produit ; OP-59.

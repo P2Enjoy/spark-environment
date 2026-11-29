@@ -17760,6 +17760,24 @@ restante est refusé, pas écourté.
 - **La protection est restituée telle quelle** (les quatre colonnes ensemble : date, empreinte, sel, paramètres) : le mot de passe d'origine la lève, aucun autre. C'est la proposition 12 du §67.12 — *proposée, pas arbitrée* — et le rapport le dit.
 - **Le briefing, l'environnement et les notes de la cellule** sont reposés par le produit à son démarrage (§43.5.2, §54.4) : le Spark est rendu arrêté, rien n'est poussé dans une cellule éteinte.
 
+**Décisions d'écriture (SPK-166, livraison C, 2026-11-29)** — la Forge neuve, le S3, une clé gardée ailleurs :
+
+- **La source se désigne par `forge_uid` + `spark_id` (+ `generation`)**, jamais par un chemin. Le serveur **liste** `forges/<uid>/sparks/` et retient le dossier `<nom>--<spark_id>` : aucune clé d'objet n'est composée d'un texte du client qu'on ne reconnaît pas
+  (`forge_uid` et `spark_id` sont validés par leur grammaire avant tout appel au S3). Sans `generation`, c'est la **plus grande génération complète** (manifeste ET export), comme l'inventaire. Absent `forge_uid` : cette Forge, comme en A et B.
+- **La clé est un contrôle à part (R2), AVANT toute lecture du manifeste** — les lignes sont renumérotées R1 à R11 : R2 clé, R3 manifeste, R4 versions, R5 instantané, R6 nom, R7 identité, R8 admission, R9 adresse, R10 espace de travail, R11 réseau et
+  exposition. Cette Forge : la clé du coffre. **Une autre Forge** : la clé **saisie** (`read_key`, 56 caractères et leurs caractères de contrôle) ou, à défaut, une **clé de lecture gardée**. Chaque candidate est comparée à `cles/<id>.verif` — l'identifiant
+  est une empreinte de la clé seule (§67.4) : un `.verif` absent dit « aucune archive de ce bucket n'a été chiffrée avec cette clé », sans rien télécharger d'autre. Une clé qui passe n'est pas encore la bonne pour CE manifeste (R3 le dit : une Forge
+  peut avoir changé de clé).
+- **La clé saisie n'est jamais écrite** : ni au registre (`backup_recovery` ne porte que son **identifiant**, douze hexadécimaux, `source_key_id`), ni au journal, ni au rapport, ni dans une réponse ; elle vit dans la mémoire du fil qui déroule, le temps du geste.
+- **La garder comme clé de lecture est une coche explicite** (`keep_read_key`) qui exige le **mot de passe de garde**, appliqué par le serveur (`403`) avant tout : rien n'est gardé sans lui, et **rien n'est gardé si la clé ne passe pas** les contrôles (R2 et R3). Table
+  `backup_read_key` (migration 031, SCHEMA §8 bis) : l'identifiant de la clé, la clé chiffrée par le coffre de la Forge (mêmes primitives que la clé de sauvegarde — **colonnes propres, jamais le catalogue d'environnement** : une clé qui ouvre les archives d'une
+  autre Forge ne doit pas être à une coche d'une cellule), qui l'a posée et quand. `backup.read_key` est un geste **notifié** (il garde de quoi ouvrir des archives qui ne sont pas les nôtres) ; `GET /v1/backup/read-keys` en liste les identifiants (jamais la clé) ;
+  `DELETE /v1/backup/read-keys/{id}` la retire, gardé aussi (`backup.read_key_remove`, non notifié : c'est réduire un accès).
+- **Une clé gardée se retrouve toute seule** : sans `read_key`, chaque clé gardée est essayée contre `.verif` puis contre le manifeste ; la première qui l'ouvre sert, et le contrôle dit laquelle (son identifiant) et d'où elle vient (saisie, gardée, coffre).
+- **L'identité et les coches** : la règle est celle de A — reprise si aucun Spark de ce registre ne porte l'identité, sinon copie. Un Spark qui vient d'une autre Forge n'a **aucune génération dans CE registre** : ses instantanés sont « non sauvegardés » jusqu'à la première génération de cette
+  Forge, qui n'est **pas** demandée d'office (un export de plusieurs Gio juste après un import est une surprise de charge). Le rapport le dit.
+- **Une Forge qui récupère de la Forge d'un autre** ne compare pas les versions d'Incus et de ZFS autrement : R4 reste un avertissement.
+
 **Réalisé (SPK-166, livraisons A — le noyau — et B — l'extérieur)** : `sparkd/sauvegarde_recuperation.py`, la migration 030 (`backup_recovery`, SCHEMA §8 bis), `POST /v1/backup/recover/preview`, `POST /v1/backup/recover`,
 `GET /v1/backup/recoveries/{id}`, et `Incus.unset_instance_config`. Ce que le code fait, tel que prouvé contre un vrai MinIO et le double d'Incus (`tests/test_sauvegarde_recuperation.py`, 31 preuves, dont une mutation par
 décision : retirer l'effacement de la MAC, la comparaison de l'empreinte, le retour à l'instantané, la reprise de l'identité, le rechiffrement des secrets, l'arrêt final, le nettoyage des proxys ou des NIC de l'original, la réécriture d'`eth0`,
