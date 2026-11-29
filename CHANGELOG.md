@@ -13,6 +13,10 @@
   si la restauration échoue, et le dit s'il ne peut pas la reposer. Prouvé par la forme des requêtes ; **pas encore sur un Incus réel** (action humaine : `make forge-vm`). OP-61.
 
 ### Ajouté
+- **SPK-166 (livraison C) — récupérer depuis la sauvegarde d'une AUTRE Forge du même bucket.** Migration 031. `forge_uid` + `spark_id` (+ `generation`) désignent la source ; le dossier est **retrouvé par liste** (aucune clé d'objet composée d'un texte non reconnu). Le contrôle
+  **R2 — la clé** passe avant le manifeste : la clé de cette Forge, ou celle d'une autre — **saisie** (`read_key`) ou **gardée** — est comparée à `cles/<id>.verif`, rien d'autre n'est lu tant qu'elle ne passe pas (les contrôles sont maintenant R1 à R11). La clé saisie n'est **écrite nulle part** (le registre ne retient que
+  son identifiant). La **garder comme clé de lecture** est une coche explicite qui exige le mot de passe de garde (`403` d'abord ; rien n'est gardé si la clé ne passe pas), chiffrée par le coffre, notifiée (`backup.read_key`) ; `GET`/`DELETE /v1/backup/read-keys`. Prouvé avec deux Forges réelles qui partagent un MinIO : la Forge neuve
+  récupère `crm` avec la seule clé de l'autre. OP-62.
 - **SPK-166 (livraison B) — la récupération rétablit l'extérieur du Spark.** Réseaux privés, routes, ports publiés (internet et liens privés) et protection, **dans l'ordre des dépendances et par les fonctions du geste ordinaire**
   (`attach`, `declare` puis une réconciliation de Caddy, `publish` puis une application des devices) ; **un conflit est nommé et jamais résolu** — « le domaine X est déjà routé vers le Spark Y », « le port N est déjà publié vers le Spark Y »,
   « le réseau Z n'existe pas sur cette Forge » (jamais créé) — et le contrôle **R10** de l'aperçu le dit avant le geste ; une route que Caddy refuse reste enregistrée, dite « non appliquée ». **L'instance importée est purgée de la

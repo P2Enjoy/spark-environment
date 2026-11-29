@@ -3307,6 +3307,7 @@ def create_app(config: Config) -> FastAPI:
             with registry() as connection:
                 return recovery_service.apercu(connection, app.state.incus, _cle_de_forge(), str(corps.get("spark_id") or ""),
                                                generation=corps.get("generation"), snapshot=corps.get("snapshot"), name=corps.get("name"),
+                                               forge_uid=corps.get("forge_uid"), read_key=corps.get("read_key"),
                                                ports_reserves=app.state.config.reserved_ports)
         except recovery_service.RecuperationError as erreur:
             raise _refus_recuperation(erreur) from erreur
@@ -3323,21 +3324,43 @@ def create_app(config: Config) -> FastAPI:
                 demande = recovery_service.demander(connection, app.state.incus, _cle_de_forge(), str(corps.get("spark_id") or ""),
                                                     audit_service.current_actor()[0], generation=corps.get("generation"),
                                                     snapshot=corps.get("snapshot"), name=corps.get("name"),
+                                                    forge_uid=corps.get("forge_uid"), read_key=corps.get("read_key"),
+                                                    keep_read_key=bool(corps.get("keep_read_key")), password=str(corps.get("password") or ""),
                                                     ports_reserves=app.state.config.reserved_ports)
         except recovery_service.RecuperationError as erreur:
             raise _refus_recuperation(erreur) from erreur
+        except cible_service.CibleError as erreur:
+            raise _refus_sauvegarde(erreur) from erreur
         cle_brute = _cle_de_forge()
+        cle_saisie = corps.get("read_key")          # en MÉMOIRE seulement : jamais écrite, ni au registre ni au journal
 
         def travail() -> None:
             connexion = connect(config.database)
             try:
                 recovery_service.derouler(connexion, app.state.incus, cle_brute, demande["id"], caddy=app.state.caddy,
-                                          ports_reserves=app.state.config.reserved_ports)
+                                          ports_reserves=app.state.config.reserved_ports, read_key=cle_saisie)
             finally:
                 connexion.close()
 
         threading.Thread(target=travail, name="sparkd-recuperation", daemon=True).start()
         return demande
+
+    @app.get("/v1/backup/read-keys", tags=["sauvegarde externe"])
+    def list_backup_read_keys() -> dict:
+        """Les clés de lecture gardées (SPK-166, §67.11) : leur IDENTIFIANT, qui les a gardées, quand. **Jamais la clé.**"""
+        with registry() as connection:
+            return {"keys": recovery_service.cles_de_lecture(connection)}
+
+    @app.delete("/v1/backup/read-keys/{ident}", tags=["sauvegarde externe"])
+    def remove_backup_read_key(ident: str, body: dict = Body(default={})) -> dict:
+        """Retire une clé de lecture. Gardé par le mot de passe de la sauvegarde (`403`) ; `404` si elle n'est pas gardée. Journalisé, non notifié : c'est réduire un accès."""
+        try:
+            with registry() as connection:
+                return recovery_service.retirer_une_cle(connection, ident, str((body or {}).get("password") or ""), audit_service.current_actor()[0])
+        except recovery_service.RecuperationError as erreur:
+            raise _refus_recuperation(erreur) from erreur
+        except cible_service.CibleError as erreur:
+            raise _refus_sauvegarde(erreur) from erreur
 
     @app.get("/v1/backup/recoveries/{ident}", tags=["sauvegarde externe"])
     def read_backup_recovery(ident: str) -> dict:

@@ -25,6 +25,7 @@ import re
 import sqlite3
 import threading
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from secrets import token_hex
 from typing import Any
@@ -65,6 +66,28 @@ def _ligne(code: str, titre: str, etat: str, message: str, remede: str = "") -> 
 # --- les contrôles : rien n'est écrit -------------------------------------------------------------------------------------------------
 
 
+_GRAMMAIRE_FORGE = re.compile(r"^[0-9a-f]{32}$")
+_GRAMMAIRE_SPARK = re.compile(r"^[0-9a-f]{8,64}$")
+_GRAMMAIRE_GENERATION = re.compile(r"^g[0-9]{8}T[0-9]{6}Z-[0-9a-f]{6}$")
+
+
+@dataclass
+class Source:
+    """D'où vient la récupération : la Forge, la génération, les clés d'objets, la clé qui ouvre — et le client S3 qui lit. **`cle` ne sort jamais de la mémoire.**"""
+
+    forge_uid: str
+    propre: bool
+    generation_id: str
+    manifest_key: str
+    export_key: str
+    cle: bytes
+    cle_id: str
+    cle_origine: str            # « coffre » · « saisie » · « gardée »
+    client: Any
+    reglages: s3.Reglages
+    manifeste: dict
+
+
 def _generation(connection: sqlite3.Connection, uid: str, spark_id: str, generation: str | None) -> sqlite3.Row:
     lignes = connection.execute(
         "SELECT * FROM backup_generation WHERE spark_id = ? AND forge_uid = ? AND origin = 'locale' AND state = 'validee' ORDER BY rowid DESC",
@@ -78,70 +101,197 @@ def _generation(connection: sqlite3.Connection, uid: str, spark_id: str, generat
     return lignes[0]
 
 
-def _manifeste(connection: sqlite3.Connection, cle_forge: bytes, g: sqlite3.Row, client_factory, ca_bundle) -> tuple[dict, Any, s3.Reglages, bytes]:
-    l = connection.execute("SELECT * FROM backup_target WHERE id = 1").fetchone()
-    cle = cible._cle_de_sauvegarde(l, cle_forge)
-    reglages = cible._reglages(l, cle_forge)
-    client = (client_factory or (lambda r: s3.creer_client(r, ca_bundle=ca_bundle)))(reglages)
-    brut = client.get_object(Bucket=reglages.bucket, Key=g["manifest_key"])["Body"].read()
-    clair = io.BytesIO()
-    chiffrement.dechiffrer_flux(cle, "manifeste", g["id"], io.BytesIO(brut), clair)
-    return fiche.lire_manifeste(clair.getvalue()), client, reglages, cle
+def _lister(client, bucket: str, prefixe: str, *, delimiteur: str | None = None):
+    jeton = None
+    while True:
+        demande = {"Bucket": bucket, "Prefix": prefixe, **({"Delimiter": delimiteur} if delimiteur else {}), **({"ContinuationToken": jeton} if jeton else {})}
+        page = client.list_objects_v2(**demande)
+        yield page
+        if not page.get("IsTruncated"):
+            return
+        jeton = page.get("NextContinuationToken")
 
 
-def apercu(connection: sqlite3.Connection, incus, cle_forge: bytes, spark_id: str, *, generation: str | None = None, snapshot: str | None = None,
-           name: str | None = None, client_factory: Callable[[s3.Reglages], Any] | None = None, ca_bundle: str | None = None,
-           metadata_margin: int = DEFAULT_METADATA_MARGIN, ports_reserves: tuple[int, ...] = ()) -> dict:
-    """Les CONTRÔLES (§67.11, temps 1) — rien n'est écrit, nulle part : ni registre, ni Incus, ni S3. Rend `ok`, chaque ligne, et le plan.
+def _chez_une_autre_forge(client, reglages: s3.Reglages, forge_uid: str, spark_id: str, generation: str | None) -> tuple[str, str, str]:
+    """La génération d'un Spark écrit par UNE AUTRE Forge, retrouvée par LISTE : `(identifiant, clé du manifeste, clé de l'export)`.
 
-    Lève `Introuvable` (404) quand il n'y a rien à récupérer. Un contrôle qui échoue n'est pas une exception : c'est une ligne `echec` — l'écran
-    les montre toutes, pas seulement la première (corriger une demande pour se heurter à la suivante est une perte de temps évitable).
+    Aucune clé d'objet n'est composée d'un texte du client : `forge_uid` et `spark_id` sont validés par leur grammaire, puis le dossier est RETROUVÉ dans ce que le S3 liste.
+    Une génération n'existe que si son manifeste ET son export sont là (§67.2) ; sans `generation`, la plus grande.
     """
-    uid = cible.forge_uid(connection)
-    g = _generation(connection, uid, spark_id, generation)
-    lignes: list[dict] = []
-    plan: dict = {"generation": g["id"], "source_spark_id": spark_id, "snapshot": snapshot}
+    if not _GRAMMAIRE_FORGE.match(forge_uid or ""):
+        raise RecuperationError("L'identifiant de Forge n'est pas valable : 32 caractères hexadécimaux (minuscules) sont attendus.")
+    if not _GRAMMAIRE_SPARK.match(spark_id or ""):
+        raise RecuperationError("L'identifiant de Spark n'est pas valable : des caractères hexadécimaux sont attendus.")
+    if generation is not None and not _GRAMMAIRE_GENERATION.match(generation):
+        raise RecuperationError("L'identifiant de génération n'est pas valable (gAAAAMMJJTHHMMSSZ-xxxxxx attendu).")
+    base = f"{reglages.racine()}forges/{forge_uid}/sparks/"
+    dossier = None
+    for page in _lister(client, reglages.bucket, base, delimiteur="/"):
+        for c in page.get("CommonPrefixes", []):
+            nom = c["Prefix"][len(base):].rstrip("/")
+            if nom.endswith(f"--{spark_id}"):
+                dossier = c["Prefix"]
+    if dossier is None:
+        raise Introuvable("Cette Forge n'a aucune sauvegarde de ce Spark dans ce bucket : il n'y a rien à récupérer.")
+    gens: dict[str, set[str]] = {}
+    for page in _lister(client, reglages.bucket, dossier):
+        for o in page.get("Contents", []):
+            rel = o["Key"][len(dossier):].split("/")
+            if len(rel) == 2 and rel[1] in ("export.enc", "manifeste.enc"):
+                gens.setdefault(rel[0], set()).add(rel[1])
+    completes = sorted(g for g, f in gens.items() if f == {"export.enc", "manifeste.enc"})
+    if generation is not None:
+        if generation not in completes:
+            raise Introuvable(f"La sauvegarde « {generation} » n'est pas complète (manifeste et export) chez cette Forge, ou n'existe pas.")
+        choisie = generation
+    elif completes:
+        choisie = completes[-1]
+    else:
+        raise Introuvable("Aucune sauvegarde complète de ce Spark chez cette Forge : il n'y a rien à récupérer.")
+    return choisie, f"{dossier}{choisie}/manifeste.enc", f"{dossier}{choisie}/export.enc"
 
-    etat = connection.execute("SELECT state FROM backup_target WHERE id = 1").fetchone()["state"]
+
+def _cles_candidates(connection: sqlite3.Connection, cle_forge: bytes, lue: bytes | None) -> list[tuple[bytes, str]]:
+    """Les clés à essayer pour une AUTRE Forge : celle qu'on vient de taper, sinon les clés de lecture gardées. `(clé, origine)`."""
+    if lue is not None:
+        return [(lue, "saisie")]
+    gardees = []
+    for r in connection.execute("SELECT id, key_enc FROM backup_read_key ORDER BY created_at, id"):
+        try:
+            gardees.append((bytes.fromhex(environnement.dechiffrer(cle_forge, f"backup:read-key:{r['id']}", r["key_enc"])), "gardée"))
+        except Exception:  # noqa: BLE001 — une clé gardée illisible (clé de Forge changée) n'empêche pas d'essayer les autres
+            continue
+    return gardees
+
+
+def _passe_verif(client, reglages: s3.Reglages, cle: bytes) -> bool:
+    """`cles/<id>.verif` : l'identifiant est une empreinte de la clé SEULE ; le bloc existe-t-il, et s'ouvre-t-il avec elle ? Rien d'autre n'est téléchargé."""
+    try:
+        bloc = client.get_object(Bucket=reglages.bucket, Key=f"{reglages.racine()}cles/{chiffrement.identifiant_de_cle(cle)}.verif")["Body"].read()
+    except Exception:  # noqa: BLE001 — absent, refusé ou injoignable : cette clé n'est pas celle d'une archive de ce bucket, pour ce qu'on peut en savoir
+        return False
+    return chiffrement.verifier_bloc(cle, bloc)
+
+
+def _ouvrir_le_manifeste(client, reglages: s3.Reglages, cle_du_manifeste: str, generation_id: str, cle: bytes) -> dict:
+    brut = client.get_object(Bucket=reglages.bucket, Key=cle_du_manifeste)["Body"].read()
+    clair = io.BytesIO()
+    chiffrement.dechiffrer_flux(cle, "manifeste", generation_id, io.BytesIO(brut), clair)
+    return fiche.lire_manifeste(clair.getvalue())
+
+
+def _controler(connection: sqlite3.Connection, incus, cle_forge: bytes, spark_id: str, *, forge_uid: str | None = None, generation: str | None = None,
+               snapshot: str | None = None, name: str | None = None, read_key: str | None = None, client_factory=None, ca_bundle=None,
+               metadata_margin: int = DEFAULT_METADATA_MARGIN, ports_reserves: tuple[int, ...] = ()) -> tuple[dict, Source | None]:
+    """Les contrôles ET, quand ils ont pu aller jusqu'au manifeste, la SOURCE (avec sa clé, en mémoire). Rien n'est écrit."""
+    uid = cible.forge_uid(connection)
+    propre = forge_uid is None or forge_uid == uid
+    lignes: list[dict] = []
+    plan: dict = {"source_spark_id": spark_id, "snapshot": snapshot, "source_forge_uid": uid if propre else forge_uid}
+
+    l = connection.execute("SELECT * FROM backup_target WHERE id = 1").fetchone()
+    etat = l["state"]
     if etat in ("saine", "degradee"):
         lignes.append(_ligne("R1", "Destination", OK if etat == "saine" else AVERTISSEMENT,
                              "La destination répond." if etat == "saine" else "La destination est dégradée : la lecture peut échouer.",
                              "" if etat == "saine" else "Voir l'état de la destination (onglet Sauvegarde)."))
     else:
         lignes.append(_ligne("R1", "Destination", ECHEC, f"La destination n'est pas utilisable (état : {etat}).", "Rétablir la destination (onglet Sauvegarde)."))
-        return _rendre(lignes, plan)
+        return _rendre(lignes, plan), None
 
+    reglages = cible._reglages(l, cle_forge)
+    client = (client_factory or (lambda r: s3.creer_client(r, ca_bundle=ca_bundle)))(reglages)
+
+    # --- la génération : au registre pour cette Forge ; retrouvée par liste pour une autre
     try:
-        manifeste, client, reglages, cle = _manifeste(connection, cle_forge, g, client_factory, ca_bundle)
-    except Exception as erreur:  # noqa: BLE001 — chaque cause a sa ligne ; rien n'est avalé
-        message = ("Le manifeste ne s'ouvre pas avec la clé de sauvegarde de cette Forge : la clé a changé, ou l'objet est altéré."
-                   if isinstance(erreur, (chiffrement.ErreurDechiffrement, fiche.FicheError))
-                   else f"Le S3 n'a pas répondu : {s3.caviarder(erreur, None)}")
-        lignes.append(_ligne("R2", "Manifeste", ECHEC, message, "Lancer « Vérifier » sur cette sauvegarde, puis choisir une autre génération."))
-        return _rendre(lignes, plan)
-    if manifeste["generation_id"] != g["id"]:
-        lignes.append(_ligne("R2", "Manifeste", ECHEC, f"Le manifeste nomme une autre génération ({manifeste['generation_id']}) que celle demandée.", "Choisir une autre génération."))
-        return _rendre(lignes, plan)
-    lignes.append(_ligne("R2", "Manifeste", OK, "Le manifeste est présent, s'ouvre avec la clé de sauvegarde et se lit."))
+        if propre:
+            g = _generation(connection, uid, spark_id, generation)
+            ident, cle_manifeste, cle_export = g["id"], g["manifest_key"], g["export_key"]
+        else:
+            ident, cle_manifeste, cle_export = _chez_une_autre_forge(client, reglages, forge_uid, spark_id, generation)
+    except RecuperationError:
+        raise
+    except Exception as erreur:  # noqa: BLE001 — le S3 ne répond pas
+        lignes.append(_ligne("R2", "Clé", ECHEC, f"Le S3 n'a pas répondu : {s3.caviarder(erreur, None)}", "Réessayer, ou vérifier la destination."))
+        return _rendre(lignes, plan), None
+    plan["generation"] = ident
+
+    # --- R2 : la clé, AVANT de lire le manifeste (§67.11)
+    if propre:
+        cle = cible._cle_de_sauvegarde(l, cle_forge)
+        if cle is None:
+            lignes.append(_ligne("R2", "Clé", ECHEC, "Cette Forge n'a pas de clé de sauvegarde au coffre.", "Configurer la destination (onglet Sauvegarde)."))
+            return _rendre(lignes, plan), None
+        candidates = [(cle, "coffre")]
+        lignes.append(_ligne("R2", "Clé", OK, f"La clé de sauvegarde de cette Forge est au coffre (« {chiffrement.identifiant_de_cle(cle)} »)."))
+    else:
+        try:
+            lue = chiffrement.lire_cle(read_key) if read_key else None
+        except chiffrement.CleInvalide as erreur:
+            lignes.append(_ligne("R2", "Clé", ECHEC, str(erreur), "Retaper la clé de sauvegarde de cette Forge : celle que la personne a gardée ailleurs."))
+            return _rendre(lignes, plan), None
+        candidates = _cles_candidates(connection, cle_forge, lue)
+        if not candidates:
+            lignes.append(_ligne("R2", "Clé", ECHEC, "La clé de sauvegarde de cette Forge n'est pas connue de celle-ci : aucune clé n'a été donnée, et aucune clé de lecture n'est gardée.",
+                                 "Retaper la clé gardée ailleurs ; elle peut être gardée comme clé de lecture, avec le mot de passe de garde."))
+            return _rendre(lignes, plan), None
+        passent = [(c, o) for c, o in candidates if _passe_verif(client, reglages, c)]
+        if not passent:
+            lignes.append(_ligne("R2", "Clé", ECHEC,
+                                 "Aucune archive de ce bucket n'a été chiffrée avec cette clé." if lue is not None
+                                 else "Aucune des clés de lecture gardées n'est celle d'une archive de ce bucket.",
+                                 "Vérifier la clé : celle de la Forge qui a écrit, pas celle de cette Forge."))
+            return _rendre(lignes, plan), None
+        candidates = passent
+        lignes.append(_ligne("R2", "Clé", OK, f"La clé « {chiffrement.identifiant_de_cle(candidates[0][0])} » ({candidates[0][1]}) est celle d'archives de ce bucket."
+                             if len(candidates) == 1 else f"{len(candidates)} clés sont celles d'archives de ce bucket ; la première qui ouvre le manifeste sert."))
+
+    # --- R3 : le manifeste
+    manifeste, retenue = None, None
+    try:
+        for cle, origine in candidates:
+            try:
+                manifeste = _ouvrir_le_manifeste(client, reglages, cle_manifeste, ident, cle)
+                retenue = (cle, origine)
+                break
+            except (chiffrement.ErreurDechiffrement, fiche.FicheError):
+                continue
+    except Exception as erreur:  # noqa: BLE001 — le S3 ne répond pas
+        lignes.append(_ligne("R3", "Manifeste", ECHEC, f"Le S3 n'a pas répondu : {s3.caviarder(erreur, None)}", "Réessayer, ou lancer « Vérifier » sur cette sauvegarde."))
+        return _rendre(lignes, plan), None
+    if manifeste is None:
+        lignes.append(_ligne("R3", "Manifeste", ECHEC,
+                             "Le manifeste ne s'ouvre avec la clé de sauvegarde de cette Forge : la clé a changé, ou l'objet est altéré." if propre
+                             else "Le manifeste ne s'ouvre avec aucune clé connue : la clé n'est pas celle de cette génération (une Forge peut avoir changé de clé), ou l'objet est altéré.",
+                             "Lancer « Vérifier » sur cette sauvegarde, puis choisir une autre génération."))
+        return _rendre(lignes, plan), None
+    if manifeste["generation_id"] != ident:
+        lignes.append(_ligne("R3", "Manifeste", ECHEC, f"Le manifeste nomme une autre génération ({manifeste['generation_id']}) que celle demandée.", "Choisir une autre génération."))
+        return _rendre(lignes, plan), None
+    lignes.append(_ligne("R3", "Manifeste", OK, "Le manifeste est présent, s'ouvre avec la clé et se lit."))
+    plan["key_id"] = chiffrement.identifiant_de_cle(retenue[0])
+    plan["key_origin"] = retenue[1]
+    source = Source(forge_uid=uid if propre else forge_uid, propre=propre, generation_id=ident, manifest_key=cle_manifeste, export_key=cle_export,
+                    cle=retenue[0], cle_id=plan["key_id"], cle_origine=retenue[1], client=client, reglages=reglages, manifeste=manifeste)
 
     infos = (incus.server_info().get("environment") or {})
     ici = (str(infos.get("server_version") or ""), str(infos.get("storage_version") or ""))
     voulu = (manifeste["versions"].get("incus"), manifeste["versions"].get("zfs"))
     if all(ici) and (ici[0] != voulu[0] or ici[1] != voulu[1]):
-        lignes.append(_ligne("R3", "Versions", AVERTISSEMENT, f"La sauvegarde a été faite avec Incus {voulu[0]} et ZFS {voulu[1]} ; cette Forge a Incus {ici[0]} et ZFS {ici[1]}.",
+        lignes.append(_ligne("R4", "Versions", AVERTISSEMENT, f"La sauvegarde a été faite avec Incus {voulu[0]} et ZFS {voulu[1]} ; cette Forge a Incus {ici[0]} et ZFS {ici[1]}.",
                              "Un export optimisé ne se restaure que sur un pool du même pilote : l'import peut échouer."))
     else:
-        lignes.append(_ligne("R3", "Versions", OK, "Les versions d'Incus et de ZFS sont celles de la sauvegarde, ou non comparables."))
+        lignes.append(_ligne("R4", "Versions", OK, "Les versions d'Incus et de ZFS sont celles de la sauvegarde, ou non comparables."))
 
     instantanes = [i["name"] for i in manifeste["snapshots"]]
     if snapshot is None:
-        lignes.append(_ligne("R4", "Instantané", INFORMATION, "L'état au moment de la sauvegarde, avec tous ses instantanés."))
+        lignes.append(_ligne("R5", "Instantané", INFORMATION, "L'état au moment de la sauvegarde, avec tous ses instantanés."))
     elif snapshot not in instantanes:
-        lignes.append(_ligne("R4", "Instantané", ECHEC, f"L'instantané « {snapshot} » n'est pas dans cette sauvegarde.", f"Choisir parmi : {', '.join(instantanes) or 'aucun'}."))
+        lignes.append(_ligne("R5", "Instantané", ECHEC, f"L'instantané « {snapshot} » n'est pas dans cette sauvegarde.", f"Choisir parmi : {', '.join(instantanes) or 'aucun'}."))
     else:
         plus_recents = instantanes[instantanes.index(snapshot) + 1:]
         plan["left_on_s3"] = plus_recents
-        lignes.append(_ligne("R4", "Instantané", INFORMATION if not plus_recents else AVERTISSEMENT,
+        lignes.append(_ligne("R5", "Instantané", INFORMATION if not plus_recents else AVERTISSEMENT,
                              f"La copie sera ramenée à « {snapshot} »." + (f" Les instantanés plus récents ({', '.join(plus_recents)}) ne seront PAS dans la copie : ils restent sur le S3." if plus_recents else "")))
 
     specification = manifeste["fiche"]["spark"]
@@ -162,19 +312,19 @@ def apercu(connection: sqlite3.Connection, incus, cle_forge: bytes, spark_id: st
                 erreur_nom = f"Une instance Incus nommée « {nom} » existe déjà."
         except IncusError as e:
             erreur_nom = f"Incus ne répond pas : {e}"
-    lignes.append(_ligne("R5", "Nom", ECHEC if erreur_nom else OK, erreur_nom or f"Le Spark sera « {nom} ».", "Choisir un autre nom." if erreur_nom else ""))
-    lignes.append(_ligne("R6", "Identité", INFORMATION,
+    lignes.append(_ligne("R6", "Nom", ECHEC if erreur_nom else OK, erreur_nom or f"Le Spark sera « {nom} ».", "Choisir un autre nom." if erreur_nom else ""))
+    lignes.append(_ligne("R7", "Identité", INFORMATION,
                          "Le Spark reprend son identité d'origine : ses sauvegardes redeviennent son historique, et ses instantanés leurs coches." if identite == "reprise"
                          else "Un Spark de cette identité existe déjà : la récupération est une COPIE, avec une identité neuve et sans coche ; la MAC d'`eth0` sera effacée pour que la copie démarre."))
 
     mode = specification["cpu_mode"]
     if mode in ("dedicated", "shared-pinned"):
-        lignes.append(_ligne("R7", "Admission", ECHEC, f"Le mode CPU « {mode} » (cœurs dédiés) n'est pas encore récupérable par cette version.", "À venir : l'attribution des cœurs est à refaire par l'admission."))
+        lignes.append(_ligne("R8", "Admission", ECHEC, f"Le mode CPU « {mode} » (cœurs dédiés) n'est pas encore récupérable par cette version.", "À venir : l'attribution des cœurs est à refaire par l'admission."))
     else:
         decision = admit(connection, Request(cpu_mode=mode, memory_bytes=specification["memory_reservation_bytes"], network_bps=specification["network_reservation_bps"],
                                              storage_bytes=specification["storage_bytes"], cpu_reservation=specification["cpu_reservation"],
                                              cpu_max=specification["cpu_max"], cpu_cores=specification["cpu_cores"]), metadata_margin)
-        lignes.append(_ligne("R7", "Admission", OK if decision else ECHEC,
+        lignes.append(_ligne("R8", "Admission", OK if decision else ECHEC,
                              "Les ressources de la fiche tiennent dans ce qui reste." if decision else decision.reason,
                              "" if decision else "Libérer des ressources : un Spark dont le quota dépasse la capacité restante est refusé, pas écourté."))
 
@@ -182,13 +332,27 @@ def apercu(connection: sqlite3.Connection, incus, cle_forge: bytes, spark_id: st
     libre = bool(adresse_origine) and addressing.is_managed(adresse_origine) and not connection.execute(
         "SELECT 1 FROM spark WHERE ipv4_address = ?", (adresse_origine,)).fetchone()
     plan["address"] = adresse_origine if libre else None
-    lignes.append(_ligne("R8", "Adresse", INFORMATION, f"L'adresse d'origine ({adresse_origine}) est reprise." if libre
+    lignes.append(_ligne("R9", "Adresse", INFORMATION, f"L'adresse d'origine ({adresse_origine}) est reprise." if libre
                          else "L'adresse d'origine n'est plus libre ou n'est pas gérée : une nouvelle sera attribuée, et le rapport la dira."))
-    lignes.append(_ligne("R9", "Espace de travail", INFORMATION, "L'import se fait en flux, sans passer par le disque de `sparkd` ; l'espace de la cellule est celui de son pool."))
+    lignes.append(_ligne("R10", "Espace de travail", INFORMATION, "L'import se fait en flux, sans passer par le disque de `sparkd` ; l'espace de la cellule est celui de son pool."))
     lignes.append(_controle_de_l_exterieur(connection, manifeste["fiche"], ports_reserves))
     plan["spark"] = {k: specification[k] for k in ("name", "image", "cpu_mode", "memory_reservation_bytes", "storage_bytes")}
     plan["snapshots"] = instantanes
-    return _rendre(lignes, plan)
+    return _rendre(lignes, plan), source
+
+
+
+
+def apercu(connection: sqlite3.Connection, incus, cle_forge: bytes, spark_id: str, *, generation: str | None = None, snapshot: str | None = None,
+           name: str | None = None, forge_uid: str | None = None, read_key: str | None = None, client_factory: Callable[[s3.Reglages], Any] | None = None,
+           ca_bundle: str | None = None, metadata_margin: int = DEFAULT_METADATA_MARGIN, ports_reserves: tuple[int, ...] = ()) -> dict:
+    """Les CONTRÔLES (§67.11, temps 1) — rien n'est écrit, nulle part : ni registre, ni Incus, ni S3, ni journal. Rend `ok`, chaque ligne, et le plan.
+
+    Lève `Introuvable` (404) quand il n'y a rien à récupérer. Un contrôle qui échoue n'est pas une exception : c'est une ligne `echec` — l'écran
+    les montre toutes, pas seulement la première (corriger une demande pour se heurter à la suivante est une perte de temps évitable).
+    """
+    return _controler(connection, incus, cle_forge, spark_id, forge_uid=forge_uid, generation=generation, snapshot=snapshot, name=name, read_key=read_key,
+                      client_factory=client_factory, ca_bundle=ca_bundle, metadata_margin=metadata_margin, ports_reserves=ports_reserves)[0]
 
 
 def _rendre(lignes: list[dict], plan: dict) -> dict:
@@ -199,17 +363,25 @@ def _rendre(lignes: list[dict], plan: dict) -> dict:
 
 
 def demander(connection: sqlite3.Connection, incus, cle_forge: bytes, spark_id: str, acteur: str | None, *, generation: str | None = None,
-             snapshot: str | None = None, name: str | None = None, client_factory=None, ca_bundle=None,
-             metadata_margin: int = DEFAULT_METADATA_MARGIN, ports_reserves: tuple[int, ...] = ()) -> dict:
-    """Rejoue les MÊMES contrôles que l'aperçu (l'écran n'est qu'une aide), puis pose la récupération `en_cours`. Rend `{id, plan}`.
+             snapshot: str | None = None, name: str | None = None, forge_uid: str | None = None, read_key: str | None = None, keep_read_key: bool = False,
+             password: str = "", client_factory=None, ca_bundle=None, metadata_margin: int = DEFAULT_METADATA_MARGIN,
+             ports_reserves: tuple[int, ...] = ()) -> dict:
+    """Rejoue les MÊMES contrôles que l'aperçu (l'écran n'est qu'une aide), puis pose la récupération `en_cours`. Rend `{id, plan, lines}`.
 
     `422` si un contrôle échoue (les lignes dans l'exception) ; `409` si une génération ou une autre récupération court — le lien et le disque sont tenus.
+
+    **Garder la clé saisie comme clé de lecture** (`keep_read_key`) est une coche explicite qui exige le mot de passe de garde, contrôlé AVANT tout (`MotDePasseRefuse`,
+    `403`) : rien n'est gardé sans lui, et rien n'est gardé si la clé ne passe pas les contrôles. La clé saisie n'est écrite NULLE PART — ni registre, ni journal.
     """
-    verdict = apercu(connection, incus, cle_forge, spark_id, generation=generation, snapshot=snapshot, name=name, client_factory=client_factory,
-                     ca_bundle=ca_bundle, metadata_margin=metadata_margin, ports_reserves=ports_reserves)
+    if keep_read_key:
+        cible.controler_mot(connection, password)
+    verdict, source = _controler(connection, incus, cle_forge, spark_id, forge_uid=forge_uid, generation=generation, snapshot=snapshot, name=name, read_key=read_key,
+                                 client_factory=client_factory, ca_bundle=ca_bundle, metadata_margin=metadata_margin, ports_reserves=ports_reserves)
     if not verdict["ok"]:
         echecs = "; ".join(l["message"] for l in verdict["lines"] if l["etat"] == ECHEC)
         raise RecuperationError(f"La récupération est refusée : {echecs}", verdict["lines"])
+    if keep_read_key and (source.propre or source.cle_origine != "saisie"):
+        raise RecuperationError("Il n'y a rien à garder : la clé de cette Forge est déjà au coffre, ou la clé qui a servi est déjà une clé de lecture gardée.", verdict["lines"])
     if connection.execute("SELECT 1 FROM backup_generation WHERE state = 'en_cours' LIMIT 1").fetchone():
         raise Occupee("Une sauvegarde est en cours : elle tient le lien et le disque. Attendre qu'elle finisse avant de récupérer.")
     if connection.execute("SELECT 1 FROM backup_job WHERE kind = 'verification_profonde' AND state = 'en_cours' LIMIT 1").fetchone():
@@ -219,19 +391,55 @@ def demander(connection: sqlite3.Connection, incus, cle_forge: bytes, spark_id: 
     try:
         with transaction(connection):
             connection.execute(
-                "INSERT INTO backup_recovery (id, spark_id, source_spark_id, generation_id, spark_name, snapshot, state, step, requested_by, requested_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, 'en_cours', 'controles', ?, ?)",
-                (ident, spark_id if plan["identity"] == "reprise" else "", spark_id, plan["generation"], plan["name"], snapshot, acteur, _iso()))
+                "INSERT INTO backup_recovery (id, spark_id, source_spark_id, generation_id, spark_name, snapshot, state, step, requested_by, requested_at,"
+                " source_forge_uid, source_key_id) VALUES (?, ?, ?, ?, ?, ?, 'en_cours', 'controles', ?, ?, ?, ?)",
+                (ident, spark_id if plan["identity"] == "reprise" else "", spark_id, plan["generation"], plan["name"], snapshot, acteur, _iso(),
+                 source.forge_uid, source.cle_id))
             # Le GESTE humain : il rend des accès (les clés SSH de la fiche) et pose un Spark — comme `sshkey.grant`, il est notifié (§67.9).
             audit.record(connection, acteur, "backup.recover", "ok",
-                         f"La récupération de « {plan['name']} » depuis la sauvegarde {plan['generation']} a été demandée"
+                         f"La récupération de « {plan['name']} » depuis la sauvegarde {plan['generation']}"
+                         f"{'' if source.propre else ' d’une autre Forge'} a été demandée"
                          f" ({'identité d’origine reprise' if plan['identity'] == 'reprise' else 'copie, identité neuve'}"
                          f"{', ramenée à l’instantané « ' + snapshot + ' »' if snapshot else ''}).",
                          target_type="spark", target_id=spark_id,
-                         payload={"generation": plan["generation"], "snapshot": snapshot, "identite": plan["identity"], "nom": plan["name"]})
+                         payload={"generation": plan["generation"], "snapshot": snapshot, "identite": plan["identity"], "nom": plan["name"],
+                                  "forge": source.forge_uid, "cle": source.cle_id})
+            if keep_read_key:
+                _garder_la_cle(connection, cle_forge, source.cle, source.forge_uid, acteur)
     except sqlite3.IntegrityError as erreur:
         raise Occupee("Une récupération est déjà en cours : on ne tient pas deux fois le lien et le disque.") from erreur
     return {"id": ident, "plan": plan, "lines": verdict["lines"]}
+
+
+# --- les clés de lecture : celles d'AUTRES Forges, gardées au coffre sur coche explicite ----------------------------------------------------------
+
+
+def _garder_la_cle(connection: sqlite3.Connection, cle_forge: bytes, cle: bytes, forge_uid: str, acteur: str | None) -> None:
+    ident = chiffrement.identifiant_de_cle(cle)
+    connection.execute("INSERT OR REPLACE INTO backup_read_key (id, key_enc, created_at, created_by) VALUES (?, ?, ?, ?)",
+                       (ident, environnement.chiffrer(cle_forge, f"backup:read-key:{ident}", cle.hex()), _iso(), acteur))
+    audit.record(connection, acteur, "backup.read_key", "ok",
+                 f"Une clé de lecture (« {ident} ») a été gardée au coffre : elle ouvre les archives de la Forge « {forge_uid} ».",
+                 target_type="forge", target_id="backup", payload={"cle": ident, "forge": forge_uid})
+
+
+def cles_de_lecture(connection: sqlite3.Connection) -> list[dict]:
+    """Les clés de lecture gardées : leur identifiant, qui, quand. **Jamais la clé.**"""
+    return [{"id": r["id"], "created_at": r["created_at"], "created_by": r["created_by"]}
+            for r in connection.execute("SELECT id, created_at, created_by FROM backup_read_key ORDER BY created_at, id")]
+
+
+def retirer_une_cle(connection: sqlite3.Connection, ident: str, mot: str, acteur: str | None) -> dict:
+    """Retire une clé de lecture. Gardé par le mot de passe (`MotDePasseRefuse`, `403`) ; `Introuvable` (`404`) si elle n'est pas gardée.
+    Ne notifie pas : c'est réduire un accès."""
+    cible.controler_mot(connection, mot)
+    with transaction(connection):
+        if not connection.execute("SELECT 1 FROM backup_read_key WHERE id = ?", (ident,)).fetchone():
+            raise Introuvable(f"Aucune clé de lecture « {ident} » n'est gardée.")
+        connection.execute("DELETE FROM backup_read_key WHERE id = ?", (ident,))
+        audit.record(connection, acteur, "backup.read_key_remove", "ok", f"La clé de lecture « {ident} » a été retirée du coffre.",
+                     target_type="forge", target_id="backup", payload={"cle": ident})
+    return {"removed": ident}
 
 
 def lire(connection: sqlite3.Connection, ident: str) -> dict | None:
@@ -242,7 +450,8 @@ def lire(connection: sqlite3.Connection, ident: str) -> dict | None:
     return {"id": r["id"], "state": r["state"], "step": r["step"], "spark": r["spark_name"], "spark_id": r["spark_id"] or None,
             "source_spark_id": r["source_spark_id"], "generation": r["generation_id"], "snapshot": r["snapshot"],
             "report": json.loads(r["report"]) if r["report"] else None, "error_cause": r["error_cause"], "error_message": r["error_message"],
-            "requested_by": r["requested_by"], "requested_at": r["requested_at"], "finished_at": r["finished_at"]}
+            "requested_by": r["requested_by"], "requested_at": r["requested_at"], "finished_at": r["finished_at"],
+            "source_forge_uid": r["source_forge_uid"], "source_key_id": r["source_key_id"]}
 
 
 def abandonner_celles_d_un_processus_mort(connection: sqlite3.Connection) -> int:
@@ -327,7 +536,7 @@ class _Tuyau:
 
 def derouler(connection: sqlite3.Connection, incus, cle_forge: bytes, ident: str, *, client_factory=None, ca_bundle=None,
              metadata_margin: int = DEFAULT_METADATA_MARGIN, progres: Callable[[str], None] | None = None, caddy=None,
-             ports_reserves: tuple[int, ...] = ()) -> dict:
+             ports_reserves: tuple[int, ...] = (), read_key: str | None = None) -> dict:
     """Le déroulé (§67.11, temps 2 à 7). Chaque étape défait ce qu'elle a fait si elle échoue, et dit où. Rend la récupération lue.
 
     Ne lève pas pour une panne d'Incus ou du S3 : une panne est UN RÉSULTAT — la récupération passe `echouee`, avec sa cause et son rapport.
@@ -376,14 +585,14 @@ def derouler(connection: sqlite3.Connection, incus, cle_forge: bytes, ident: str
     try:
         # --- 2. le registre d'abord (§14.2)
         etape("registre")
-        verdict = apercu(connection, incus, cle_forge, r["source_spark_id"], generation=r["generation_id"], snapshot=r["snapshot"], name=r["spark_name"],
-                         client_factory=client_factory, ca_bundle=ca_bundle, metadata_margin=metadata_margin, ports_reserves=ports_reserves)
+        verdict, source = _controler(connection, incus, cle_forge, r["source_spark_id"], forge_uid=r["source_forge_uid"], generation=r["generation_id"],
+                                     snapshot=r["snapshot"], name=r["spark_name"], read_key=read_key, client_factory=client_factory, ca_bundle=ca_bundle,
+                                     metadata_margin=metadata_margin, ports_reserves=ports_reserves)
         if not verdict["ok"]:
             return terminer("echouee", "controles", "Les contrôles ne passent plus : " + "; ".join(l["message"] for l in verdict["lines"] if l["etat"] == ECHEC))
         plan = verdict["plan"]
         contexte["plan"] = plan
-        g = connection.execute("SELECT * FROM backup_generation WHERE id = ?", (r["generation_id"],)).fetchone()
-        manifeste, client, reglages, cle = _manifeste(connection, cle_forge, g, client_factory, ca_bundle)
+        manifeste, client, reglages, cle = source.manifeste, source.client, source.reglages, source.cle
         specification = manifeste["fiche"]["spark"]
         nouvel_id = r["source_spark_id"] if plan["identity"] == "reprise" else token_hex(12)
         contexte["spark_id"] = nouvel_id
@@ -394,13 +603,13 @@ def derouler(connection: sqlite3.Connection, incus, cle_forge: bytes, ident: str
 
         # --- 3. le téléchargement, le déchiffrement, l'import — en flux, l'empreinte comparée AVANT de déclarer quoi que ce soit
         etape("import")
-        corps = client.get_object(Bucket=reglages.bucket, Key=g["export_key"])["Body"]
+        corps = client.get_object(Bucket=reglages.bucket, Key=source.export_key)["Body"]
         tuyau, resultat = _Tuyau(), {}
 
         def dechiffrer() -> None:
             lecteur = _LecteurComplet(corps)
             try:
-                resultat["vu"] = chiffrement.dechiffrer_flux(cle, "export", g["id"], lecteur, tuyau)
+                resultat["vu"] = chiffrement.dechiffrer_flux(cle, "export", source.generation_id, lecteur, tuyau)
                 tuyau.fermer()
             except BaseException as e:  # noqa: BLE001 — l'erreur est rendue à l'appelant, pas perdue dans le fil
                 resultat["erreur"] = e
@@ -668,13 +877,13 @@ def _controle_de_l_exterieur(connection: sqlite3.Connection, la_fiche: dict, res
     """R10 — ce que la fiche rétablira à l'extérieur et ce qu'elle laissera, chaque conflit nommé. Un AVERTISSEMENT, jamais un refus : la récupération reste possible."""
     c = _conflits(connection, la_fiche, reserves)
     if not (c["n_reseaux"] or c["n_routes"] or c["n_ports"]):
-        return _ligne("R10", "Réseau et exposition", INFORMATION, "La fiche ne porte ni réseau privé, ni route, ni port publié.")
+        return _ligne("R11", "Réseau et exposition", INFORMATION, "La fiche ne porte ni réseau privé, ni route, ni port publié.")
     resume = f"{c['n_routes']} route(s), {c['n_ports']} port(s) publié(s) et {c['n_reseaux']} réseau(x) privé(s)"
     opposes = [f"le réseau « {n} » n'existe pas sur cette Forge" for n in c["reseaux_absents"] if any(m["network"] == n for m in la_fiche.get("private_networks", []))]
     opposes += c["routes"] + c["ports"]
     if not opposes:
-        return _ligne("R10", "Réseau et exposition", OK, f"La fiche porte {resume} : rien ne s'oppose à leur rétablissement.")
-    return _ligne("R10", "Réseau et exposition", AVERTISSEMENT,
+        return _ligne("R11", "Réseau et exposition", OK, f"La fiche porte {resume} : rien ne s'oppose à leur rétablissement.")
+    return _ligne("R11", "Réseau et exposition", AVERTISSEMENT,
                   f"La fiche porte {resume}. Ne seront PAS rétablis — rien n'est écrasé, rien n'est créé — : {' ; '.join(opposes)}.",
                   "Libérer le domaine ou le port, ou créer le réseau, avant de récupérer ; sinon la récupération les rapporte et le reste est rétabli.")
 

@@ -17527,6 +17527,8 @@ ouvrent ou détruisent, plus un petit ensemble d'**états**.
 | `backup.key_reveal` | humain | oui | montre la clé qui ouvre toutes les archives |
 | `backup.purge` | humain | oui | détruit des points de reprise |
 | `backup.recover` | humain | oui | crée un Spark et lui rend des accès (comme `sshkey.grant`) : écrite **à la demande**, par la personne, avec son acteur |
+| `backup.read_key` | humain | oui | garde au coffre la clé qui ouvre les archives d'une AUTRE Forge (SPK-166, livraison C) |
+| `backup.read_key_remove` | humain | non | retire une clé de lecture : réduire un accès |
 | `backup.recovered` | runtime | non | l'**issue** de la récupération (rétablie ou échouée, avec sa cause) : écrite par le fil de fond, donc par le runtime ; le geste a déjà été notifié |
 | `backup.enable`, `backup.run`, `backup.verify`, `backup.key_confirm` | humain | non | construction ou lecture (`key_confirm` : le propriétaire prouve garder la clé) |
 | `backup.generation`, `backup.superseded` | runtime | non | §47.2 : le runtime ne notifie pas |
@@ -17778,14 +17780,14 @@ restante est refusé, pas écourté.
   Forge, qui n'est **pas** demandée d'office (un export de plusieurs Gio juste après un import est une surprise de charge). Le rapport le dit.
 - **Une Forge qui récupère de la Forge d'un autre** ne compare pas les versions d'Incus et de ZFS autrement : R4 reste un avertissement.
 
-**Réalisé (SPK-166, livraisons A — le noyau — et B — l'extérieur)** : `sparkd/sauvegarde_recuperation.py`, la migration 030 (`backup_recovery`, SCHEMA §8 bis), `POST /v1/backup/recover/preview`, `POST /v1/backup/recover`,
+**Réalisé (SPK-166, livraisons A — le noyau —, B — l'extérieur — et C — une autre Forge)** : `sparkd/sauvegarde_recuperation.py`, la migration 030 (`backup_recovery`, SCHEMA §8 bis), `POST /v1/backup/recover/preview`, `POST /v1/backup/recover`,
 `GET /v1/backup/recoveries/{id}`, et `Incus.unset_instance_config`. Ce que le code fait, tel que prouvé contre un vrai MinIO et le double d'Incus (`tests/test_sauvegarde_recuperation.py`, 31 preuves, dont une mutation par
 décision : retirer l'effacement de la MAC, la comparaison de l'empreinte, le retour à l'instantané, la reprise de l'identité, le rechiffrement des secrets, l'arrêt final, le nettoyage des proxys ou des NIC de l'original, la réécriture d'`eth0`,
 la restitution de la protection, l'application des ports, la lecture des conflits ou la création d'un réseau absent rougit une preuve) :
 
-- **Les contrôles** sont dix lignes, **toutes rendues** (un contrôle qui échoue n'est pas une erreur HTTP : `ok: false`, et l'écran montre les autres) — R1 destination (saine ou dégradée), R2 manifeste (s'ouvre avec la clé de
-  cette Forge, nomme la génération demandée), R3 versions d'Incus et de ZFS (avertissement, jamais un refus), R4 instantané choisi **et ce qu'il laisse sur le S3** (`plan.left_on_s3`), R5 nom (grammaire de la création, registre
-  ET instances d'Incus), R6 identité (**reprise** ou **copie**), R7 admission (la fonction de la création, le même refus motivé), R8 adresse, R9 espace de travail, R10 **réseau et exposition** (livraison B : ce que la fiche rétablira à l'extérieur et ce qui s'y oppose, chaque conflit nommé — un avertissement, jamais un refus). `404` quand il n'y a rien à récupérer ; `422` avec TOUTES les lignes
+- **Les contrôles** sont onze lignes, **toutes rendues** (un contrôle qui échoue n'est pas une erreur HTTP : `ok: false`, et l'écran montre les autres) — R1 destination (saine ou dégradée), R2 **clé** (livraison C : celle du coffre, ou celle d'une autre Forge — saisie ou gardée — comparée à `cles/<id>.verif` AVANT de lire le manifeste), R3 manifeste (s'ouvre avec la clé, nomme la génération demandée), R4 versions d'Incus
+  et de ZFS (avertissement, jamais un refus), R5 instantané choisi **et ce qu'il laisse sur le S3** (`plan.left_on_s3`), R6 nom (grammaire de la création, registre ET instances d'Incus), R7 identité (**reprise** ou **copie**), R8 admission (la fonction de la création, le même
+  refus motivé), R9 adresse, R10 espace de travail, R11 **réseau et exposition** (livraison B : ce que la fiche rétablira à l'extérieur et ce qui s'y oppose, chaque conflit nommé — un avertissement, jamais un refus). `404` quand il n'y a rien à récupérer ; `422` avec TOUTES les lignes
   quand un contrôle échoue ; **l'aperçu n'écrit ni au registre, ni à Incus, ni au S3, ni au journal** (compté avant et après).
 - **Le déroulé** (un fil par récupération, sa PROPRE connexion, aucune transaction tenue pendant qu'il lit le S3 ou parle à Incus) : les contrôles sont **rejoués** ; la ligne `spark` naît `creating` avant toute opération sur Incus
   (§14.2) ; l'export est lu **en flux**, déchiffré dans un fil et poussé à `import_instance` par un tuyau borné — jamais posé sur le disque de `sparkd` — ; SHA-256 et taille du clair sont comparés au **manifeste** avant de déclarer
@@ -17819,8 +17821,13 @@ la restitution de la protection, l'application des ports, la lecture des conflit
   ne passe pas par cette attribution, et deux Sparks se retrouveraient sur les mêmes cœurs. La refaire par l'admission n'est pas encore branché.
 - **Le tuyau est borné et abandonnable** : le déchiffrement écrit dans un tuyau de huit blocs ; si l'import s'arrête (Incus refuse), le fil ne reste pas pendu à l'écriture avec le flux S3 ouvert — il est prévenu et le corps de la
   réponse est fermé (preuve avec un export de 24 Mio, plus grand que le tuyau).
-- **Limites des livraisons A et B, dites** : un Spark à cœurs attribués est refusé (ci-dessus) ; une adresse dans un réseau privé n'est pas forcément l'ancienne ; une autre Forge
-  du même bucket et la clé de lecture sont la livraison C ; l'écran et les trois portes, la D. **Le double d'Incus prouve la FORME** (un flux, un import, des instantanés) : ni ZFS, ni un vrai export, ni le temps d'un import de
+- **Livraison C — la source d'une autre Forge**, prouvée avec **deux Forges réelles** dans un même processus (deux registres, deux coffres, deux Incus), un seul bucket MinIO : la Forge A sauvegarde `crm` ; la Forge B, neuve, configure sa destination au même préfixe (elle génère **sa** clé, qui
+  n'ouvre rien de A) et récupère `crm` avec la seule clé de A. Le dossier du Spark est retrouvé **par liste** (aucune clé d'objet composée d'un texte du client : `forge_uid` — 32 hexadécimaux —, `spark_id` et `generation` sont validés par leur grammaire, `422` sinon), la plus grande génération
+  **complète** sert sans `generation`, `404` si rien n'est là. R2 compare la clé à `cles/<id>.verif` et ne lit rien d'autre : une clé mal formée (sans citer ce qui a été tapé), absente, ou qui n'est celle d'aucune archive du bucket s'arrête là, avec la ligne qui le dit ; la clé de B elle-même passe R2 mais R3
+  dit qu'elle n'ouvre pas ce manifeste. La clé saisie n'est dans **aucune** trace : `backup_recovery` ne porte que `source_forge_uid` et `source_key_id`. Garder la clé (`keep_read_key`) : mot de passe de garde `403` d'abord ; rien n'est gardé si la clé ne passe pas ; la clé est chiffrée par le coffre avec son
+  identifiant en donnée associée (une ligne déplacée ne se déchiffre pas) ; `backup.read_key` notifié ; les clés gardées se retrouvent toutes seules, `GET /v1/backup/read-keys` ne rend que des identifiants, `DELETE` est gardé. Le Spark récupéré d'une autre Forge est **non sauvegardé** dans ce registre jusqu'à la première
+  génération de cette Forge.
+- **Limites des livraisons A, B et C, dites** : un Spark à cœurs attribués est refusé (ci-dessus) ; une adresse dans un réseau privé n'est pas forcément l'ancienne ; une clé de lecture gardée est essayée contre toute archive du bucket, sans restriction à une Forge ; l'écran et les trois portes, la D. **Le double d'Incus prouve la FORME** (un flux, un import, des instantanés) : ni ZFS, ni un vrai export, ni le temps d'un import de
   plusieurs Gio ne sont éprouvés ici — c'est l'épreuve de la Forge réelle.
 
 ### 67.12 Ce qui est proposé et pas encore arbitré

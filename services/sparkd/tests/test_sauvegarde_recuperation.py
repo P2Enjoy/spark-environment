@@ -17,7 +17,7 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from sparkd import audit, destination_s3 as d, environnement, migrations, notification, projets, sshkeys
+from sparkd import audit, destination_s3 as d, environnement, migrations, notification, projets, sauvegarde_chiffrement as chiffrement, sshkeys
 from sparkd import sauvegarde_recuperation as rec
 from sparkd.app import create_app
 from sparkd.config import load
@@ -53,6 +53,37 @@ def client(tmp_path):
     c.chemin, c.cle_forge = tmp_path / "r.db", tmp_path / "cle"
     yield c
     audit.set_canal(None)
+
+
+@pytest.fixture
+def forge_b(tmp_path):
+    """Une SECONDE Forge, neuve — registre vide, coffre à elle, son Incus —, qui lit le même bucket : le sinistre (une Forge neuve, un S3, une clé gardée ailleurs)."""
+    dossier = tmp_path / "forge-b"
+    dossier.mkdir()
+    source = {"SPARKD_DB": str(dossier / "b.db"), "SPARKD_DRIVER": "fake", "SPARKD_SECRET_KEY_FILE": str(dossier / "cle")}
+    c = TestClient(create_app(load(source)))
+    c.post("/v1/forge/sync")
+    c.chemin, c.cle_forge = dossier / "b.db", dossier / "cle"
+    yield c
+    audit.set_canal(None)
+
+
+def configurer_forge_b(b, minio, prefixe):
+    """La Forge neuve configure SA destination dans le même bucket et sous le même préfixe : elle génère SA clé, qui n'ouvre pas les archives de l'autre."""
+    r = b.put("/v1/backup/target", json={"password": MOT, "endpoint_url": minio.url, "region": "us-east-1", "bucket": s3.BUCKET, "addressing": "path",
+                                         "access_key_id": s3.ADMIN[0], "secret_access_key": s3.ADMIN[1], "prefix": prefixe})
+    assert r.status_code == 200, r.text
+    assert b.post("/v1/backup/target/key/confirm", json={"password": MOT, "key": r.json()["cle"]}).status_code == 200
+    b.cle_de_sauvegarde = r.json()["cle"]
+
+
+def uid_de(c) -> str:
+    with connect(c.chemin) as db:
+        return db.execute("SELECT uid FROM forge WHERE id = 1").fetchone()[0]
+
+
+def depuis_a(a, b, sid, **extra):
+    return {"spark_id": sid, "forge_uid": uid_de(a), "read_key": a.cle_de_sauvegarde, **extra}
 
 
 def spec(nom="crm", memoire=2 * 1024**3):
@@ -111,6 +142,7 @@ def monde(c, minio, prefixe, octets=300_000, mac=None, exterieur=False, protege=
                                           "access_key_id": s3.ADMIN[0], "secret_access_key": s3.ADMIN[1], "prefix": prefixe})
     assert r.status_code == 200, r.text
     assert c.post("/v1/backup/target/key/confirm", json={"password": MOT, "key": r.json()["cle"]}).status_code == 200
+    c.cle_de_sauvegarde = r.json()["cle"]          # ce que la personne a gardée ailleurs : c'est elle qu'on retape sur une autre Forge
     c.app.state.generateur._coutures = {"espace_libre": lambda: 10**15, "taille_part": 5 * MIO}
     assert c.post("/v1/sparks/crm/backup").status_code == 202
     assert c.app.state.generateur.un_pas()["etat"] == "validee"
@@ -163,7 +195,7 @@ def test_l_apercu_ne_n_ecrit_nulle_part_et_dit_chaque_controle(client, minio):
     r = client.post("/v1/backup/recover/preview", json={"spark_id": sid})
     assert r.status_code == 200, r.text
     corps = r.json()
-    assert corps["ok"] is True and [l["code"] for l in corps["lines"]] == ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10"]
+    assert corps["ok"] is True and [l["code"] for l in corps["lines"]] == ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11"]
     assert corps["plan"]["name"] == "crm" and corps["plan"]["identity"] == "reprise" and corps["plan"]["snapshots"] == ["a", "b"]
     assert bucket(minio) == avant, "récupérer LIT : le S3 n'est jamais écrit"
     with connect(client.chemin) as db:
@@ -254,8 +286,8 @@ def test_routes_ports_liens_et_reseaux_sont_retablis_par_les_fonctions_ordinaire
     detruire(client)
     assert client.get("/v1/networks/interne").json()["members"] == [], "le réseau reste, l'adhésion est partie avec le Spark"
     apercu = client.post("/v1/backup/recover/preview", json={"spark_id": sid}).json()
-    r10 = next(l for l in apercu["lines"] if l["code"] == "R10")
-    assert r10["etat"] == "ok" and "rien ne s'oppose" in r10["message"], r10
+    r11 = next(l for l in apercu["lines"] if l["code"] == "R11")
+    assert r11["etat"] == "ok" and "rien ne s'oppose" in r11["message"], r11
     fini = attendre(client, recuperer(client, sid).json()["id"])
     assert fini["state"] == "terminee", fini
     assert [l["code"] for l in fini["report"]["lines"] if l["code"] in ("F11", "F12", "F13", "F14")] == ["F11", "F12", "F13", "F14"], "l'ordre des dépendances"
@@ -287,9 +319,9 @@ def test_les_conflits_sont_nommes_jamais_resolus_et_la_cellule_importee_ne_garde
     assert client.post("/v1/ports", json={"spark": "autre", "public_port": 2222, "target_port": 22}).status_code == 201
     assert client.delete("/v1/networks/interne").status_code == 200, "le réseau n'existe plus sur cette Forge"
     apercu = client.post("/v1/backup/recover/preview", json={"spark_id": sid}).json()
-    r10 = next(l for l in apercu["lines"] if l["code"] == "R10")
+    r11 = next(l for l in apercu["lines"] if l["code"] == "R11")
     assert apercu["ok"] is True, "un conflit est un avertissement, pas un refus : la récupération reste possible"
-    assert r10["etat"] == "avertissement" and "« autre »" in r10["message"] and "crm.exemple.test" in r10["message"] and "2222" in r10["message"] and "interne" in r10["message"], r10
+    assert r11["etat"] == "avertissement" and "« autre »" in r11["message"] and "crm.exemple.test" in r11["message"] and "2222" in r11["message"] and "interne" in r11["message"], r11
     fini = attendre(client, recuperer(client, sid).json()["id"])
     assert fini["state"] == "terminee", fini
     l = lignes(fini)
@@ -406,7 +438,7 @@ def test_une_copie_a_cote_de_l_original_prend_un_nom_une_identite_neuve_et_effac
     sid = monde(client, minio, f"rc-{os.getpid()}-h", mac="00:16:3e:aa:bb:cc")
     apercu = client.post("/v1/backup/recover/preview", json={"spark_id": sid}).json()
     assert apercu["plan"]["name"] == "crm-recupere" and apercu["plan"]["identity"] == "copie"
-    assert next(l for l in apercu["lines"] if l["code"] == "R6")["message"].startswith("Un Spark de cette identité existe déjà")
+    assert next(l for l in apercu["lines"] if l["code"] == "R7")["message"].startswith("Un Spark de cette identité existe déjà")
     fini = attendre(client, recuperer(client, sid).json()["id"])
     assert fini["state"] == "terminee" and fini["spark_id"] != sid
     copie = client.get("/v1/sparks/crm-recupere").json()
@@ -423,10 +455,10 @@ def test_un_nom_pris_est_refuse_par_les_contrôles_sans_rien_ecrire(client, mini
     avant = bucket(minio)
     r = recuperer(client, sid, name="crm")
     assert r.status_code == 422
-    nom = next(l for l in r.json()["detail"]["lines"] if l["code"] == "R5")
+    nom = next(l for l in r.json()["detail"]["lines"] if l["code"] == "R6")
     assert nom["etat"] == "echec" and "existe déjà" in nom["message"]
     r = recuperer(client, sid, name="Nom_Invalide")
-    assert r.status_code == 422 and "invalide" in next(l for l in r.json()["detail"]["lines"] if l["code"] == "R5")["message"]
+    assert r.status_code == 422 and "invalide" in next(l for l in r.json()["detail"]["lines"] if l["code"] == "R6")["message"]
     with connect(client.chemin) as db:
         assert db.execute("SELECT COUNT(*) FROM backup_recovery").fetchone()[0] == 0
     assert bucket(minio) == avant
@@ -443,7 +475,7 @@ def test_une_capacite_insuffisante_est_refusee_avec_le_refus_motive_de_la_creati
         db.commit()
     avant = bucket(minio)
     r = client.post("/v1/backup/recover/preview", json={"spark_id": sid}).json()
-    admission = next(l for l in r["lines"] if l["code"] == "R7")
+    admission = next(l for l in r["lines"] if l["code"] == "R8")
     assert r["ok"] is False and admission["etat"] == "echec"
     assert "memory" in admission["message"].lower() or "mémoire" in admission["message"].lower(), admission["message"]
     refus = recuperer(client, sid)
@@ -471,7 +503,7 @@ def test_un_spark_dont_les_coeurs_sont_attribues_est_refuse_par_l_admission(clie
     assert client.app.state.generateur.un_pas()["etat"] == "validee"
     assert client.post("/v1/sparks/epingle/delete").status_code == 200
     r = client.post("/v1/backup/recover/preview", json={"spark_id": ident}).json()
-    admission = next(l for l in r["lines"] if l["code"] == "R7")
+    admission = next(l for l in r["lines"] if l["code"] == "R8")
     assert r["ok"] is False and admission["etat"] == "echec" and mode in admission["message"] and "cœurs dédiés" in admission["message"], admission
     refus = recuperer(client, ident)
     assert refus.status_code == 422 and refus.json()["detail"]["error"] == "backup_recover_refused"
@@ -486,8 +518,8 @@ def test_recuperer_un_instantane_nomme_ramene_la_copie_et_les_plus_recents_reste
     sid = monde(client, minio, f"rc-{os.getpid()}-k")
     detruire(client)
     apercu = client.post("/v1/backup/recover/preview", json={"spark_id": sid, "snapshot": "a"}).json()
-    r4 = next(l for l in apercu["lines"] if l["code"] == "R4")
-    assert r4["etat"] == "avertissement" and "restent sur le S3" in r4["message"] and "b" in r4["message"], "l'écran le dit AVANT le geste"
+    r5 = next(l for l in apercu["lines"] if l["code"] == "R5")
+    assert r5["etat"] == "avertissement" and "restent sur le S3" in r5["message"] and "b" in r5["message"], "l'écran le dit AVANT le geste"
     assert apercu["plan"]["left_on_s3"] == ["b"]
     avant = bucket(minio)
     fini = attendre(client, recuperer(client, sid, snapshot="a").json()["id"])
@@ -575,7 +607,7 @@ def test_un_manifeste_illisible_est_une_ligne_en_echec_des_les_controles(client,
         manifeste = db.execute("SELECT manifest_key FROM backup_generation WHERE state = 'validee'").fetchone()[0]
     s3c(minio).put_object(Bucket=s3.BUCKET, Key=manifeste, Body=os.urandom(300))
     r = client.post("/v1/backup/recover/preview", json={"spark_id": sid}).json()
-    assert r["ok"] is False and next(l for l in r["lines"] if l["code"] == "R2")["etat"] == "echec"
+    assert r["ok"] is False and next(l for l in r["lines"] if l["code"] == "R3")["etat"] == "echec"
 
 
 # --- une seule à la fois ----------------------------------------------------------------------------------------------------------------------
@@ -684,6 +716,156 @@ def test_la_migration_030_pose_la_table_et_son_index_unique_et_le_retour_arriere
     db.execute("INSERT INTO backup_recovery (id, spark_id, source_spark_id, generation_id, spark_name, state, requested_at) VALUES ('a', '', 's', 'g', 'n', 'en_cours', 'x')")
     with pytest.raises(Exception, match="UNIQUE"):
         db.execute("INSERT INTO backup_recovery (id, spark_id, source_spark_id, generation_id, spark_name, state, requested_at) VALUES ('b', '', 's', 'g', 'n', 'en_cours', 'x')")
+    while max(migrations.applied(db)) > 30:                 # la 031 (clés de lecture) se défait d'abord
+        migrations.downgrade(db)
     assert migrations.downgrade(db) == [30]
     assert "backup_recovery" not in {r["name"] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    db.close()
+
+
+# --- livraison C : une autre Forge du même bucket, la clé qu'on retape ------------------------------------------------------------------------
+
+
+def test_une_forge_neuve_recupere_un_spark_d_une_autre_avec_la_seule_cle_gardee_ailleurs(client, forge_b, minio):
+    prefixe = f"rc-{os.getpid()}-c1"
+    sid = monde(client, minio, prefixe, exterieur=False)
+    configurer_forge_b(forge_b, minio, prefixe)
+    avant = bucket(minio)
+    corps = depuis_a(client, forge_b, sid)
+    apercu = forge_b.post("/v1/backup/recover/preview", json=corps).json()
+    assert apercu["ok"] is True, apercu
+    assert [l["code"] for l in apercu["lines"]] == [f"R{i}" for i in range(1, 12)]
+    cle = next(l for l in apercu["lines"] if l["code"] == "R2")
+    assert cle["etat"] == "ok" and "saisie" in cle["message"] and cle["titre"] == "Clé"
+    assert next(l for l in apercu["lines"] if l["code"] == "R7")["message"].startswith("Le Spark reprend son identité"), "le registre de la Forge neuve ne le porte pas : identité reprise"
+    r = forge_b.post("/v1/backup/recover", json=corps)
+    assert r.status_code == 202, r.text
+    fini = attendre(forge_b, r.json()["id"])
+    assert fini["state"] == "terminee", fini
+    spark = forge_b.get("/v1/sparks/crm").json()
+    assert spark["id"] == sid and spark["state"] == "stopped"
+    assert [x["name"] for x in forge_b.app.state.incus.snapshots("crm")] == ["a", "b"]
+    with connect(forge_b.chemin) as db:
+        env = {e["name"]: e for e in db.execute("SELECT * FROM env_entry WHERE scope = 'spark' AND spark_id = ?", (sid,))}
+        assert environnement.dechiffrer(cle_forge(forge_b), "JETON", env["JETON"]["value_enc"]) == "valeur-secrete-de-preuve", "rechiffré avec le coffre de la Forge NEUVE"
+        ligne = db.execute("SELECT * FROM backup_recovery").fetchone()
+        assert ligne["source_forge_uid"] == uid_de(client) and ligne["source_key_id"] == chiffrement.identifiant_de_cle(chiffrement.lire_cle(client.cle_de_sauvegarde))
+        trace = json.dumps([dict(x) for x in db.execute("SELECT * FROM audit_log")]) + json.dumps(dict(ligne))
+    brut = client.cle_de_sauvegarde
+    for forme in (brut, brut.replace("-", ""), brut.replace("-", "").lower()):
+        assert forme not in trace and forme not in json.dumps(fini) and forme not in json.dumps(apercu), "la clé saisie n'est écrite NULLE PART"
+    marques = {x["name"]: x["mark"] for x in forge_b.get("/v1/sparks/crm/backup").json()["coverage"]["snapshots"]}
+    assert set(marques.values()) == {"non_sauvegarde"}, "aucune génération dans CE registre : ses instantanés ne sont pas couverts avant la première génération de cette Forge"
+    assert bucket(minio) == avant, "récupérer d'une autre Forge LIT : le S3 n'a pas bougé d'un octet"
+    assert client.get("/v1/sparks/crm").json()["state"] != "error", "la Forge d'origine n'est pas touchée"
+
+
+def test_les_refus_de_la_cle_se_disent_avant_de_toucher_au_manifeste_ou_a_l_export(client, forge_b, minio):
+    prefixe = f"rc-{os.getpid()}-c2"
+    sid = monde(client, minio, prefixe)
+    configurer_forge_b(forge_b, minio, prefixe)
+    base = {"spark_id": sid, "forge_uid": uid_de(client)}
+
+    def apercu(**extra):
+        return forge_b.post("/v1/backup/recover/preview", json={**base, **extra}).json()
+
+    sans = apercu()
+    assert sans["ok"] is False and [l["code"] for l in sans["lines"]] == ["R1", "R2"], "rien n'est lu après une clé refusée"
+    assert "n'est pas connue" in sans["lines"][1]["message"] and sans["lines"][1]["remede"]
+    mal_formee = apercu(read_key="ceci n'est pas une clé")
+    assert mal_formee["ok"] is False and [l["code"] for l in mal_formee["lines"]] == ["R1", "R2"] and "56 caractères" in mal_formee["lines"][1]["message"]
+    assert "ceci n'est pas" not in json.dumps(mal_formee), "le message ne cite jamais ce qui a été tapé"
+    inconnue = apercu(read_key=chiffrement.formater_cle(os.urandom(32)))
+    assert inconnue["ok"] is False and [l["code"] for l in inconnue["lines"]] == ["R1", "R2"] and "aucune archive de ce bucket" in inconnue["lines"][1]["message"].lower()
+    la_sienne = apercu(read_key=forge_b.cle_de_sauvegarde)       # SA clé : elle a un `.verif`, mais n'ouvre pas ce manifeste
+    assert la_sienne["ok"] is False and la_sienne["lines"][1]["etat"] == "ok" and la_sienne["lines"][2]["code"] == "R3" and la_sienne["lines"][2]["etat"] == "echec"
+    assert "aucune clé" in la_sienne["lines"][2]["message"]
+    assert forge_b.post("/v1/backup/recover", json={**base, "read_key": forge_b.cle_de_sauvegarde}).status_code == 422
+    with connect(forge_b.chemin) as db:
+        assert db.execute("SELECT COUNT(*) FROM backup_recovery").fetchone()[0] == 0 and db.execute("SELECT COUNT(*) FROM spark").fetchone()[0] == 0
+
+
+def test_la_source_inconnue_ou_mal_formee_est_refusee_sans_composer_de_cle_d_objet(client, forge_b, minio):
+    prefixe = f"rc-{os.getpid()}-c3"
+    sid = monde(client, minio, prefixe)
+    configurer_forge_b(forge_b, minio, prefixe)
+    cle = client.cle_de_sauvegarde
+    for uid in ("../" + uid_de(client), "x" * 40, uid_de(client).upper(), "a/b"):
+        r = forge_b.post("/v1/backup/recover/preview", json={"spark_id": sid, "forge_uid": uid, "read_key": cle})
+        assert r.status_code == 422, (uid, r.status_code, r.text)
+    r = forge_b.post("/v1/backup/recover/preview", json={"spark_id": sid, "forge_uid": "0" * 32, "read_key": cle})
+    assert r.status_code == 404 and r.json()["detail"]["error"] == "backup_recover_not_found", "une Forge qui n'a rien écrit ici"
+    r = forge_b.post("/v1/backup/recover/preview", json={"spark_id": "../x", "forge_uid": uid_de(client), "read_key": cle})
+    assert r.status_code == 422
+    r = forge_b.post("/v1/backup/recover/preview", json={"spark_id": "0" * 24, "forge_uid": uid_de(client), "read_key": cle})
+    assert r.status_code == 404
+    r = forge_b.post("/v1/backup/recover/preview", json={**depuis_a(client, forge_b, sid), "generation": "g20000101T000000Z-aaaaaa"})
+    assert r.status_code == 404
+
+
+def test_garder_la_cle_de_lecture_exige_le_mot_de_passe_de_garde_par_requete_directe_et_rien_n_est_garde_sans_lui(client, forge_b, minio):
+    prefixe = f"rc-{os.getpid()}-c4"
+    sid = monde(client, minio, prefixe)
+    configurer_forge_b(forge_b, minio, prefixe)
+    corps = depuis_a(client, forge_b, sid, keep_read_key=True)
+    for refus in ({}, {"password": ""}, {"password": "pas-le-bon"}):
+        r = forge_b.post("/v1/backup/recover", json={**corps, **refus})
+        assert r.status_code == 403 and r.json()["detail"]["error"] == "backup_password", (refus, r.status_code)
+    with connect(forge_b.chemin) as db:
+        assert db.execute("SELECT COUNT(*) FROM backup_read_key").fetchone()[0] == 0, "rien n'est gardé sans le mot de passe"
+        assert db.execute("SELECT COUNT(*) FROM backup_recovery").fetchone()[0] == 0 and db.execute("SELECT COUNT(*) FROM spark").fetchone()[0] == 0
+    # une clé qui NE PASSE PAS les contrôles n'est pas gardée, même avec le bon mot de passe
+    r = forge_b.post("/v1/backup/recover", json={**corps, "read_key": forge_b.cle_de_sauvegarde, "password": MOT})
+    assert r.status_code == 422
+    with connect(forge_b.chemin) as db:
+        assert db.execute("SELECT COUNT(*) FROM backup_read_key").fetchone()[0] == 0
+    r = forge_b.post("/v1/backup/recover", json={**corps, "password": MOT})
+    assert r.status_code == 202, r.text
+    assert attendre(forge_b, r.json()["id"])["state"] == "terminee"
+    ident = chiffrement.identifiant_de_cle(chiffrement.lire_cle(client.cle_de_sauvegarde))
+    with connect(forge_b.chemin) as db:
+        gardee = db.execute("SELECT * FROM backup_read_key").fetchall()
+        assert [g["id"] for g in gardee] == [ident]
+        assert client.cle_de_sauvegarde.replace("-", "") not in json.dumps(dict(gardee[0])), "chiffrée, jamais en clair"
+        assert bytes.fromhex(environnement.dechiffrer(cle_forge(forge_b), f"backup:read-key:{ident}", gardee[0]["key_enc"])) == chiffrement.lire_cle(client.cle_de_sauvegarde)
+        geste = db.execute("SELECT * FROM audit_log WHERE action = 'backup.read_key'").fetchone()
+        assert geste["result"] == "ok" and ident in geste["message"] and client.cle_de_sauvegarde.replace("-", "") not in geste["message"]
+    assert notification.notifiable("backup.read_key", "ok", "human") and not notification.notifiable("backup.read_key_remove", "ok", "human")
+    # la clé gardée se retrouve toute seule
+    sans = forge_b.post("/v1/backup/recover/preview", json={"spark_id": sid, "forge_uid": uid_de(client)}).json()
+    cle = next(l for l in sans["lines"] if l["code"] == "R2")
+    assert cle["etat"] == "ok" and "gardée" in cle["message"] and ident in cle["message"], cle
+    # la lecture n'en rend que l'identifiant ; le retrait est gardé aussi
+    liste = forge_b.get("/v1/backup/read-keys").json()
+    assert [k["id"] for k in liste["keys"]] == [ident] and client.cle_de_sauvegarde.replace("-", "") not in json.dumps(liste)
+    assert forge_b.request("DELETE", f"/v1/backup/read-keys/{ident}", json={}).status_code == 403
+    assert forge_b.request("DELETE", f"/v1/backup/read-keys/{ident}", json={"password": "pas-le-bon"}).status_code == 403
+    assert forge_b.get("/v1/backup/read-keys").json()["keys"], "un retrait refusé ne retire rien"
+    assert forge_b.request("DELETE", f"/v1/backup/read-keys/{ident}", json={"password": MOT}).status_code == 200
+    assert forge_b.get("/v1/backup/read-keys").json()["keys"] == []
+    assert forge_b.request("DELETE", f"/v1/backup/read-keys/{ident}", json={"password": MOT}).status_code == 404
+    apres = forge_b.post("/v1/backup/recover/preview", json={"spark_id": sid, "forge_uid": uid_de(client)}).json()
+    assert apres["ok"] is False and "n'est pas connue" in apres["lines"][1]["message"]
+
+
+def test_une_recuperation_de_la_forge_courante_nomme_sa_propre_forge_comme_avant(client, minio):
+    sid = monde(client, minio, f"rc-{os.getpid()}-c5")
+    detruire(client)
+    r = client.post("/v1/backup/recover/preview", json={"spark_id": sid, "forge_uid": uid_de(client)}).json()
+    assert r["ok"] is True and next(l for l in r["lines"] if l["code"] == "R2")["message"].count("coffre") >= 1
+    fini = attendre(client, client.post("/v1/backup/recover", json={"spark_id": sid, "forge_uid": uid_de(client)}).json()["id"])
+    assert fini["state"] == "terminee"
+    coches = {x["name"]: x["mark"] for x in client.get("/v1/sparks/crm/backup").json()["coverage"]["snapshots"]}
+    assert set(coches.values()) == {"sauvegarde"}, "la Forge d'origine retrouve ses coches : la source est la sienne"
+
+
+def test_la_migration_031_pose_les_cles_de_lecture_et_la_source_d_une_recuperation_et_le_retour_arriere_les_retire(tmp_path):
+    db = connect(tmp_path / "m.db")
+    migrations.upgrade(db)
+    assert "backup_read_key" in {r["name"] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert {"source_forge_uid", "source_key_id"} <= {r["name"] for r in db.execute("PRAGMA table_info(backup_recovery)")}
+    assert migrations.downgrade(db) == [31]
+    assert "backup_read_key" not in {r["name"] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert not {"source_forge_uid", "source_key_id"} & {r["name"] for r in db.execute("PRAGMA table_info(backup_recovery)")}
+    assert "backup_recovery" in {r["name"] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}, "la 030 reste"
     db.close()

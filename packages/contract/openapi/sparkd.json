@@ -431,6 +431,87 @@
         ]
       }
     },
+    "/v1/backup/read-keys": {
+      "get": {
+        "description": "Les clés de lecture gardées (SPK-166, §67.11) : leur IDENTIFIANT, qui les a gardées, quand. **Jamais la clé.**",
+        "operationId": "list_backup_read_keys_v1_backup_read_keys_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Backup Read Keys V1 Backup Read Keys Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Backup Read Keys",
+        "tags": [
+          "sauvegarde externe"
+        ]
+      }
+    },
+    "/v1/backup/read-keys/{ident}": {
+      "delete": {
+        "description": "Retire une clé de lecture. Gardé par le mot de passe de la sauvegarde (`403`) ; `404` si elle n'est pas gardée. Journalisé, non notifié : c'est réduire un accès.",
+        "operationId": "remove_backup_read_key_v1_backup_read_keys__ident__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ident",
+            "required": true,
+            "schema": {
+              "title": "Ident",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Remove Backup Read Key V1 Backup Read Keys  Ident  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Backup Read Key",
+        "tags": [
+          "sauvegarde externe"
+        ]
+      }
+    },
     "/v1/backup/recover": {
       "post": {
         "description": "Récupère un Spark depuis la sauvegarde externe (SPK-166, §67.11). Rejoue les MÊMES contrôles que l'aperçu — l'écran n'est qu'une aide —,\npose la récupération en arrière-plan (`202`, suivie par `GET /v1/backup/recoveries/{id}`) et rend le Spark ARRÊTÉ. `422` : un contrôle échoue ;\n`409` : une sauvegarde ou une autre récupération tient le lien. Aucun mot de passe de garde : récupérer n'efface rien, il n'écrit jamais au S3.\nJournalisée et notifiée (`backup.recover`) : elle rend les clés SSH de la fiche.",

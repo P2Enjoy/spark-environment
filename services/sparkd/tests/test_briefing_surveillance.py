@@ -320,7 +320,7 @@ def test_le_briefing_et_le_dossier_nomment_la_sauvegarde_externe_et_ses_limites(
         assert "geste du **propriétaire**" in texte and "vous n'y touchez pas" in texte
         assert "verify-deep" in texte and "coûteux" in texte, "SPK-165 : la vérification en profondeur est nommée, avec son coût"
         assert "**purger** une sauvegarde" in texte, "SPK-165 : la purge est nommée, et réservée au propriétaire"
-        assert "**Récupérer** un Spark depuis sa sauvegarde" in texte and "POST /v1/backup/recover/preview" in texte and "ne la lancez pas" in texte, (
+        assert "**Récupérer** un Spark depuis sa sauvegarde" in texte and "POST /v1/backup/recover/preview" in texte and "ne la lancez pas" in texte and "AUTRE Forge" in texte and "ne la demandez pas" in texte, (
             "SPK-166 : la récupération est nommée, ses contrôles sans écriture aussi, et le geste est proposé — pas lancé — par l'agent")
         assert "saine" in texte and "est à jour, en retard ou jamais sauvegardé" in texte
         for etat in ("a_finaliser", "degradee", "non_configuree"):
