@@ -8904,7 +8904,13 @@ environnements posés, et enregistrer les trois notes.
   - Captures `spk150-01` à `spk150-04` observées, 1440 px et 390 px : la
     commande se replie dans sa carte, aucun débordement de page, console vierge.
     Illustration `m8-dossier` reproduite ; preuves du manuel 7 sur 7.
-  - **Reste `[~]`** : la vérification sur la VM du banc (§51.6) et OP-36.
+  - **Vérifié sur la VM du banc le 2026-11-29** (épreuve `spk150-154-dossier-acces`, une cellule RÉELLEMENT amorcée en rootless —
+    Docker 29.10.1 installé depuis le dépôt amont) : un Spark jamais amorcé donne son dossier et le dit ; après l'amorçage, le
+    presse-papier RELU porte la section 0 avant l'entrée dans la cellule, sans la phrase « il énonce des faits », les trois
+    voies interdites nommées, la commande qui écrit une note depuis le poste avec l'adresse réelle du Spark, les cinq rubriques du
+    compte rendu, la liste à cocher en dernière section, le relevé d'une cellule réelle (« Distribution : ubuntu noble »), et
+    aucune clé privée. Captures `spk150-vm-*` observées.
+  - **Reste `[~]`** : OP-36, sur instruction du responsable.
 
 ### [~] SPK-151 · L'onglet Alertes montre le message tel qu'il partirait, avant d'enregistrer
 
@@ -9092,6 +9098,12 @@ le docker user en fonction de la config d'amorçage ».
     envoie une alerte… ») ; le troisième, « changer le MODE CPU depuis l'écran,
     au clavier », est refusé par la capacité, et rouge aussi sur le code
     d'avant SPK-154 : consigné au registre le 2026-10-11.
+  - **Vérifié sur la VM du banc le 2026-11-29** (épreuve `spk150-154-dossier-acces`, console branchée sur la machine, cellule
+    amorcée en rootless pour de vrai) : deux commandes, `root` (« administrer la cellule ») et `spark-docker` (« faire tourner
+    la pile »), à l'adresse du registre, **avec le vrai rebond de l'inventaire** — `ssh -J ubuntu@127.0.0.1:2222 root@10.77.0.17`,
+    ce que la pile factice ne montrait pas ; Tab depuis la commande de `spark-docker` mène à SON bouton, Entrée copie, le
+    presse-papier RELU vaut la commande affichée, un seul « copiée », le focus reste sur le bouton ; la commande longue se replie
+    sans déborder à 390 px. Captures `spk154-vm-*` observées.
   - **Reste `[~]`** : OP-39, sur instruction du responsable.
 
 ### [~] SPK-155 · L'ingress déclare son émetteur de certificats : Let's Encrypt, et lui seul
@@ -9212,7 +9224,7 @@ plus simple, et l'ajouter à la recette cloud-init.
     aussi OP-39 et OP-40) sur instruction du responsable, puis la vérification
     d'OP-41 ; étape 4, le noyau corrigé, à sa publication par Ubuntu.
 
-### [~] SPK-173 · La liste des Sparks montre Mémoire et Disque en anneau, et un total face à la Forge
+### [x] SPK-173 · La liste des Sparks montre Mémoire et Disque en anneau, et un total face à la Forge
 
 **Demandé le 2026-11-18** par le responsable, depuis la liste des Sparks : la mémoire et
 le disque se lisent en chiffres seulement, là où le CPU a sa jauge ; et il manque une
@@ -9235,20 +9247,28 @@ ligne des totaux face à ce que la Forge a au total. Arbitrages du jour : la for
   l'accueil (connexion, clic, capture) ; captures observées (desktop, mobile, absence de
   capacité, un Spark arrêté, un Spark au-delà du seuil) ; manuel M3, DAT, design system,
   seed (un Spark près de sa limite) et changelog à jour.
-- **État au 2026-11-18 : implémenté et vérifié sur la pile de développement factice, pas
-  sur une Forge réelle — reste `[~]`.** Prouvé : 1775 tests unitaires de la console verts,
+- **État au 2026-11-29 : livré et vérifié, `[x]`** — la preuve sur la machine virtuelle à installation fraîche (voir
+  « Preuve sur la VM » ci-dessous) a levé le dernier écart. **Vérifié d'abord, le 2026-11-18, sur la pile de développement
+  factice (un diagnostic, DAT §28.7).** Prouvé : 1775 tests unitaires de la console verts,
   dont `sparks-totaux.test.js` ; le parcours E2E « la liste montre Mémoire et Disque en
   anneau… » vert, depuis l'accueil, à la souris — anneaux et texte dit s'accordent au seuil,
   bloc « Total de la Forge » : trois anneaux, capacité au centre, alloué et disponible
   égaux à ceux de `/v1/forge`, aucune liste terme / valeur, bloc absent de l'onglet d'un
   projet et de retour dans « Tous » ; captures observées (desktop, mobile, onglet de
-  projet) ; illustration `m3-liste` du manuel renouvelée. **Non prouvé** : l'état « CPU
-  mesuré » du bloc en E2E (la pile factice ne garantit pas de fenêtre de mesure CPU
-  stable ; unitaire seulement) ; l'écran sur une Forge réelle ou sur la VM d'installation
-  fraîche (README §28.7) ; la capture de la capacité non relevée. Le seed n'a pas été
+  projet) ; illustration `m3-liste` du manuel renouvelée. Le seed n'a pas été
   modifié : le doublon fait déjà franchir 90 % de leur quota mémoire à plusieurs Sparks, et
   alloue 92 % du CPU partagé (voir le journal du 2026-11-18). Le manuel est M8 (« Lire les
   mesures »).
+- **Preuve sur la VM le 2026-11-29** (épreuve `spk173-179-liste-routes`, Incus 7.6 réel, console branchée sur la machine, depuis
+  l'accueil) : un anneau accompagne « usage / limite » pour une cellule réellement mesurée (56 Mio / 512 Mio, 10 %) ; le bloc
+  « Total de la Forge » est un graphique de trois anneaux, avant le tableau, sans liste recopiée, et sa capacité, son alloué
+  et son disponible (Mémoire 2,8 Gio, Disque 15 Gio) sont ceux de `/v1/forge`, **réconciliés** ; **une vraie cellule poussée
+  à 95 % de sa limite** (430 Mio de mémoire réellement consommés dans la cellule) passe en alerte, et le texte pour lecteurs
+  d'écran dit « 95 % de la limite, proche de la limite » ; **l'état « CPU mesuré »** — jusque-là unitaire seulement — est vu :
+  « Utilisé 0,07 CPU », un chiffre et non « Mesure en cours » ; un Spark arrêté a des cellules vides ; **la capacité non
+  relevée** (panne de `/v1/forge` **simulée dans la page**, dite telle dans le verdict) se dit — « Capacité de la Forge non
+  relevée : seul l'utilisé est affiché » — sans inventer ni capacité ni disponible. Captures `spk173-vm-*` observées à 1440 et
+  390 px.
 
 ### [x] SPK-174 · Désigner l'image proposée par défaut à la création
 
@@ -9287,7 +9307,7 @@ captures desktop et mobile observées. **Défauts trouvés par le parcours et co
 figeait `images:debian/13`, donc le défaut du catalogue n'avait aucun effet ; les deux boutons côte à côte
 rognaient « Retirer » à 1440 px.
 
-### [~] SPK-179 · Le domaine d'une route est un lien, ouvert dans un nouvel onglet
+### [x] SPK-179 · Le domaine d'une route est un lien, ouvert dans un nouvel onglet
 
 **Demandé le 2026-11-18** par le responsable : « dans les routes, les URL, ce serait
 pratique qu'elles soient des URL cliquables, qui s'ouvrent dans un nouvel onglet. » Dans la
@@ -9310,16 +9330,23 @@ sert, on le recopie dans la barre d'adresse.
   depuis l'accueil (Spark → Routes → lien, `target` et `rel` lus, clic qui ouvre un nouvel
   onglet sans quitter la console) ; captures observées (desktop, mobile, joker, route sans
   TLS) ; manuel M7, DAT, design system et changelog à jour.
-- **État au 2026-11-18 : implémenté et vérifié sur la pile de développement factice, pas
-  sur une Forge réelle — reste `[~]`.** Prouvé : tests unitaires de la console verts, dont
+- **État au 2026-11-29 : livré et vérifié, `[x]`** — la preuve sur la machine virtuelle l'a levé (« Preuve sur la VM »
+  ci-dessous). **Vérifié d'abord, le 2026-11-18, sur la pile de développement factice (un diagnostic, DAT §28.7).** Prouvé : tests unitaires de la console verts, dont
   `spark-routes-lien.test.js` (schéma selon le TLS, joker, noms invalides et hostiles
   échappés) ; le parcours E2E « le domaine d'une route est un lien… » vert depuis l'accueil
   — `target` et `rel` lus, clic à la souris **et** Entrée au clavier ouvrent un nouvel onglet
   sans `window.opener` et sans que la console quitte sa page, joker en texte, route sans TLS
   en `http://` — réseau intercepté, aucun vrai domaine contacté ; captures observées
-  (desktop, mobile, joker). **Non prouvé** : sur une Forge réelle ou sur la VM d'installation
-  fraîche (README §28.7). Le seed n'a pas été modifié : il porte déjà une route avec TLS,
+  (desktop, mobile, joker). Le seed n'a pas été modifié : il porte déjà une route avec TLS,
   un joker, une route sans TLS et une route non appliquée.
+- **Preuve sur la VM le 2026-11-29** (épreuve `spk173-179-liste-routes`, console branchée sur la machine, depuis l'accueil) :
+  le domaine d'une route **servie par le vrai Caddy** de la Forge (`temoin.banc.test`, sans TLS) est un lien `http://` avec
+  `target="_blank"` et `rel="noopener noreferrer"`, l'icône décorative et le texte « s'ouvre dans un nouvel onglet » ; le
+  clic à la souris **et** Entrée au clavier ouvrent un nouvel onglet sans quitter la console et sans `window.opener` ; une
+  route joker déclarée par la console reste du texte. Seul le nom du banc est répondu dans la page (aucun vrai domaine
+  contacté). **Pas rejoué sur la VM** : le lien `https://` d'une route avec TLS — l'émission d'un certificat y viserait Let's
+  Encrypt pour un nom de banc ; le schéma selon le TLS reste prouvé par les tests unitaires et le parcours E2E. Captures
+  `spk179-vm-*` observées à 1440 et 390 px.
 
 ### [~] SPK-182 · Le SLA des instantanés dans `sparkd` : prise automatique et rétention
 

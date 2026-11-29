@@ -4136,10 +4136,12 @@ EXCLUSIVEMENT contre une VM avec une installation fraîche de sparkd ».
   **installation fraîche** de `sparkd` : le banc `make forge-vm` (§51.5), monté
   par le cloud-init du dépôt avec la roue de l'arbre de travail, et qui
   redémarre pour de vrai ;
-- **écart connu** : le banc démonte sa machine en sortant. La vérification
-  visuelle par la console **branchée sur cette machine** (`CLAUDE.md` §16) n'est
-  pas encore outillée ; tant qu'elle ne l'est pas, une unité qui touche l'écran
-  reste `[~]`.
+- **la vérification visuelle** (`CLAUDE.md` §16) se fait dans la console
+  **branchée sur cette machine** : le banc `--garder` / `--epreuve` (§51.6,
+  SPK-137) la fournit, avec ses épreuves `e2e/forge-vm/epreuves/*.mjs` — un
+  parcours depuis l'accueil, à la souris et au clavier, des verdicts comparés à
+  ce que dit la Forge réelle, des captures à observer. Une unité qui touche
+  l'écran n'est `[x]` qu'après une telle épreuve verte et ses captures observées.
 
 
 ## 29. Les parcours E2E : éprouver le produit par où il s'utilise
@@ -9809,6 +9811,18 @@ arrêté sur la VM et la route qui reste, Caddy relancé et la route retirée. L
 six captures `e2e/captures/spk1{35,39,40,41}-vm-*.jpg` sont observées.
 `--garder` éprouvé à part : la console répond pendant la garde, et après
 `Ctrl-C` il ne reste ni machine, ni console, ni verrou, ni répertoire jetable.
+
+**Les épreuves du banc** (`e2e/forge-vm/epreuves/`), chacune jouée contre la console
+branchée sur la machine : `spk135-debit`, `spk139-141-routes`, `spk140-alertes`,
+`spk142-reseau`, `spk146-memoire`, `spk152-plafond`, `spk160-export` (mesures et
+séquence d'export), `spk166-recuperation` (le parcours du §67.15 sur un Incus réel), et,
+depuis le 2026-11-29, `spk173-179-liste-routes` (la liste, ses anneaux et son total face
+à `/v1/forge` ; le domaine d'une route en lien) et `spk150-154-dossier-acces` (une cellule
+**réellement amorcée en rootless**, Docker installé depuis le dépôt amont — réseau
+requis, une minute environ —, les deux commandes SSH avec le rebond de l'inventaire, le
+dossier copié et relu dans le presse-papier). Une épreuve qui a besoin d'un état que la
+Forge saine ne produit pas (une panne de `/v1/forge`) l'injecte **dans la page** et le
+dit dans son verdict : elle éprouve alors le rendu, jamais la Forge.
 
 ### 5.3 Un refus d'Incus se lit — écrit le 2026-09-02
 
