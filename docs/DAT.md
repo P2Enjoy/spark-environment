@@ -4153,6 +4153,24 @@ ne survit à `Ctrl-C`, et c'est le but d'un état reproductible (§28.6).
 **Ce que la machine ne remplace pas** : les preuves `pytest` sur `FakeIncus` (rapides, déterministes, sans machine) — elles
 restent, et elles ne valident toujours aucune unité (§28.7). L'unité ne dit rien de la production.
 
+**Phase 2 : la question ouverte, mesurée sur `services/sparkd/src/sparkd/seed.py` le 2026-11-29** (1 453 lignes, toutes en processus). Le seed appelle les
+routes HTTP de `sparkd` pour la plus grande part — c'est ce qui se transpose en client de l'API de la machine —, mais **trois familles de fixtures
+s'appuient sur des doublons** pour des états qu'une Forge réelle ne produit pas à la demande :
+
+| Famille | Aujourd'hui | Sur la machine |
+|---|---|---|
+| **Sondes externes** : un domaine qui répond `502`, un certificat « en cours d'émission » ou refusé, un DNS qui diverge (`sondes.poser(…)`, `caddy.fail`) | un doublon dit ce que « l'extérieur » répond | une Forge réelle sonde le réseau réel : un domaine fictif ne répond rien, aucun certificat ne s'émet pour `.example.com`. L'état est reproductible **par un scénario réel** (un nom `.test` « ne résout pas » pour de vrai, un serveur de la machine qui répond `502`) ou **ne l'est pas** |
+| **Pannes injectées** : un export refusé (`fail_next["export_instance"]`), une cellule disparue (`incus.created.pop`), un démarrage hors du produit (`demarrer_hors_produit`) | un attribut du doublon | un geste `incus` réel sur la machine (supprimer l'instance, `incus start`) : reproductible ; une panne d'export **à la demande** ne l'est pas |
+| **Histoire** : six heures de mesures (`_historiser`), des instantanés « anciens », des SLA qui ont déjà pris | écrits dans le registre | une Forge réelle mesure en temps réel : l'histoire ne s'avance pas, elle s'attend |
+
+**À trancher par le responsable** (la phase 2 ne commence pas sans cela) : pour chaque famille, (a) la reproduire par un scénario réel quand il existe,
+(b) la garder comme un doublon **dit tel** — le seed le signale à l'écran et au résumé, sans quoi il fabriquerait des traces d'un processus réel (`CLAUDE.md` §8) —,
+ou (c) retirer la fixture et ce qu'elle démontrait de la démonstration. Ma recommandation : (a) pour les cellules et les démarrages (gestes `incus`), (c) pour l'histoire
+(le graphique se remplit à l'usage), et (b) pour les sondes externes, **avec le doublon placé devant la sonde de la machine et non à la place de `sparkd`**, afin que
+le reste de la Forge reste réel.
+
+**Les phases 3 et 4 n'en dépendent pas** : une épreuve de la machine construit son propre état (`e2e/forge-vm/epreuves/`), comme le font déjà celles de SPK-136, 150, 154, 173, 179 et 82.
+
 **Limites écrites d'avance** : le seed de la seconde Forge (SPK-166, une « autre Forge » réelle partageant un S3) est aujourd'hui un
 `create_app` de plus en processus ; en phase 2 il devient une seconde machine, ou reste explicitement un doublon dit tel — à
 trancher alors, avec ce qu'une seconde machine coûte en mémoire (12 Gio pour deux).
