@@ -6,11 +6,9 @@ Un plan qu'on découvre le jour de l'incident se lit sous pression, sans notes, 
 c'est le pire moment pour raisonner. Ce document existe pour que ce moment-là ne
 soit qu'une exécution.
 
-> **État au 2026-08-20.** Seule la première fiche est écrite et livrée — la
-> sauvegarde et la restauration du registre, sur arbitrage du responsable, parce
-> que c'est le seul scénario du lot qui se livre en **code vérifiable** plutôt
-> qu'en document. Les autres scénarios de SPK-36 sont listés au §3 avec ce qui
-> manque à chacun, et ne sont pas prétendus traités.
+> **État au 2026-11-29.** Sont écrits : la sauvegarde et la restauration du registre (§2), l'entrée fantôme (§4), le mot de passe de protection perdu
+> (§5) — les trois **jouées** — et la **perte de la Forge avec une sauvegarde externe** (§6), qui est **écrite et prouvée sur la pile de preuve, mais
+> JAMAIS JOUÉE sur une Forge réelle**. Les autres scénarios de SPK-36 sont listés au §3 avec ce qui manque à chacun, et ne sont pas prétendus traités.
 
 ---
 
@@ -21,7 +19,7 @@ soit qu'une exécution.
 | Objet | Sauvegardé par le produit | Par qui, sinon |
 |---|---|---|
 | **le registre** `spark.db` — Sparks, quotas, routes, clés, journal | **oui** (§2) | — |
-| la **cellule** d'un Spark : système, images Docker, volumes | non | instantanés locaux (§19), qui vivent **dans le pool** |
+| la **cellule** d'un Spark : système, images Docker, volumes | **oui, seulement si** une destination de sauvegarde externe est **saine** (§6) : un export chiffré par Spark, sur un S3 | sinon, les instantanés locaux (§19), qui vivent **dans le pool** |
 | les **données applicatives** du locataire | non | le locataire, vers un stockage externe |
 | la configuration de la **Forge** — Incus, Caddy, systemd | non | reconstruite par `scripts/install-serveur.sh` |
 
@@ -167,7 +165,7 @@ jouer produirait un document rassurant et faux.
 
 | Scénario | Ce qui manque |
 |---|---|
-| perte du pool de stockage | tout — c'est le plus grave (§1) |
+| perte du pool de stockage | **avec une sauvegarde externe saine** : la récupération existe (§6), **jamais jouée sur une Forge réelle** ; sans elle, tout — c'est le plus grave (§1) |
 | hôte qui ne redémarre pas | le chemin de reconstruction n'a jamais été joué de bout en bout |
 | `spark.slice` absente au démarrage (§32.4) | quel signal, quelle vérification |
 | Incus indisponible après mise à jour | SPK-31 a montré qu'une version suffit à tout arrêter |
@@ -429,3 +427,47 @@ deux choses manquent, qui ne sont pas le chemin lui-même :
   refusée »*. C'est vrai des tentatives qui passent par le produit ; ce ne l'est
   **pas** de la levée sur l'hôte, qui n'en est pas une et ne laisse rien. Un
   lecteur peut lire la seconde phrase comme couvrant la première.
+
+
+---
+
+## 6. Perte de la Forge (ou de son pool) : récupérer depuis la sauvegarde externe
+
+> **NON JOUÉ sur une Forge réelle.** Ce chapitre décrit ce que le produit fait, prouvé sur la pile de preuve (un vrai MinIO, deux Forges réelles de preuve, le double d'Incus). Ce qu'**aucune** preuve n'a vu : un export de plusieurs Gio importé par un vrai Incus 7.6, la copie à côté de l'original qui démarre (le retrait de la MAC),
+> un fichier écrit avant un instantané retrouvé après la récupération. Le jour où ce plan est joué pour de vrai, c'est la première fois : **écrire ici ce qui a surpris**, comme le §4 et le §5.
+
+### 6.1 Ce qu'il faut avoir AVANT, et ce qui ne se rattrape pas
+
+- une **destination de sauvegarde externe saine**, et ses Sparks **à jour** (la console le dit : *À jour*, *En retard*, *Jamais sauvegardé* — manuel M15) ;
+- **la clé de sauvegarde, gardée ailleurs que sur la Forge.** Perdre la Forge **et** cette clé, c'est perdre toutes les archives : elles sont chiffrées avant l'envoi, et le fournisseur ne peut pas les lire. Rien dans ce document ne contourne cela ;
+- les **identifiants d'accès au bucket** (point d'accès, région, bucket, **préfixe**, identifiant, clé secrète) ;
+- le **mot de passe de la sauvegarde** de l'ancienne Forge n'est PAS nécessaire : la Forge neuve pose le sien.
+
+### 6.2 Ce que la sauvegarde porte, et ce qu'elle ne porte pas
+
+Chaque sauvegarde est **un export complet du disque du Spark** (ses instantanés compris) **et sa fiche** : la ligne du Spark (ressources, mode CPU, image, quota, adresse, protection), ses clés SSH, ses routes, ses ports publiés, ses adhésions aux réseaux privés (par **nom**), son environnement (les secrets, **rechiffrés** avec le coffre de la Forge qui récupère),
+ses sélections du catalogue (par nom), ses notes, ses projets, la **définition** de ses sondes, son SLA.
+
+**Elle ne porte pas** : le **registre** de l'ancienne Forge en tant que tel (§2 : sa sauvegarde reste locale — le journal d'audit, l'historique des mesures et les entrées du catalogue de la **Forge** n'y sont pas) ; la **configuration de la Forge** (Incus, Caddy, systemd : `scripts/install-serveur.sh`) ; les **réseaux privés** eux-mêmes (un réseau absent de la Forge neuve est rapporté, **jamais créé**) ;
+les **DNS publics** (ils pointent encore l'ancienne machine : à repointer à la main) ; les **modes CPU à cœurs attribués** (`dedicated`, `shared-pinned` : refusés, dits). L'état applicatif d'un Spark est celui d'**un arrêt brutal** (§19.2 du DAT) : les sauvegardes applicatives du locataire restent nécessaires.
+
+### 6.3 Le geste
+
+1. **Monter la Forge neuve** (`scripts/install-serveur.sh`, puis la console), **sans rien y créer**. Les ressources doivent suffire : un Spark dont le quota dépasse ce qui reste est **refusé, jamais écourté**.
+2. **Forge → Sauvegarde → Configurer la destination** : le **même** point d'accès, le **même** bucket, le **même préfixe**. La Forge neuve génère **sa** clé — qui chiffrera **ses** futures archives et n'ouvre **rien** de l'ancienne Forge : **la garder aussi, ailleurs**.
+3. L'onglet relit le S3 : les Sparks de l'ancienne Forge apparaissent sous **« Une autre Forge : <nom d'hôte> »**, et le bandeau les compte. Une archive que la console liste n'est pas une archive qu'elle sait ouvrir : c'est l'étape suivante qui le dit.
+4. **Récupérer** sur le premier Spark : la fenêtre demande la **clé de l'ancienne Forge**. La coller ; les contrôles se jouent (la clé est comparée au bucket **avant** toute lecture ; une clé qui n'ouvre pas ce manifeste est refusée à la ligne du manifeste). **Cocher « Garder comme clé de lecture »** (mot de passe de la sauvegarde) pour ne pas la retaper aux Sparks suivants — **puis la retirer** (section Clé) quand ils sont tous récupérés.
+5. Lire les **onze contrôles** (versions d'Incus et de ZFS : un export optimisé ne se restaure que sur un pool du même pilote, c'est un avertissement ; l'adresse ; les conflits de routes et de ports), choisir **l'état au moment de la sauvegarde** ou un instantané, engager.
+6. Lire le **rapport**, ligne par ligne. Le Spark est **arrêté**. Vérifier ses routes (Caddy), ses ports, ses clés SSH, son environnement — **puis le démarrer**, et constater que l'application répond.
+7. Répéter pour chaque Spark. **Repointer les DNS.** La **première sauvegarde** d'un Spark récupéré se fait ici, sur demande ou après son prochain instantané : jusqu'alors il est « non sauvegardé » dans le registre de la Forge neuve.
+
+### 6.4 Quand ça se passe mal
+
+- **« Aucune archive de ce bucket n'a été chiffrée avec cette clé »** : ce n'est pas la bonne clé (ou pas le bon préfixe : le contrôle lit sous celui de la destination). Rien n'est téléchargé, rien n'est écrit.
+- **Une récupération échoue** : la cause est dite telle quelle (déchiffrement, empreinte, import refusé par Incus, réseau…). **Le Spark à moitié récupéré reste en erreur** : le supprimer, puis relancer. Le S3 n'est jamais modifié par une récupération.
+- **`sparkd` redémarre pendant une récupération** : elle passe en échec, son Spark en erreur ; elle se **relance**, elle ne se reprend pas à mi-chemin (un import ne se reprend pas).
+- **Le disque de la Forge neuve manque de place** : la récupération lit l'export en flux, sans le poser sur le disque de `sparkd` ; l'espace de travail est celui du pool d'Incus.
+
+### 6.5 Ce que ce chapitre n'a pas encore appris
+
+Le coût d'un export pour les Sparks voisins (critère de SPK-160, mesuré seulement le jour où on le joue) ; le temps d'un import de plusieurs Gio ; le comportement d'un fournisseur S3 réel (listage des préfixes, limites) ; la reprise d'un Spark à cœurs attribués. **Rien de tout cela n'est prétendu.**
