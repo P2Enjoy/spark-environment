@@ -292,7 +292,7 @@ archive disparaîtrait avec son Spark, au moment précis où on en a besoin. Le 
 de la sauvegarde externe la remplace (§8 bis, `docs/DAT.md` §67.5) ; la migration qui
 le livre la supprime.
 
-## 8 bis. La sauvegarde externe : `backup_target`, `backup_generation`, `backup_generation_snapshot`, `backup_job` (contrat, SPK-161 à SPK-163 — `forge.uid` et `backup_target` livrés par la migration 025, `backup_generation` et `backup_generation_snapshot` par la 026, `backup_job` par la 027, le cache de l'inventaire de `backup_target` par la 028, le résultat de la vérification en profondeur de `backup_generation` par la 029)
+## 8 bis. La sauvegarde externe : `backup_target`, `backup_generation`, `backup_generation_snapshot`, `backup_job` (contrat, SPK-161 à SPK-163 — `forge.uid` et `backup_target` livrés par la migration 025, `backup_generation` et `backup_generation_snapshot` par la 026, `backup_job` par la 027, le cache de l'inventaire de `backup_target` par la 028, le résultat de la vérification en profondeur de `backup_generation` par la 029, `backup_recovery` par la 030)
 
 Contrat écrit le 2026-11-10 avant le code. Les décisions et leurs motifs sont à
 `docs/DAT.md` §67 ; cette section est la **seule source des colonnes**. Les numéros de
@@ -349,6 +349,27 @@ l'environnement d'un Spark (`docs/DAT.md` §43.6).
 Index : `(spark_id, state, id)` pour « la dernière génération validée d'un Spark ».
 Une preuve garde l'invariant : **au plus une génération `en_cours` à la fois** sur la
 Forge.
+
+### `backup_recovery` (SPK-166, migration 030)
+
+Une **récupération** : ce qu'on a demandé de rétablir depuis une sauvegarde externe, où elle en est, ce qu'elle a rapporté. **Aucune clé étrangère vers `spark`** : le Spark récupéré peut être détruit de nouveau
+sans que l'histoire de sa récupération disparaisse (même raison que `backup_generation`, §67.5) — la preuve de complétude de la fiche la range donc parmi les exclusions motivées.
+
+| Colonne | Sens |
+|---|---|
+| `id` | `r` + horodatage UTC compact + 6 hexadécimaux |
+| `spark_id` | l'identité du Spark récupéré (`''` tant que la ligne `spark` n'est pas créée ; l'identité d'origine pour une reprise, une identité neuve pour une copie) |
+| `source_spark_id` | l'identité du Spark **sauvegardé** dont on récupère une génération |
+| `generation_id` | la génération lue |
+| `spark_name` | le nom du Spark récupéré (celui d'origine, ou `<nom>-recupere`, ou celui qu'on a choisi) |
+| `snapshot` | l'instantané choisi, ou `NULL` : l'état au moment de la sauvegarde |
+| `state` | `en_cours`, `terminee`, `echouee` |
+| `step` | `controles`, `registre`, `import`, `instantanes`, `fiche`, `termine` |
+| `report` | JSON **borné** : les lignes de la fiche (rétabli, rapporté, non appliqué) et le plan. **Jamais un secret, jamais une clé** |
+| `error_cause`, `error_message` | cause typée (`controles`, `dechiffrement`, `empreinte`, `destination`, `import`, `interne`, `redemarrage`) et message |
+| `requested_by`, `requested_at`, `finished_at` | l'acteur qui l'a demandée, et les dates |
+
+Index : un index **unique partiel** sur `state = 'en_cours'` — au plus **une** récupération en cours sur la Forge, tenu par la base — et un index par Spark.
 
 ### `backup_generation_snapshot` (SPK-162)
 

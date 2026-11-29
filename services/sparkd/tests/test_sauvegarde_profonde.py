@@ -258,6 +258,8 @@ def test_la_migration_029_ajoute_le_resultat_de_la_verification_et_le_retour_arr
     db = connect(tmp_path / "m.db")
     migrations.upgrade(db)
     assert {"deep_verified_at", "deep_result"} <= {r["name"] for r in db.execute("PRAGMA table_info(backup_generation)")}
+    while max(migrations.applied(db)) > 29:                 # la 030 (récupération) se défait d'abord
+        migrations.downgrade(db)
     assert migrations.downgrade(db) == [29]
     assert not {"deep_verified_at", "deep_result"} & {r["name"] for r in db.execute("PRAGMA table_info(backup_generation)")}
     migrations.upgrade(db)

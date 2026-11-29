@@ -140,3 +140,58 @@ def test_une_instance_sans_pool_racine_est_refusee_sans_rien_restaurer():
     with pytest.raises(IncusError, match="pool"):
         client(hote).restore_snapshot("crm", "avant", force=True)
     assert ("PUT", "/1.0/instances/crm") not in hote.sequence()
+
+
+# --- SPK-166 : retirer une clé de configuration d'instance (la MAC conservée par un import, §67.11) ---------------------------------------------
+
+
+class HoteConfig:
+    """Un Incus simulé qui sert la fiche d'une instance et reçoit son `PUT` complet."""
+
+    def __init__(self, config=None):
+        self.config = dict(config or {"volatile.eth0.hwaddr": "00:16:3e:aa:bb:cc", "limits.memory": "2GiB"})
+        self.requetes: list[tuple[str, str, object]] = []
+
+    def __call__(self, requete: httpx.Request) -> httpx.Response:
+        corps = json.loads(requete.content) if requete.content else None
+        self.requetes.append((requete.method, requete.url.path, corps))
+        if requete.url.path.endswith("/wait"):
+            return httpx.Response(200, json={"type": "sync", "metadata": {"status_code": 200, "err": ""}})
+        if requete.method == "GET" and requete.url.path == "/1.0/instances/crm":
+            return httpx.Response(200, json={"type": "sync", "metadata": {
+                "name": "crm", "type": "container", "architecture": "x86_64", "config": dict(self.config),
+                "devices": {"eth0": {"type": "nic", "network": "sparknet"}}, "ephemeral": False, "profiles": ["default"], "stateful": False,
+                "description": "d", "status": "Stopped", "created_at": "2026-11-29T00:00:00Z", "expanded_config": {**self.config, "x": "y"}}})
+        if requete.method == "PUT" and requete.url.path == "/1.0/instances/crm":
+            self.config = dict(corps["config"])
+            return httpx.Response(202, json={"type": "async", "operation": "/1.0/operations/op-2", "status_code": 100})
+        return httpx.Response(404, json={"error": "inconnu", "error_code": 404})
+
+
+def test_retirer_une_cle_de_config_relit_l_instance_puis_ecrit_la_fiche_modifiable_sans_la_cle():
+    hote = HoteConfig()
+    client(hote).unset_instance_config("crm", ["volatile.eth0.hwaddr"])
+    assert [(m, p) for m, p, _ in hote.requetes if not p.endswith("/wait")] == [("GET", "/1.0/instances/crm"), ("PUT", "/1.0/instances/crm")]
+    ecrit = next(c for m, p, c in hote.requetes if m == "PUT")
+    assert ecrit["config"] == {"limits.memory": "2GiB"}, "seule la clé nommée disparaît : le reste de la configuration est conservé"
+    assert set(ecrit) == {"architecture", "config", "devices", "ephemeral", "profiles", "stateful", "description"}, (
+        "le PUT n'embarque que la partie MODIFIABLE de l'instance, comme `incus config unset` : ni statut, ni date, ni configuration étendue")
+    assert ecrit["devices"] == {"eth0": {"type": "nic", "network": "sparknet"}} and ecrit["profiles"] == ["default"]
+
+
+def test_retirer_une_cle_absente_ne_reecrit_rien():
+    hote = HoteConfig({"limits.memory": "2GiB"})
+    client(hote).unset_instance_config("crm", ["volatile.eth0.hwaddr"])
+    assert [m for m, _, _ in hote.requetes] == ["GET"], "rien à retirer : on n'écrit pas"
+
+
+def test_un_refus_d_incus_au_retrait_est_une_erreur_dite():
+    hote = HoteConfig()
+
+    def refuse(requete):
+        if requete.method == "PUT":
+            return httpx.Response(400, json={"error": "refusé par le test", "error_code": 400})
+        return hote(requete)
+
+    with pytest.raises(IncusError):
+        UnixSocketIncus(socket_path="/inutile", transport=httpx.MockTransport(refuse)).unset_instance_config("crm", ["volatile.eth0.hwaddr"])

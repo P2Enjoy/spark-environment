@@ -32,6 +32,8 @@ def _appels(pilote):
         "set_instance_state":      lambda: pilote.set_instance_state("absente", "start"),
         "delete_instance":         lambda: pilote.delete_instance("absente"),
         "update_instance_config":  lambda: pilote.update_instance_config("absente", {"a": "b"}),
+        # SPK-166 · §67.11 : retirer une clé DÉSIGNE une instance (la MAC qu'un import conserve) ; absente, c'est une absence rapportée.
+        "unset_instance_config":   lambda: pilote.unset_instance_config("absente", ["a"]),
         # SPK-109 · §57.3 : les clés d'isolation se posent à chaud sur UN device.
         "update_device_config":    lambda: pilote.update_device_config("absente", "eth0", {"a": "b"}),
         # SPK-110 · §58.3, §58.4 : un réseau géré par réseau privé, un device par

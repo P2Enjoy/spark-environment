@@ -622,7 +622,9 @@ def _lignes_instantanes(model: dict[str, Any], niveau: str = "##") -> list[str]:
         "`POST /v1/sparks/<nom>/backup/verify` relit la dernière sauvegarde (manifeste et taille) sans rien écrire (`…/verify-deep` la relit en entier : coûteux, à la demande, jamais en boucle) ; détruire un Spark "
         "rend `last_backup`, sa dernière sauvegarde. Demandez-la AVANT un geste qui détruit. Une demande qui échoue est reprise par la Forge, et une panne de la destination "
         "est signalée au propriétaire par ses canaux d'alerte : ne la relancez pas en boucle. Régler la destination, en lire la "
-        "clé, régler son plafond de débit ou **purger** une sauvegarde est un geste du **propriétaire** : vous n'y touchez pas.",
+        "clé, régler son plafond de débit ou **purger** une sauvegarde est un geste du **propriétaire** : vous n'y touchez pas. "
+        "**Récupérer** un Spark depuis sa sauvegarde (`POST /v1/backup/recover/preview` rend les contrôles sans rien écrire, `POST /v1/backup/recover` agit) en est un aussi : "
+        "elle rend les clés SSH de la fiche et pose un Spark arrêté — proposez-la, ne la lancez pas.",
     ])
     return lignes
 

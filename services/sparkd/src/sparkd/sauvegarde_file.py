@@ -228,6 +228,8 @@ def un_pas(connection: sqlite3.Connection, incus, cle_forge: "bytes | Callable[[
     d'essais continue, et le délai suit (5 min, 15 min, 1 h, puis 6 h). Une génération faute de place attend sans compter un échec.
     """
     quand = maintenant or _maintenant()
+    if connection.execute("SELECT 1 FROM backup_recovery WHERE state = 'en_cours' LIMIT 1").fetchone():
+        return None         # SPK-166 : une récupération tient le lien et le disque — rien ne part tant qu'elle court (§67.11)
     travail = connection.execute(
         "SELECT * FROM backup_job WHERE kind IN ('generation', 'verification_profonde') AND state = 'en_attente' AND not_before <= ? "
         "ORDER BY requested_at, id LIMIT 1", (_iso(quand),)).fetchone()

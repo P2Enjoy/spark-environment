@@ -17526,7 +17526,8 @@ ouvrent ou détruisent, plus un petit ensemble d'**états**.
 | `backup.disable` | humain | oui | coupe le filet |
 | `backup.key_reveal` | humain | oui | montre la clé qui ouvre toutes les archives |
 | `backup.purge` | humain | oui | détruit des points de reprise |
-| `backup.recover` | humain | oui | crée un Spark et lui rend des accès (comme `sshkey.grant`) |
+| `backup.recover` | humain | oui | crée un Spark et lui rend des accès (comme `sshkey.grant`) : écrite **à la demande**, par la personne, avec son acteur |
+| `backup.recovered` | runtime | non | l'**issue** de la récupération (rétablie ou échouée, avec sa cause) : écrite par le fil de fond, donc par le runtime ; le geste a déjà été notifié |
 | `backup.enable`, `backup.run`, `backup.verify`, `backup.key_confirm` | humain | non | construction ou lecture (`key_confirm` : le propriétaire prouve garder la clé) |
 | `backup.generation`, `backup.superseded` | runtime | non | §47.2 : le runtime ne notifie pas |
 | `backup.degraded`, `backup.healed` | runtime | **oui** | **exception nommée**, comme `forge.shell_refused` pour les refus |
@@ -17740,6 +17741,45 @@ restante est refusé, pas écourté.
   par <Spark> », « réseau absent ») —, protection **restituée telle quelle** (*proposé*, §67.12).
 - **Le Spark est rendu arrêté.** Démarrer est un geste ordinaire. `backup.recover` journalisé et **notifié** (§67.9), l'acteur est celui qui a demandé.
 - **Aucun mot de passe de garde** : récupérer ne modifie pas la destination ni ne montre une clé ; comme `sshkey.grant`, c'est un geste qui rend des accès — il est notifié, pas gardé. La clé de sauvegarde de CETTE Forge est celle du coffre ; celle d'une autre Forge se demande (livraison C).
+
+**Réalisé (SPK-166, livraison A — le noyau)** : `sparkd/sauvegarde_recuperation.py`, la migration 030 (`backup_recovery`, SCHEMA §8 bis), `POST /v1/backup/recover/preview`, `POST /v1/backup/recover`,
+`GET /v1/backup/recoveries/{id}`, et `Incus.unset_instance_config`. Ce que le code fait, tel que prouvé contre un vrai MinIO et le double d'Incus (`tests/test_sauvegarde_recuperation.py`, 22 preuves, dont une mutation par
+décision : retirer l'effacement de la MAC, la comparaison de l'empreinte, le retour à l'instantané, la reprise de l'identité, le rechiffrement des secrets ou l'arrêt final rougit une preuve) :
+
+- **Les contrôles** sont neuf lignes, **toutes rendues** (un contrôle qui échoue n'est pas une erreur HTTP : `ok: false`, et l'écran montre les autres) — R1 destination (saine ou dégradée), R2 manifeste (s'ouvre avec la clé de
+  cette Forge, nomme la génération demandée), R3 versions d'Incus et de ZFS (avertissement, jamais un refus), R4 instantané choisi **et ce qu'il laisse sur le S3** (`plan.left_on_s3`), R5 nom (grammaire de la création, registre
+  ET instances d'Incus), R6 identité (**reprise** ou **copie**), R7 admission (la fonction de la création, le même refus motivé), R8 adresse, R9 espace de travail. `404` quand il n'y a rien à récupérer ; `422` avec TOUTES les lignes
+  quand un contrôle échoue ; **l'aperçu n'écrit ni au registre, ni à Incus, ni au S3, ni au journal** (compté avant et après).
+- **Le déroulé** (un fil par récupération, sa PROPRE connexion, aucune transaction tenue pendant qu'il lit le S3 ou parle à Incus) : les contrôles sont **rejoués** ; la ligne `spark` naît `creating` avant toute opération sur Incus
+  (§14.2) ; l'export est lu **en flux**, déchiffré dans un fil et poussé à `import_instance` par un tuyau borné — jamais posé sur le disque de `sparkd` — ; SHA-256 et taille du clair sont comparés au **manifeste** avant de déclarer
+  quoi que ce soit ; une copie efface `volatile.eth0.hwaddr` ; l'instantané choisi est restauré par la voie du volume (SPK-168) ; les instantanés que l'instance porte vraiment sont rattachés **avec leurs identifiants d'origine** quand
+  l'identité est reprise (c'est ce qui rend ses coches) et neufs pour une copie ; la fiche est rattachée ligne par ligne (F4 clés SSH — réinscrites par empreinte si la clé publique manque ; F5 environnement — les secrets sont
+  **rechiffrés avec le coffre de cette Forge** et le rapport ne porte ni valeur ni clé ; F6 sélections — **rapportées** si l'entrée du catalogue manque ; F7 notes avec leur révision ; F8 projets ; F9 sondes — la définition seule, l'état
+  repart à `unknown` ; F10 SLA — la prochaine prise est **recalculée**) ; **F11 routes, F12 ports publiés, F13 réseaux privés et F14 protection sont rapportés « non appliqué »** avec leur nombre d'éléments : c'est la livraison B,
+  et ils ne sont **pas écrits** (une protection restituée « à moitié » serait pire qu'absente) ; le Spark est rendu **arrêté**.
+- **Chaque étape défait ce qu'elle a fait** et la cause est typée : `controles` (rejoués, ne passent plus), `dechiffrement` (un octet altéré, un export tronqué, une mauvaise clé), `empreinte` (l'export se déchiffre mais n'est pas
+  celui que le manifeste décrit), `destination` (le S3 se coupe en cours d'import), `import` (Incus refuse), `interne`, `redemarrage`. L'instance importée est supprimée ; le Spark reste en `error` avec la cause, et **se supprime** (puis
+  la récupération se relance) ; le S3 n'a pas bougé d'un octet, y compris en échec. **Un redémarrage de `sparkd` pendant une récupération** la passe `echouee` et son Spark à moitié récupéré `error` **avant** la réconciliation du
+  démarrage — qui sinon le lirait « arrêté » : un Spark sans sa fiche, présenté comme sain.
+- **Une seule à la fois, tenue par la base** (index unique partiel) et **jamais en même temps qu'une génération ni qu'une vérification en profondeur** : la demande est refusée `409` ; la file de la sauvegarde, de son côté, ne sert
+  rien tant qu'une récupération court, et reprend quand elle est finie.
+- **Deux lignes de journal** : `backup.recover`, écrite **à la demande**, avec l'acteur et sa classe (humain), est la ligne **notifiée** ; `backup.recovered` est l'**issue**, écrite par le fil de fond donc par le runtime, qui ne
+  notifie pas. Une seule ligne `backup.recover` écrite à la fin aurait été une ligne du runtime — jamais notifiée (§47.2) — et l'alerte aurait attendu la fin d'un import de plusieurs minutes.
+- **`Incus.unset_instance_config(nom, clés)`** retire des clés de configuration par lecture-modification-écriture — la commande `incus config unset` — : un `PATCH` ne sait que poser, et une valeur vide n'est pas documentée comme un
+  retrait. La forme des requêtes est prouvée contre un transport simulé (le `PUT` n'embarque que la partie modifiable de l'instance) ; **qu'un vrai Incus accepte de retirer `volatile.eth0.hwaddr` d'une instance importée n'est pas
+  éprouvé** (action humaine, `make forge-vm`) — la preuve de SPK-166 « la copie à côté de l'original démarre » reste due.
+- **Un défaut trouvé en l'écrivant, corrigé** : la liste des instantanés du manifeste (et celle de la couverture) était triée par `created_at, id` ; deux instantanés pris dans la même seconde — l'identifiant se termine par
+  un suffixe aléatoire — pouvaient donc se lire à l'envers, et « les instantanés plus récents » que l'écran annonce rester sur le S3 se trompaient d'instantané. Le tri est maintenant `created_at, rowid` (l'ordre de création).
+- **Un second défaut, préexistant, trouvé en construisant le cas de test de R7 et corrigé** : appliquer un Spark `shared-pinned` échouait en 500. `carve` retire ses cœurs au pool, puis `_redistribute` reconfigure tous les Sparks du
+  pool partagé — dont le nouveau, qui n'a pas encore de cellule : l'`InstanceAbsente` (§12.1.2, distincte d'une `IncusError`) n'était pas rattrapée, et les cœurs restaient retirés au pool. Elle l'est : une cellule absente n'est pas
+  une panne, et la cellule naît ensuite avec son cpuset.
+- **Les modes à cœurs attribués sont refusés**, dits (R7) : `dedicated` et `shared-pinned` retirent des cœurs au pool partagé à l'**application** (`cores.carve`, `spark_cpu_pin`) et portent leur liste dans `limits.cpu` ; un import
+  ne passe pas par cette attribution, et deux Sparks se retrouveraient sur les mêmes cœurs. La refaire par l'admission n'est pas encore branché.
+- **Le tuyau est borné et abandonnable** : le déchiffrement écrit dans un tuyau de huit blocs ; si l'import s'arrête (Incus refuse), le fil ne reste pas pendu à l'écriture avec le flux S3 ouvert — il est prévenu et le corps de la
+  réponse est fermé (preuve avec un export de 24 Mio, plus grand que le tuyau).
+- **Limites de la livraison A, dites** : un Spark à cœurs attribués est refusé (ci-dessus) ; une autre Forge
+  du même bucket et la clé de lecture sont la livraison C ; l'écran et les trois portes, la D. **Le double d'Incus prouve la FORME** (un flux, un import, des instantanés) : ni ZFS, ni un vrai export, ni le temps d'un import de
+  plusieurs Gio ne sont éprouvés ici — c'est l'épreuve de la Forge réelle.
 
 ### 67.12 Ce qui est proposé et pas encore arbitré
 

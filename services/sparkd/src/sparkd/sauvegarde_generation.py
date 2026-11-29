@@ -290,7 +290,7 @@ def executer(connection: sqlite3.Connection, incus, cle_forge: "bytes | Callable
 
         instantanes = [{"id": r["id"], "name": r["incus_name"], "created_at": r["created_at"], "size_bytes": r["size_bytes"],
                         "stateful": bool(r["stateful"])}
-                       for r in connection.execute("SELECT * FROM snapshot WHERE spark_id = ? ORDER BY created_at, id", (spark_id,))]
+                       for r in connection.execute("SELECT * FROM snapshot WHERE spark_id = ? ORDER BY created_at, rowid", (spark_id,))]
         la_fiche = fiche.construire(connection, nom, cle_f)
         infos = (incus.server_info().get("environment") or {})
 
@@ -445,7 +445,7 @@ def couverture(connection: sqlite3.Connection, spark_id: str) -> dict:
         "SELECT id, committed_at, size_encrypted, key_id FROM backup_generation WHERE spark_id = ? AND state = 'validee' "
         "ORDER BY rowid DESC LIMIT 1", (spark_id,)).fetchone()
     instantanes = [dict(r) for r in connection.execute(
-        "SELECT id, incus_name AS name, created_at FROM snapshot WHERE spark_id = ? ORDER BY created_at, id", (spark_id,))]
+        "SELECT id, incus_name AS name, created_at FROM snapshot WHERE spark_id = ? ORDER BY created_at, rowid", (spark_id,))]
     couverts = {r[0] for r in connection.execute(
         "SELECT snapshot_id FROM backup_generation_snapshot WHERE generation_id = ?", (derniere["id"],))} if derniere else set()
     for i in instantanes:

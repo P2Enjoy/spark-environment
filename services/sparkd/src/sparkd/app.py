@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import base64
 import re
+import threading
 from contextlib import ExitStack, asynccontextmanager, contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -49,6 +50,7 @@ from . import sauvegarde_file as file_service
 from . import sauvegarde_verification as verification_service
 from . import sauvegarde_purge as purge_service
 from . import sauvegarde_inventaire as inventory_service
+from . import sauvegarde_recuperation as recovery_service
 from . import bootstrap as bootstrap_service
 from . import identity as identity_service
 from . import briefing as briefing_service
@@ -365,6 +367,16 @@ def create_app(config: Config) -> FastAPI:
         finally:
             connection.close()
 
+    def _abandonner_les_recuperations_mortes() -> None:
+        """SPK-166 · §67.11 : une récupération `en_cours` est celle d'un processus MORT. Elle passe `echouee` — et son Spark à moitié récupéré
+        `error` — AVANT la réconciliation, qui sinon le lirait « arrêté » : un Spark sans sa fiche, présenté comme sain."""
+        connection = connect(config.database)
+        try:
+            recovery_service.abandonner_celles_d_un_processus_mort(connection)
+        finally:
+            connection.close()
+
+    _abandonner_les_recuperations_mortes()
     app.state.reconciliations = _reconcile_at_startup()
 
     def _reconcilier_l_ingress_au_demarrage() -> None:
@@ -1025,10 +1037,13 @@ def create_app(config: Config) -> FastAPI:
                 config["limits.cpu.allowance"] = entree["allowance"]
             try:
                 app.state.incus.update_instance_config(entree["name"], config)
-            except IncusError:
+            except (IncusError, InstanceAbsente):
                 # Ne pas interrompre : les Sparks suivants doivent être
                 # reconfigurés eux aussi. L'écart sera repris à la
-                # réconciliation.
+                # réconciliation. Une cellule ABSENTE n'est pas une panne : le
+                # Spark `shared-pinned` qu'on applique est lui-même dans la liste
+                # (mode du pool partagé) avant que sa cellule existe — elle naît
+                # ensuite avec son cpuset (§7.4 ter ; tests/test_epingle_application.py).
                 continue
 
     def _refus_cellule_perdue(spark: dict, *, en_panne: bool = False) -> HTTPException:
@@ -3274,6 +3289,61 @@ def create_app(config: Config) -> FastAPI:
             raise HTTPException(status_code=502, detail={"error": "backup_purge_failed", "message": str(erreur)}) from erreur
         except cible_service.CibleError as erreur:
             raise _refus_sauvegarde(erreur) from erreur
+
+    def _refus_recuperation(erreur: "recovery_service.RecuperationError") -> HTTPException:
+        """404 : rien à récupérer ; 409 : le lien et le disque sont tenus ; 422 : un contrôle échoue, avec TOUTES ses lignes."""
+        if isinstance(erreur, recovery_service.Introuvable):
+            return HTTPException(status_code=404, detail={"error": "backup_recover_not_found", "message": str(erreur)})
+        if isinstance(erreur, recovery_service.Occupee):
+            return HTTPException(status_code=409, detail={"error": "backup_recover_busy", "message": str(erreur)})
+        return HTTPException(status_code=422, detail={"error": "backup_recover_refused", "message": str(erreur), "lines": erreur.lignes})
+
+    @app.post("/v1/backup/recover/preview", tags=["sauvegarde externe"])
+    def preview_backup_recovery(body: dict = Body(...)) -> dict:
+        """Les CONTRÔLES d'une récupération (SPK-166, §67.11) — et RIEN d'autre : ni registre, ni Incus, ni S3, ni journal. Chaque contrôle est une ligne
+        (R1…R9) ; un contrôle qui échoue n'est pas une erreur HTTP, c'est `ok: false` avec toutes ses lignes. `404` : rien à récupérer."""
+        corps = body or {}
+        try:
+            with registry() as connection:
+                return recovery_service.apercu(connection, app.state.incus, _cle_de_forge(), str(corps.get("spark_id") or ""),
+                                               generation=corps.get("generation"), snapshot=corps.get("snapshot"), name=corps.get("name"))
+        except recovery_service.RecuperationError as erreur:
+            raise _refus_recuperation(erreur) from erreur
+
+    @app.post("/v1/backup/recover", status_code=202, tags=["sauvegarde externe"])
+    def recover_from_backup(body: dict = Body(...)) -> dict:
+        """Récupère un Spark depuis la sauvegarde externe (SPK-166, §67.11). Rejoue les MÊMES contrôles que l'aperçu — l'écran n'est qu'une aide —,
+        pose la récupération en arrière-plan (`202`, suivie par `GET /v1/backup/recoveries/{id}`) et rend le Spark ARRÊTÉ. `422` : un contrôle échoue ;
+        `409` : une sauvegarde ou une autre récupération tient le lien. Aucun mot de passe de garde : récupérer n'efface rien, il n'écrit jamais au S3.
+        Journalisée et notifiée (`backup.recover`) : elle rend les clés SSH de la fiche."""
+        corps = body or {}
+        try:
+            with registry() as connection:
+                demande = recovery_service.demander(connection, app.state.incus, _cle_de_forge(), str(corps.get("spark_id") or ""),
+                                                    audit_service.current_actor()[0], generation=corps.get("generation"),
+                                                    snapshot=corps.get("snapshot"), name=corps.get("name"))
+        except recovery_service.RecuperationError as erreur:
+            raise _refus_recuperation(erreur) from erreur
+        cle_brute = _cle_de_forge()
+
+        def travail() -> None:
+            connexion = connect(config.database)
+            try:
+                recovery_service.derouler(connexion, app.state.incus, cle_brute, demande["id"])
+            finally:
+                connexion.close()
+
+        threading.Thread(target=travail, name="sparkd-recuperation", daemon=True).start()
+        return demande
+
+    @app.get("/v1/backup/recoveries/{ident}", tags=["sauvegarde externe"])
+    def read_backup_recovery(ident: str) -> dict:
+        """Une récupération : son état, son étape, son rapport ligne par ligne. Aucun secret n'en sort."""
+        with registry() as connection:
+            lue = recovery_service.lire(connection, ident)
+        if lue is None:
+            raise HTTPException(status_code=404, detail={"error": "backup_recover_not_found", "message": f"La récupération « {ident} » n'existe pas."})
+        return lue
 
     @app.get("/v1/backup/inventory", tags=["sauvegarde externe"])
     def read_backup_inventory() -> dict:

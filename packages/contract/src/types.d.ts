@@ -191,6 +191,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/backup/recover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recover From Backup
+         * @description Récupère un Spark depuis la sauvegarde externe (SPK-166, §67.11). Rejoue les MÊMES contrôles que l'aperçu — l'écran n'est qu'une aide —,
+         *     pose la récupération en arrière-plan (`202`, suivie par `GET /v1/backup/recoveries/{id}`) et rend le Spark ARRÊTÉ. `422` : un contrôle échoue ;
+         *     `409` : une sauvegarde ou une autre récupération tient le lien. Aucun mot de passe de garde : récupérer n'efface rien, il n'écrit jamais au S3.
+         *     Journalisée et notifiée (`backup.recover`) : elle rend les clés SSH de la fiche.
+         */
+        post: operations["recover_from_backup_v1_backup_recover_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/backup/recover/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Backup Recovery
+         * @description Les CONTRÔLES d'une récupération (SPK-166, §67.11) — et RIEN d'autre : ni registre, ni Incus, ni S3, ni journal. Chaque contrôle est une ligne
+         *     (R1…R9) ; un contrôle qui échoue n'est pas une erreur HTTP, c'est `ok: false` avec toutes ses lignes. `404` : rien à récupérer.
+         */
+        post: operations["preview_backup_recovery_v1_backup_recover_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/backup/recoveries/{ident}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Backup Recovery
+         * @description Une récupération : son état, son étape, son rapport ligne par ligne. Aucun secret n'en sort.
+         */
+        get: operations["read_backup_recovery_v1_backup_recoveries__ident__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/backup/target": {
         parameters: {
             query?: never;
@@ -2375,6 +2439,113 @@ export interface operations {
                 };
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recover_from_backup_v1_backup_recover_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_backup_recovery_v1_backup_recover_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_backup_recovery_v1_backup_recoveries__ident__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ident: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

@@ -124,6 +124,25 @@ ce qui n'a pas encore été reversé (`docs/CONTINGENCE.md` §2.2).
 
 ## 3. Opérations en attente
 
+### OP-62 · La récupération d'un Spark depuis la sauvegarde externe : migration 030 (SPK-166, livraison A)
+
+```
+État          : EN ATTENTE — à jouer sur instruction du responsable, APRÈS OP-61. Éprouvée sur la pile de preuve (un vrai MinIO, le double d'Incus) ; PAS sur la Forge ni sur un Incus réel.
+Quoi          : la migration 030 (table `backup_recovery`) ; `POST /v1/backup/recover/preview` (les contrôles, rien d'écrit), `POST /v1/backup/recover` (le geste, `202`, un fil de fond),
+                `GET /v1/backup/recoveries/{id}` ; la méthode `unset_instance_config` du client Incus ; le tri des instantanés du manifeste par ordre de création (`created_at, rowid`).
+Migration     : 030_recuperation_sauvegarde.sql (une table, deux index). Retour arrière : `downgrade` supprime la table ; le S3 n'est pas touché (récupérer ne l'écrit jamais), les Sparks récupérés restent.
+À redéployer  : sparkd.
+Variables     : AUCUNE.
+Effet à connaître : **RÉCUPÉRER CRÉE UN SPARK ET LUI RÉTABLIT SES CLÉS SSH** : le geste est journalisé et NOTIFIÉ (`backup.recover`, liste fermée du §47.2 : un canal d'alerte réglé le verra). Il télécharge
+                l'export entier (plusieurs Gio : le lien et le disque de la Forge sont tenus ; le fournisseur peut facturer la sortie), n'écrit rien sur le S3, ne se lance pas pendant une génération,
+                et rend le Spark ARRÊTÉ. Routes, ports publiés, réseaux privés et protection ne sont PAS rétablis par cette livraison (rapportés « non appliqué »).
+Vérifier      : sur un Spark de TEST sauvegardé puis détruit : `POST /v1/backup/recover/preview` rend neuf lignes et `ok: true` sans rien écrire ; `POST /v1/backup/recover` rend `202` ; `GET /v1/backup/recoveries/<id>`
+                passe `terminee` ; le Spark revient `stopped`, ses instantanés retrouvent leurs coches (`GET /v1/sparks/<nom>/backup`). **À jouer aussi, c'est la preuve due : une COPIE à côté de l'original
+                (`<nom>-recupere`) démarre** — `unset_instance_config` efface `volatile.eth0.hwaddr`, et c'est ce qu'Incus 7.6 doit accepter (non éprouvé).
+Retour arrière: voir ci-dessus. Un Spark à moitié récupéré (`error`) se supprime, puis la récupération se relance.
+Risques       : le remède de la MAC (non éprouvé sur un Incus réel) ; l'export (plusieurs Gio) téléchargé en flux sans disque intermédiaire — un import long tient le lien ; les modes CPU à cœurs attribués (`dedicated`, `shared-pinned`) sont refusés. Corrige aussi l'application d'un Spark `shared-pinned` (500 sur la cellule du Spark lui-même).
+```
+
 ### OP-61 · La restauration avec perte lève la garde par le volume (SPK-168)
 
 ```

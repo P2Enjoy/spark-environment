@@ -431,6 +431,143 @@
         ]
       }
     },
+    "/v1/backup/recover": {
+      "post": {
+        "description": "Récupère un Spark depuis la sauvegarde externe (SPK-166, §67.11). Rejoue les MÊMES contrôles que l'aperçu — l'écran n'est qu'une aide —,\npose la récupération en arrière-plan (`202`, suivie par `GET /v1/backup/recoveries/{id}`) et rend le Spark ARRÊTÉ. `422` : un contrôle échoue ;\n`409` : une sauvegarde ou une autre récupération tient le lien. Aucun mot de passe de garde : récupérer n'efface rien, il n'écrit jamais au S3.\nJournalisée et notifiée (`backup.recover`) : elle rend les clés SSH de la fiche.",
+        "operationId": "recover_from_backup_v1_backup_recover_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Recover From Backup V1 Backup Recover Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Recover From Backup",
+        "tags": [
+          "sauvegarde externe"
+        ]
+      }
+    },
+    "/v1/backup/recover/preview": {
+      "post": {
+        "description": "Les CONTRÔLES d'une récupération (SPK-166, §67.11) — et RIEN d'autre : ni registre, ni Incus, ni S3, ni journal. Chaque contrôle est une ligne\n(R1…R9) ; un contrôle qui échoue n'est pas une erreur HTTP, c'est `ok: false` avec toutes ses lignes. `404` : rien à récupérer.",
+        "operationId": "preview_backup_recovery_v1_backup_recover_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Preview Backup Recovery V1 Backup Recover Preview Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Backup Recovery",
+        "tags": [
+          "sauvegarde externe"
+        ]
+      }
+    },
+    "/v1/backup/recoveries/{ident}": {
+      "get": {
+        "description": "Une récupération : son état, son étape, son rapport ligne par ligne. Aucun secret n'en sort.",
+        "operationId": "read_backup_recovery_v1_backup_recoveries__ident__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ident",
+            "required": true,
+            "schema": {
+              "title": "Ident",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Read Backup Recovery V1 Backup Recoveries  Ident  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Backup Recovery",
+        "tags": [
+          "sauvegarde externe"
+        ]
+      }
+    },
     "/v1/backup/target": {
       "get": {
         "description": "L'état de la destination. **Aucun secret n'en sort** : ni la clé secrète, ni la clé de sauvegarde.",

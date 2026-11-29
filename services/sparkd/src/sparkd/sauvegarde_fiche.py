@@ -64,6 +64,10 @@ EXCLUSIONS = {
                   "restaure pas, la Forge qui récupère décide elle-même de ce qu'elle sauvegarde et quand (§67.7)",
     "backup_generation": "une génération n'est pas un réglage du Spark : elle est son ARCHIVE, et vit sans lui — sans clé "
                          "étrangère vers `spark`, pour survivre à sa destruction (§67.5)",
+    # SPK-166 : la récupération est l'OPÉRATION qui relit l'archive, jamais un réglage qu'elle porte. Sans clé étrangère vers `spark` : son rapport
+    # survit à la suppression du Spark à moitié récupéré qu'elle laisse en erreur.
+    "backup_recovery": "une récupération est une OPÉRATION (son état, son étape, son rapport), pas un réglage du Spark : "
+                       "elle relit l'archive et ne s'y inscrit jamais — sans clé étrangère vers `spark` (§67.11)",
 }
 
 #: La ligne `spark` : ce qu'on n'embarque PAS (l'instance, son état courant et ses erreurs se relèvent de nouveau).

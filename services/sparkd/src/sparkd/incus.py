@@ -150,6 +150,9 @@ class IncusClient(Protocol):
 
     def update_instance_config(self, name: str, config: dict[str, str]) -> None: ...
 
+    # SPK-166 · §67.11 : RETIRER des clés de configuration (un `PATCH` ne sait que poser).
+    def unset_instance_config(self, name: str, keys: list[str]) -> None: ...
+
     def update_device_config(self, name: str, device: str, keys: dict[str, str]) -> None: ...
 
     def remove_device(self, name: str, device: str) -> None: ...
@@ -335,6 +338,28 @@ class UnixSocketIncus:
         effacerait tout ce qu'on ne renvoie pas.
         """
         self._request("PATCH", f"/1.0/instances/{name}", {"config": config})
+
+    def unset_instance_config(self, name: str, keys: list[str]) -> None:
+        """RETIRE des clés de configuration — `incus config unset` : lecture, retrait, écriture de la partie MODIFIABLE de l'instance.
+
+        @spec docs/BACKLOG.md#SPK-166 · docs/DAT.md §67.11
+
+        Un `PATCH` ne sait que poser : une valeur vide n'est pas un retrait, et l'API ne documente pas qu'elle le devienne. La commande
+        d'Incus relit l'instance, retire la clé, puis renvoie en `PUT` ce qu'Incus nomme la partie modifiable (architecture, configuration,
+        périphériques, profils, éphémère, avec état, description) — ni le statut, ni les dates, ni la configuration étendue. On fait pareil.
+        **La forme de ces requêtes est prouvée contre un transport simulé ; qu'un vrai Incus accepte de retirer `volatile.eth0.hwaddr` d'une
+        instance importée est à jouer sur la Forge de test (`make forge-vm`), et reste annoncé comme tel.**
+        Rien n'est écrit quand aucune des clés n'est présente.
+        """
+        instance = self._get(f"/1.0/instances/{name}")
+        config = dict(instance.get("config") or {})
+        presentes = [k for k in keys if k in config]
+        if not presentes:
+            return
+        for k in presentes:
+            del config[k]
+        modifiable = {k: instance[k] for k in ("architecture", "devices", "ephemeral", "profiles", "stateful", "description") if k in instance}
+        self._request("PUT", f"/1.0/instances/{name}", {**modifiable, "config": config})
 
     def update_device_config(self, name: str, device: str, keys: dict[str, str]) -> None:
         """Fusionne des clés dans UN device de l'instance, à chaud.
@@ -1241,6 +1266,14 @@ class FakeIncus:
     def update_instance_config(self, name: str, config: dict[str, Any]) -> None:
         self._maybe_fail("update_instance_config")
         self._vivante(name).setdefault("config", {}).update(config)
+        self._persist()
+
+    def unset_instance_config(self, name: str, keys: list[str]) -> None:
+        """Retire les clés nommées ; les autres restent (même sémantique que le vrai : `incus config unset`)."""
+        self._maybe_fail("unset_instance_config")
+        configuration = self._vivante(name).setdefault("config", {})
+        for k in keys:
+            configuration.pop(k, None)
         self._persist()
 
     def update_device_config(self, name: str, device: str, keys: dict[str, str]) -> None:

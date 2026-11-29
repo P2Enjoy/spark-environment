@@ -75,6 +75,7 @@ ACTIONS = frozenset({
     "backup.disable",     # coupe le filet
     "backup.key_reveal",  # montre la clé qui ouvre toutes les archives
     "backup.purge",       # SPK-165 · §67.9 : détruit des points de reprise — la SEULE voie d'effacement d'une sauvegarde externe
+    "backup.recover",     # SPK-166 · §67.9 : pose un Spark depuis une archive — et RÉTABLIT les accès SSH de sa fiche (comme `sshkey.grant`)
     # SPK-163 · §67.9 : la destination de sauvegarde a CHANGÉ D'ÉTAT. Deux actions, une par transition — jamais une par tentative,
     # jamais pour l'échec isolé d'un Spark. Ce sont des lignes du RUNTIME ; leur exception est nommée dans
     # `RUNTIME_NOTIFIABLES`, comme celle des sondes de santé.
