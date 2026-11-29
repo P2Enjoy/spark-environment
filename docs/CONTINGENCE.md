@@ -433,8 +433,8 @@ deux choses manquent, qui ne sont pas le chemin lui-même :
 
 ## 6. Perte de la Forge (ou de son pool) : récupérer depuis la sauvegarde externe
 
-> **NON JOUÉ sur une Forge réelle.** Ce chapitre décrit ce que le produit fait, prouvé sur la pile de preuve (un vrai MinIO, deux Forges réelles de preuve, le double d'Incus). Ce qu'**aucune** preuve n'a vu : un export de plusieurs Gio importé par un vrai Incus 7.6, la copie à côté de l'original qui démarre (le retrait de la MAC),
-> un fichier écrit avant un instantané retrouvé après la récupération. Le jour où ce plan est joué pour de vrai, c'est la première fois : **écrire ici ce qui a surpris**, comme le §4 et le §5.
+> **NON JOUÉ sur une Forge réelle.** Ce chapitre décrit ce que le produit fait, prouvé sur la pile de preuve (un vrai MinIO, deux Forges réelles de preuve) **et sur une machine virtuelle d'épreuve en Incus 7.6 réel** (`make forge-vm`, un Spark de 378 Mio : l'export, l'import, le retour à un instantané — un fichier écrit avant l'instantané est retrouvé, un fichier écrit après ne l'est plus —,
+> la copie qui démarre à côté de l'original en marche). Ce qu'**aucune** preuve n'a vu : un export de plusieurs Gio, une Forge en Incus 7.4, un vrai S3, deux vraies Forges, des ports publiés et des réseaux privés à retirer d'un import. Le jour où ce plan est joué pour de vrai, c'est la première fois : **écrire ici ce qui a surpris**, comme le §4 et le §5.
 
 ### 6.1 Ce qu'il faut avoir AVANT, et ce qui ne se rattrape pas
 

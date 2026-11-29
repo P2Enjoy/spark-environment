@@ -2834,12 +2834,15 @@ zfs.remove_snapshots=true`, remise ensuite) lève la garde : `s1 s2` restent, av
 d'avant la réécriture. Si la Forge accepte l'ancien appel (elle est documentée en Incus 7.4),
 cela n'a pas été vérifié ici. Défaut SPK-168.
 
-**Corrigé dans le code (SPK-168, 2026-11-29) — pas encore éprouvé sur un Incus réel.** `UnixSocketIncus.restore_snapshot(force=True)` ne touche plus au périphérique `root` :
+**Corrigé dans le code (SPK-168, 2026-11-29) et éprouvé sur un Incus 7.6 réel (banc `make forge-vm`, 2026-11-29).** `UnixSocketIncus.restore_snapshot(force=True)` ne touche plus au périphérique `root` :
 il relit le pool et le type du volume racine (`GET /1.0/instances/<nom>`), puis, par l'API du volume — lecture-modification-écriture, comme `incus storage volume set` —, **pose**
 `zfs.remove_snapshots=true`, restaure, et **RETIRE** l'option (un `PATCH` ne sait pas retirer une clé, et `false` n'est pas retirer ; les autres options du volume sont conservées). La garde est
 reposée **même si la restauration échoue** (l'erreur d'origine est rendue) ; si la restauration a eu lieu mais que la garde ne peut pas être reposée, c'est **dit** — une option restée posée
 ferait perdre des instantanés à la prochaine restauration sans que personne l'ait accepté. Sans acceptation de la perte, aucune garde n'est levée. **Prouvé** par la FORME des requêtes, contre
-un transport simulé (9 preuves) ; **non prouvé** : qu'Incus 7.6 accepte cette séquence — deux verdicts de `make forge-vm ARGS="--epreuve spk160-export"` la rejouent (action humaine).
+un transport simulé (9 preuves), **et** sur Incus 7.6 réel : la restauration avec perte aboutit, il ne reste que
+l'instantané choisi, les données sont celles d'avant, l'option du volume n'est plus posée (épreuves `spk160-export` et
+`spk166-recuperation`). **Non établi** : le comportement d'une Forge en Incus 7.4, version que la documentation de la Forge
+de production indique — le banc est en 7.6.
 
 ### 19.2 Un instantané ne suspend pas le Spark
 
@@ -17698,21 +17701,39 @@ S3 intact** : récupérer ne l'écrit jamais.
 7. Un **rapport de récupération** : ce qui est rétabli, ce qui ne l'a pas été et pourquoi.
    Journal et notification `backup.recover`.
 
-**Deux faits d'Incus 7.6, mesurés (SPK-160), que la récupération doit connaître.**
+**Quatre faits d'Incus 7.6, mesurés, que la récupération doit connaître.** Les deux premiers
+ont été mesurés par SPK-160, les deux autres par la récupération elle-même, sur la machine
+virtuelle d'épreuve (`make forge-vm ARGS="--epreuve spk166-recuperation"`, Incus 7.6 et pool
+ZFS miroir réels, MinIO réel).
 
 1. *L'import conserve toute la configuration `volatile.*` de l'original* — le diff de
    configuration entre l'original et la copie est vide —, donc la MAC de `eth0`. Incus
    refuse alors de démarrer la copie : `MAC address "…" already defined on another NIC`,
    **même quand l'original est arrêté**. Récupérer une **copie** (le nom ou l'identifiant
-   est déjà pris) doit donc effacer `volatile.eth0.hwaddr` avant de démarrer. *Ce remède
-   n'est pas encore éprouvé : c'est l'une des preuves de SPK-166.* Récupérer **après une
-   destruction**, sans homonyme, n'y est pas exposé : l'import dans un pool recréé a démarré.
+   est déjà pris) efface donc `volatile.eth0.hwaddr` avant de démarrer : lecture puis
+   réécriture des champs modifiables de l'instance, car Incus n'a pas d'appel « retirer
+   une clé ». **Éprouvé** : la copie démarre à côté de l'original en marche et reçoit une
+   MAC neuve. Récupérer **après une destruction**, sans homonyme, n'y est pas exposé :
+   l'import dans un pool recréé a démarré.
 2. *Ramener la copie à un instantané ancien passe par l'option du **volume*** —
    `incus storage volume set <pool> container/<nom> zfs.remove_snapshots=true`, la
    restauration, puis le retrait de l'option — et **non** par le périphérique `root` :
-   Incus 7.6 rejette ce dernier (`Invalid device option "zfs.remove_snapshots"`). C'est
-   pourtant l'appel de `sparkd` pour « Restaurer en perdant ces instantanés » : défaut
-   SPK-168, qui précède SPK-166.
+   Incus 7.6 rejette ce dernier (`Invalid device option "zfs.remove_snapshots"`). C'est ce
+   que fait `sparkd` depuis SPK-168 ; **éprouvé** sur Incus réel : l'instance ne porte plus
+   que l'instantané choisi, les données sont celles d'avant, l'option n'est plus posée.
+3. *Incus refuse une clé de configuration qu'il ne connaît pas.* Le marqueur
+   `volatile.spark.restoring`, que la restauration posait sur l'instance pendant le geste
+   et que personne ne lisait, est rejeté par Incus 7.6 : il n'est plus posé. La garde réelle
+   d'une restauration en cours est celle du registre (`backup_recovery`, une seule ligne
+   `en_cours`), pas une clé de l'instance.
+4. *Le `raw.lxc` d'une instance importée porte les chemins de cgroup du NOM d'origine.*
+   `sparkd` y pose `lxc.cgroup.dir.container = spark.slice/<nom>` et
+   `lxc.cgroup.dir.monitor = spark.slice/monitor-<nom>` (SPK-146). Une **copie**
+   (`<nom>-recupere`) qui garde ces lignes tente de démarrer dans le cgroup de l'original
+   et échoue. La récupération réécrit donc ces deux lignes sous le nom de l'instance
+   (`cgroup.rebaser_raw_lxc`), en gardant toutes les autres (dont `cpu.max`) ; une reprise
+   d'identité, dont le nom ne change pas, n'a rien à réécrire. **Éprouvé** : la copie
+   démarre, ses deux témoins sont là.
 
 **Une autre Forge, ou une clé perdue de vue.** Le sélecteur de la fenêtre liste les Forges
 trouvées sous le préfixe (`forge.json`). Récupérer l'une d'elles demande **sa clé de

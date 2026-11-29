@@ -30,7 +30,7 @@ from datetime import datetime, timezone
 from secrets import token_hex
 from typing import Any
 
-from . import addressing, audit, cible_sauvegarde as cible, destination_s3 as s3, environnement, ingress, ports, projets, reseaux, sauvegarde_chiffrement as chiffrement
+from . import addressing, audit, cgroup, cible_sauvegarde as cible, destination_s3 as s3, environnement, ingress, ports, projets, reseaux, sauvegarde_chiffrement as chiffrement
 from . import sauvegarde_fiche as fiche, sshkeys, sparks
 from .admission import DEFAULT_METADATA_MARGIN, Request, admit
 from .db import transaction
@@ -913,8 +913,8 @@ def _controle_de_l_exterieur(connection: sqlite3.Connection, la_fiche: dict, res
 
 
 def _purger_la_configuration_reseau(incus, nom: str, adresse: str | None, *, copie: bool) -> list[dict]:
-    """L'instance importée porte la configuration RÉSEAU de l'original — proxys `pub-*` et `lnk-*`, NIC des réseaux privés, `ipv4.address` d'`eth0`, MAC. Elle ne doit porter
-    que ce que le REGISTRE dit : on retire tout cela, on pose l'adresse du registre, et ce que la fiche rétablit se repose ensuite par les fonctions ordinaires.
+    """L'instance importée porte la configuration de l'original — proxys `pub-*` et `lnk-*`, NIC des réseaux privés, `ipv4.address` d'`eth0`, MAC, et les chemins de cgroup de
+    `raw.lxc` (qui portent le NOM de l'original). Elle ne doit porter que ce que le REGISTRE dit : on retire tout cela, on pose l'adresse du registre, et ce que la fiche rétablit se repose ensuite par les fonctions ordinaires.
 
     Lève `IncusError` / `InstanceAbsente` : une cellule dont on ne sait pas ce qu'elle écoute ne doit pas rester (l'appelant défait l'import).
     """
@@ -934,6 +934,12 @@ def _purger_la_configuration_reseau(incus, nom: str, adresse: str | None, *, cop
     if adresse and (devices.get("eth0") or {}).get("ipv4.address") != adresse:
         incus.update_device_config(nom, "eth0", {"ipv4.address": adresse})
         faits.append(f"eth0 posé sur l'adresse du registre ({adresse})")
+    # `raw.lxc` NOMME les cgroups de la cellule, et l'export emporte ceux de l'ORIGINAL : sous un autre nom, la copie viserait les siens et ne démarrerait pas
+    # (`Failed to create monitor cgroup … File exists`, mesuré sur Incus 7.6 réel).
+    raw = (instance.get("config") or {}).get("raw.lxc")
+    if raw and cgroup.rebaser_raw_lxc(raw, nom) != raw:
+        incus.update_instance_config(nom, {"raw.lxc": cgroup.rebaser_raw_lxc(raw, nom)})
+        faits.append(f"cgroups de la cellule posés sous le nom {nom}")
     return [_ligne("F2b", "Réseau de l'instance", OK, "L'instance importée ne porte plus que ce que le registre dit : " + " ; ".join(faits) + ".")]
 
 

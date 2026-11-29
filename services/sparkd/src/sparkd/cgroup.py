@@ -17,6 +17,7 @@ module.
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -67,6 +68,21 @@ def raw_lxc(name: str, cpu_max_quota_us: int | None = None) -> str:
     if cpu_max_quota_us is not None:
         lignes += f"lxc.cgroup2.cpu.max = {cpu_max_quota_us} {CPU_MAX_PERIOD_US}\n"
     return lignes
+
+
+def rebaser_raw_lxc(raw: str, nom: str) -> str:
+    """Le `raw.lxc` d'une instance, ses deux chemins de cgroup posés sous le nom `nom` — tout le reste est conservé.
+
+    @spec docs/BACKLOG.md#SPK-166 · docs/DAT.md §32.1, §67.11
+
+    Un export d'Incus emporte la configuration de l'instance, `raw.lxc` compris, et `raw.lxc` NOMME les cgroups de la cellule (`spark.slice/<nom>`, `spark.slice/monitor-<nom>`).
+    Une copie récupérée sous un autre nom qui garde ces lignes vise les cgroups de l'ORIGINAL : Incus refuse de la démarrer (`Failed to create monitor cgroup … File exists` —
+    mesuré sur Incus 7.6 réel, le 2026-11-29). La directive du plafond (`cpu.max`) et toute autre directive sont rendues telles quelles.
+    """
+    return "".join(
+        (f"lxc.cgroup.dir.container = {SLICE}/{nom}\n" if re.match(rf"^lxc\.cgroup\.dir\.container\s*=\s*{re.escape(SLICE)}/", ligne) else
+         f"lxc.cgroup.dir.monitor = {SLICE}/monitor-{nom}\n" if re.match(rf"^lxc\.cgroup\.dir\.monitor\s*=\s*{re.escape(SLICE)}/", ligne) else ligne)
+        for ligne in raw.splitlines(keepends=True))
 
 
 class PlafondRelu(NamedTuple):

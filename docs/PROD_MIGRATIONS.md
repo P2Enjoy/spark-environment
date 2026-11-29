@@ -139,16 +139,16 @@ Effet à connaître : **UNE CLÉ DE LECTURE GARDÉE OUVRE LES ARCHIVES D'UNE AUT
                 et rend le Spark ARRÊTÉ. **Elle rétablit aussi routes (Caddy est rechargé), ports publiés (devices Incus), adhésions aux réseaux privés et protection** — jamais en écrasant : un conflit est nommé et non rétabli.
 Vérifier      : sur un Spark de TEST sauvegardé puis détruit : `POST /v1/backup/recover/preview` rend onze lignes et `ok: true` sans rien écrire ; `POST /v1/backup/recover` rend `202` ; `GET /v1/backup/recoveries/<id>`
                 passe `terminee` ; le Spark revient `stopped`, ses instantanés retrouvent leurs coches (`GET /v1/sparks/<nom>/backup`). **À jouer aussi, c'est la preuve due : une COPIE à côté de l'original
-                (`<nom>-recupere`) démarre** — `unset_instance_config` efface `volatile.eth0.hwaddr`, et c'est ce qu'Incus 7.6 doit accepter (non éprouvé).
+                (`<nom>-recupere`) démarre** — `unset_instance_config` efface `volatile.eth0.hwaddr` et `cgroup.rebaser_raw_lxc` pose les cgroups sous le nouveau nom : éprouvé sur la machine virtuelle d'épreuve (Incus 7.6), **à rejouer sur la Forge de production**.
 Retour arrière: voir ci-dessus. Un Spark à moitié récupéré (`error`) se supprime, puis la récupération se relance.
-Risques       : une récupération depuis une autre Forge n'a été jouée que contre un MinIO local avec deux Forges de preuve (jamais deux vraies Forges ni un S3 réel) ; le remède de la MAC (non éprouvé sur un Incus réel) ; le nettoyage des devices de l'instance importée (retrait des `pub-*`, `lnk-*` et NIC de réseaux privés, puis écriture de ceux du registre : `PUT` de l'instance) et la réécriture d'`ipv4.address` d'`eth0`,
-                tous deux prouvés par la forme des requêtes, **pas sur un Incus réel** ; l'export (plusieurs Gio) téléchargé en flux sans disque intermédiaire — un import long tient le lien ; les modes CPU à cœurs attribués (`dedicated`, `shared-pinned`) sont refusés. Corrige aussi l'application d'un Spark `shared-pinned` (500 sur la cellule du Spark lui-même).
+Risques       : une récupération depuis une autre Forge n'a été jouée que contre un MinIO local avec deux Forges de preuve (jamais deux vraies Forges ni un S3 réel) ; le remède de la MAC et la réécriture des cgroups du `raw.lxc` d'une copie (éprouvés sur la machine virtuelle d'épreuve en Incus 7.6, pas sur la Forge de production, documentée en Incus 7.4) ; le nettoyage des devices de l'instance importée (retrait des `pub-*`, `lnk-*` et NIC de réseaux privés, puis écriture de ceux du registre : `PUT` de l'instance) et la réécriture d'`ipv4.address` d'`eth0`,
+                prouvés par la forme des requêtes ; le retrait des proxys et des NIC privés n'a pas été joué sur Incus réel (l'épreuve n'en porte aucun) ; l'export (plusieurs Gio) téléchargé en flux sans disque intermédiaire — un import long tient le lien ; les modes CPU à cœurs attribués (`dedicated`, `shared-pinned`) sont refusés. Corrige aussi l'application d'un Spark `shared-pinned` (500 sur la cellule du Spark lui-même).
 ```
 
 ### OP-61 · La restauration avec perte lève la garde par le volume (SPK-168)
 
 ```
-État          : EN ATTENTE — à jouer sur instruction du responsable. Éprouvée par la FORME des requêtes ; PAS sur un Incus réel.
+État          : EN ATTENTE — à jouer sur instruction du responsable. Éprouvée par la FORME des requêtes ET sur un Incus 7.6 réel (machine virtuelle d'épreuve) ; pas sur la Forge de production.
 Quoi          : « Restaurer en perdant ces instantanés » (SPK-13, DAT §26.5) pose `zfs.remove_snapshots` sur le VOLUME de l'instance, plus sur son périphérique `root` ; l'option est retirée ensuite.
 Migration     : AUCUNE. Retour arrière : redéployer le code précédent (la restauration avec perte échouera alors de nouveau sur Incus 7.6).
 À redéployer  : sparkd.
@@ -156,7 +156,8 @@ Variables     : AUCUNE.
 Effet à connaître : la restauration SANS acceptation de la perte ne change pas. Si la garde ne peut pas être reposée après une restauration réussie, `sparkd` le dit (`zfs.remove_snapshots` reste posée sur le volume :
                 la retirer à la main par `incus storage volume unset <pool> container/<nom> zfs.remove_snapshots`).
 Vérifier      : sur un Spark de TEST à plusieurs instantanés, « Restaurer en perdant ces instantanés » aboutit ; `incus storage volume get <pool> container/<nom> zfs.remove_snapshots` ne rend rien ensuite.
-Risques       : non éprouvé sur Incus 7.6 : si l'API refuse la séquence, la restauration avec perte échoue comme avant (le refus par défaut, lui, reste intact).
+Risques       : éprouvé sur Incus 7.6, non établi sur Incus 7.4 (version documentée de la Forge) : si l'API refuse la séquence, la restauration avec perte échoue comme avant (le refus par défaut, lui, reste intact).
+                La restauration ne pose plus aucun marqueur `volatile.spark.restoring` sur l'instance : Incus 7.6 refuse une clé inconnue.
 ```
 
 ### OP-60 · La vérification en profondeur et les travaux de la sauvegarde externe : migration 029 (SPK-165, livraison C)

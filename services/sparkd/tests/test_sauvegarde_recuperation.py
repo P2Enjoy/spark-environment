@@ -448,6 +448,10 @@ def test_une_copie_a_cote_de_l_original_prend_un_nom_une_identite_neuve_et_effac
     assert not client.app.state.incus.created["crm-recupere"]["config"].get("volatile.eth0.hwaddr"), "la MAC conservée par l'import est effacée"
     assert client.app.state.incus.created["crm"]["config"]["volatile.eth0.hwaddr"] == "00:16:3e:aa:bb:cc", "l'original, lui, n'est pas touché"
     assert lignes(fini)["F2b"]["etat"] == "ok"
+    # Le `raw.lxc` de l'instance NOMME ses cgroups : l'export emporte ceux de l'ORIGINAL, et la copie viserait les siens (« File exists », la cellule ne démarre pas — vu sur Incus 7.6 réel).
+    raw_copie = client.app.state.incus.created["crm-recupere"]["config"]["raw.lxc"]
+    assert "spark.slice/crm-recupere\n" in raw_copie and "spark.slice/monitor-crm-recupere\n" in raw_copie and "spark.slice/crm\n" not in raw_copie, raw_copie
+    assert "spark.slice/crm\n" in client.app.state.incus.created["crm"]["config"]["raw.lxc"], "l'original garde les siens"
     marques = {s["name"]: s["mark"] for s in client.get("/v1/sparks/crm-recupere/backup").json()["coverage"]["snapshots"]}
     assert set(marques.values()) <= {"non_sauvegarde"}, "une copie repart SANS coche : ses instantanés ne sont pas ceux de la génération"
 

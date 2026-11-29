@@ -45,6 +45,11 @@ class Hote:
         if requete.method == "PUT" and chemin == volume:
             self.config_volume = dict(corps["config"])
             return httpx.Response(200, json={"type": "sync", "metadata": {}})
+        if requete.method == "PATCH" and chemin == "/1.0/instances/crm":
+            # Incus 7.6 REFUSE une clé de configuration qu'il ne connaît pas — mesuré sur la VM du banc le 2026-11-29 (`Unknown configuration key: volatile.spark.restoring`).
+            inconnues = [k for k in (corps or {}).get("config", {}) if not k.startswith(("limits.", "user.", "security.", "boot.", "environment.", "raw."))]
+            if inconnues:
+                return httpx.Response(400, json={"error": f"Invalid config: Unknown configuration key: {inconnues[0]}", "error_code": 400})
         if requete.method in ("PATCH", "PUT") and chemin == "/1.0/instances/crm":
             return httpx.Response(202, json={"type": "async", "operation": "/1.0/operations/op-1", "status_code": 100})
         return httpx.Response(404, json={"error": "inconnu", "error_code": 404})
@@ -64,7 +69,6 @@ def test_la_restauration_avec_perte_leve_la_garde_par_le_volume_puis_la_retire()
     hote = Hote()
     client(hote).restore_snapshot("crm", "avant", force=True)
     assert hote.sequence() == [
-        ("PATCH", "/1.0/instances/crm"),             # le marqueur « restauration en cours » (inchangé)
         ("GET", "/1.0/instances/crm"),               # le pool et le type du volume racine : relus, jamais devinés
         ("GET", VOLUME), ("PUT", VOLUME),            # l'option POSÉE sur le volume
         ("PUT", "/1.0/instances/crm"),               # la restauration
@@ -76,6 +80,13 @@ def test_la_restauration_avec_perte_leve_la_garde_par_le_volume_puis_la_retire()
     assert "zfs.remove_snapshots" not in puts[1]["config"], "la garde est reposée : l'option est RETIRÉE, pas laissée à « false »"
     assert hote.config_volume == {"size": "10GiB"}, "le volume est rendu tel qu'il était"
     assert [c for m, p, c in hote.requetes if (m, p) == ("PUT", "/1.0/instances/crm")] == [{"restore": "avant"}]
+
+
+def test_aucune_cle_de_configuration_inconnue_n_est_posee_sur_l_instance():
+    """Le marqueur `volatile.spark.restoring` — que rien ne lisait — était REFUSÉ par Incus 7.6 : la restauration avec perte échouait à sa première instruction, avant même la garde."""
+    hote = Hote()
+    client(hote).restore_snapshot("crm", "avant", force=True)
+    assert not [c for m, p, c in hote.requetes if m == "PATCH" and p == "/1.0/instances/crm"], "aucune écriture de configuration d'instance : la garde passe par le volume, c'est tout"
 
 
 def test_l_appel_rejete_par_incus_7_6_n_est_plus_jamais_emis():

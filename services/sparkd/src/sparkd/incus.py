@@ -634,7 +634,8 @@ class UnixSocketIncus:
         if not force:
             self._request("PUT", f"/1.0/instances/{name}", {"restore": snapshot})
             return
-        self.update_instance_config(name, {"volatile.spark.restoring": "true"})
+        # Aucun marqueur « restauration en cours » sur l'instance : celui d'avant (`volatile.spark.restoring`) n'était lu par personne, et Incus 7.6 le REFUSE —
+        # `Unknown configuration key` (mesuré sur la VM du banc, 2026-11-29) : la restauration avec perte échouait à sa première instruction, avant même la garde.
         self._option_du_volume(name, "zfs.remove_snapshots", "true")
         erreur: Exception | None = None
         try:
