@@ -8556,7 +8556,7 @@ valide que dans la console branchée sur une VM à installation fraîche.
   jetable) ; le verrou est réentrant pour son porteur, refusé à tout autre
   processus (preuve dans `e2e/verrou.test.mjs`, 9 sur 9). README, DAT §51.6.
 
-### [ ] SPK-138 · La pile de développement sans pilote factice
+### [~] SPK-138 · La pile de développement sans pilote factice
 
 **Décidé par le responsable le 2026-09-30.** À la question « veux-tu aussi
 retirer complètement le pilote factice de la pile de développement ? »,
@@ -8567,7 +8567,7 @@ réponse : « oui ».
   `make manuel` migrent phase par phase, et que les doublons des preuves unitaires (`FakeIncus`, `FakeCaddy`) restent hors
   périmètre. **Séquencement à valider par le responsable** : la pile factice n'est retirée qu'à la phase 5 (le plan du 2026-10-06
   la disait retirée dès la phase 1), `make runDevFactice` en tenant lieu jusque-là.
-- **Phases** : `[ ]` 1 `make runDev` sur la machine · `[ ]` 2 le seed client de l'API de la machine · `[ ]` 3 les parcours par
+- **Phases** : `[x]` 1 `make runDev` sur la machine (livrée le 2026-11-29 : `--rapide`, Forge prête en 141 s, la console atteint la Forge réelle par son tunnel, `Ctrl-C` démonte machine, console et verrou) · `[ ]` 2 le seed client de l'API de la machine · `[ ]` 3 les parcours par
   lots · `[ ]` 4 captures et manuel · `[ ]` 5 le pilote factice retiré de la configuration du runtime.
 - Dépend de : SPK-137 (la VM qui remplace la pile factice).
 - **Arbitré le 2026-10-06** : « oui, la spécifier » — la spécification est

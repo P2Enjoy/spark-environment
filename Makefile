@@ -8,7 +8,7 @@ PY     := $(VENV)/bin/python
 
 .PHONY: help bootstrap sparkd-install sparkd-test sparkd-run webui-install \
         contract contract-check hooks test gestes e2e captures manuel runDev runProd seed build clean \
-        forge-vm s3-minio
+        forge-vm s3-minio runDevFactice
 
 help:
 	@echo "bootstrap       installe les dependances des deux livrables"
@@ -18,7 +18,8 @@ help:
 	@echo "webui-install   installe les dependances de la console"
 	@echo "contract        regenere le contrat d'API et ses types"
 	@echo "contract-check  echoue si le contrat committe a derive du code"
-	@echo "runDev          pile de developpement : sparkd factice + console"
+	@echo "runDev          pile de developpement : la Forge reelle d'une VM (cloud-init du depot) + console (SPK-138)"
+	@echo "runDevFactice   ANCIENNE pile : sparkd factice + console + MinIO + seed. Diagnostic seulement (DAT §28.7), destinee a disparaitre (SPK-138, phase 5)"
 	@echo "runProd         console d exploitation seule : inventaire du poste, tunnels SSH"
 	@echo "seed            recree le registre de developpement et le peuple"
 	@echo "gestes          parcours navigateur des gestes d'administration"
@@ -63,7 +64,18 @@ hooks:
 
 # Pile de developpement (docs/DAT.md §28). Deux processus, aucun service a
 # orchestrer : aucun demon Docker n'est requis.
+# SPK-138 · docs/DAT.md §28.8, phase 1 : la pile de developpement est la Forge REELLE de la machine
+# virtuelle du banc — cloud-init du depot, roue de l'arbre de travail —, sans Spark temoin ni redemarrage
+# de verification (`--rapide`), avec la console a part branchee sur elle, jusqu'a Ctrl-C. Les disques de la
+# machine vont dans .dev/ (sur disque : /tmp est un tmpfs de 19 Gio, donc de la RAM). La machine tient le
+# verrou des epreuves lourdes : UNE seule a la fois (CLAUDE.md §15 bis).
 runDev:
+	mkdir -p .dev
+	$(PLAFOND) node e2e/forge-vm/redemarrage.mjs --garder --rapide --travail $(CURDIR)/.dev
+
+# L'ancienne pile (SPK-23) : sparkd FACTICE, console, MinIO, seed. Elle reste tant que le seed, les parcours
+# et les captures qui en dependent n'ont pas migre (DAT §28.8, phases 2 a 4) ; elle ne valide aucune unite.
+runDevFactice:
 	./scripts/dev.sh up
 
 seed:
@@ -72,7 +84,7 @@ seed:
 # Console d'EXPLOITATION (CLAUDE.md §3). Elle n'est pas la pile de developpement
 # sans le mot « dev » : c'est un processus, pas deux.
 #
-#   runDev  : sparkd FACTICE local + console, inventaire jetable dans .dev/
+#   runDev  : la Forge REELLE d'une machine virtuelle + console a part (SPK-138) ; runDevFactice : l'ancienne pile
 #   runProd : la console SEULE, inventaire du poste, tunnels vers de vraies Forges
 #
 # Aucun sparkd ne tourne ici : la console en atteint un par tunnel SSH, sur la

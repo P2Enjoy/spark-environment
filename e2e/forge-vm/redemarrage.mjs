@@ -55,6 +55,8 @@
  *                                          # branchée sur elle, attend Ctrl-C
  *   make forge-vm ARGS="--epreuve <a,b>"   # SPK-137 : joue e2e/forge-vm/epreuves/<a>.mjs,
  *                                          # puis <b>.mjs, contre cette console, puis démonte
+ *   make forge-vm ARGS="--garder --rapide"  # SPK-138 : la Forge du cloud-init PRÊTE, sans Spark témoin ni redémarrage
+ *                                          # de vérification, puis la console — c'est `make runDev` (DAT §28.8)
  *   make forge-vm ARGS="--nue --epreuve <a>" # SPK-68 : une machine NUE — SSH et deux disques vierges,
  *                                          # aucune Forge. La console y joue l'assistant « Installer cette
  *                                          # Forge » (l'épreuve <a> le pilote) ; sparkd vient de main PUBLIÉ
@@ -122,6 +124,8 @@ if (!['e1000e', 'virtio'].includes(carte)) throw new Error('--carte attend e1000
 const garder = args.includes('--garder');
 // SPK-68 · docs/DAT.md §51.6 : une machine NUE — SSH et deux disques vierges, aucune Forge —, pour jouer l'assistant « Installer cette Forge » de la console.
 const nue = args.includes('--nue');
+// SPK-138 · docs/DAT.md §28.8 (phase 1) : la Forge du cloud-init, PRÊTE, sans Spark témoin ni redémarrage de vérification — la pile de développement (`make runDev`).
+const rapide = args.includes('--rapide');
 // SPK-158 · docs/DAT.md §66.5 : le mode compressé, joué de bout en bout.
 const compresser = args.includes('--compresser');
 const iEpreuve = args.indexOf('--epreuve');
@@ -153,9 +157,11 @@ if (iTravail >= 0) {
 }
 const valeurs = new Set([iRoue + 1, iCarte + 1, iEpreuve + 1, iPortSsh + 1, iTravail + 1].filter((i) => i > 0));
 const inconnus = args.filter((a, i) => a.startsWith('--')
-  && !['--roue', '--carte', '--garder', '--epreuve', '--port-ssh', '--travail', '--compresser', '--nue'].includes(a)
+  && !['--roue', '--carte', '--garder', '--epreuve', '--port-ssh', '--travail', '--compresser', '--nue', '--rapide'].includes(a)
   && !valeurs.has(i));
 if (nue && !(garder || iEpreuve >= 0)) throw new Error('--nue n’a de sens qu’avec --garder ou --epreuve : sans console, rien ne peut installer la Forge');
+if (rapide && !(garder || iEpreuve >= 0)) throw new Error('--rapide n’a de sens qu’avec --garder ou --epreuve : sans console, la Forge prête ne sert à rien');
+if (rapide && nue) throw new Error('--rapide monte la Forge du cloud-init, --nue n’en monte aucune : les deux s’excluent');
 if (nue && roueDonnee) throw new Error('--nue : l’assistant installe sparkd depuis main PUBLIÉ, --roue n’a pas de sens avec lui');
 if (compresser && roueDonnee) throw new Error('--compresser installe sparkd depuis main publié : --roue n’a pas de sens avec lui');
 if (inconnus.length) throw new Error(`arguments inconnus : ${inconnus.join(' ')} (voir --help)`);
@@ -419,6 +425,12 @@ try {
     verdict('la machine est NUE : SSH répond, aucune Forge n’y est installée (ni sparkd, ni Incus, ni zpool)',
             !/^active/.test(sparkd) && !/incus|zpool/.test(sparkd), sparkd || 'rien d’installé');
     reussi = verdicts.every((v) => v.ok);
+  } else if (rapide) {
+    // SPK-138 : la pile de développement n'est pas le banc de redémarrage. Le cloud-init a monté la Forge (`status: done`, vérifié ci-dessus) : ni Spark témoin, ni route, ni redémarrage de la machine.
+    // Les vérifications d'une Forge saine appartiennent à `make forge-vm`, qui les rejoue ; ici on ne veut que la machine et sa console.
+    const prete = ssh('curl -s -m 5 http://127.0.0.1:9876/readyz', { tolerer: true }).sortie;
+    verdict('la Forge du cloud-init est prête (--rapide : ni Spark témoin, ni redémarrage de vérification)', /"status":\s*"ready"/.test(prete), prete.slice(0, 80));
+    reussi = verdicts.every((v) => v.ok);
   } else {
     verdict('le cloud-init du dépôt monte la Forge', true, 'status: done');
     // SPK-135 · §5.3 bis : sur carte virtio, la capacité retenue est la DÉCLARÉE.
@@ -569,6 +581,7 @@ try {
 }
 console.log(reussi
   ? (nue ? `VERT en ${t().trim()} : la machine est nue, prête pour l’assistant d’installation.`
+    : rapide ? `VERT en ${t().trim()} : la Forge est prête.`
          : `VERT en ${t().trim()} : la Forge du cloud-init reprend seule après un redémarrage.`)
   : `ROUGE en ${t().trim()} : ${verdicts.filter((v) => !v.ok).length} écart(s).`);
 

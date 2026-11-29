@@ -439,8 +439,8 @@ pas encore sont marquées.
 | `make contract-check` | échoue si le contrat committé a dérivé du code | **oui** |
 | `make hooks` | pose la garde du contrat avant chaque `git push` (voir ci-dessous) | **oui** |
 | `make gestes` | parcours navigateur des gestes d'administration | **oui** |
-| `make runDev` | pile de développement : `sparkd` **factice** + console, inventaire jetable, **et un S3 local** (conteneur MinIO épinglé, identifiants jetables, bucket `spark-dev`) : la sauvegarde externe y est déjà configurée par le seed, par la même API que l'écran, **et une seconde Forge de démonstration** (une vraie : son registre, son coffre, sa clé) y sauvegarde un Spark dans le même S3 — sa clé, jetable, est affichée au résumé du seed, et c'est elle qu'on retape pour le récupérer. **Docker requis** pour ce S3 : sans lui la pile démarre quand même, dit que la sauvegarde externe reste à l'état vide, et `--sans-s3` le demande ; `--s3-port <port>` (défaut 19000) en change le port | **oui** |
-| `make runProd` | **console d'exploitation seule** sur `:5175` : inventaire du poste, tunnels vers de vraies Forges. Port distinct de `runDev`, donc les deux tournent ensemble. Démarrée par son **lanceur**, elle se redémarre depuis son avertissement « Console à redémarrer » (`docs/DAT.md` §62) | **oui** |
+| `make runDev` | **la pile de développement : la Forge RÉELLE d'une machine virtuelle** (cloud-init du dépôt, roue de l'arbre de travail, Incus, ZFS et Caddy réels), **sans** Spark témoin ni redémarrage de vérification (`--rapide`), avec la console **à part** branchée sur elle seule, jusqu'à `Ctrl-C` (SPK-138, `docs/DAT.md` §28.8, phase 1). Environ 4 minutes de cloud-init, 6 Gio de mémoire, KVM et un accès à Internet ; les disques de la machine vont dans `.dev/` ; la machine tient le verrou des épreuves lourdes — **une seule à la fois**. L'adresse de la console est imprimée. **Pas encore de données de démonstration** : le seed migre à la phase 2, et la sauvegarde externe (MinIO) avec lui | **oui** |
+| `make runDevFactice` | **l'ancienne pile**, diagnostic seulement (`docs/DAT.md` §28.7), destinée à disparaître (SPK-138, phase 5) : `sparkd` **factice** + console, inventaire jetable, **et un S3 local** (conteneur MinIO épinglé, identifiants jetables, bucket `spark-dev`) : la sauvegarde externe y est déjà configurée par le seed, par la même API que l'écran, **et une seconde Forge de démonstration** (une vraie : son registre, son coffre, sa clé) y sauvegarde un Spark dans le même S3 — sa clé, jetable, est affichée au résumé du seed, et c'est elle qu'on retape pour le récupérer. **Docker requis** pour ce S3 : sans lui la pile démarre quand même, dit que la sauvegarde externe reste à l'état vide, et `--sans-s3` le demande ; `--s3-port <port>` (défaut 19000) en change le port | **oui** || `make runProd` | **console d'exploitation seule** sur `:5175` : inventaire du poste, tunnels vers de vraies Forges. Port distinct de `runDev`, donc les deux tournent ensemble. Démarrée par son **lanceur**, elle se redémarre depuis son avertissement « Console à redémarrer » (`docs/DAT.md` §62) | **oui** |
 | `make seed` | recrée le registre de développement et le peuple | **oui** |
 | `make captures` | captures d'interface, à observer | **oui** |
 | `make build` | build de tous les paquets | **oui** |
@@ -467,7 +467,7 @@ seconde pile, y compris une épave dont les navigateurs survivent. Aucun
 réglage ne relève la borne ni ne lève le verrou.
 
 **Contre quoi on valide** (règle du responsable, `docs/DAT.md` §28.7) : la pile
-au pilote **factice** — `make runDev`, `make seed`, `make captures`, `make e2e`,
+au pilote **factice** — `make runDevFactice`, `make seed`, `make captures`, `make e2e`,
 `make gestes`, les preuves `pytest` sur le doublon `FakeIncus` — est un
 **diagnostic**. Elle ne valide aucune unité. En local, une unité se valide
 **exclusivement** contre une machine virtuelle qui porte une **installation
