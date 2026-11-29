@@ -8427,7 +8427,11 @@ relevé réel du 2026-09-30, et sur celui d'avant OP-27 (UDP/443 dénoncé).
   sur le relevé UDP **réel** de la Forge (vert, « TCP : 22, 80, 443 · UDP :
   68 ») et sur celui d'avant OP-27 (rouge, « 443/udp ») ; écoutes liées à
   `sparkbr0` et `spn*` privées ; UDP non mesuré → inconnu ; cinq preuves rouges
-  sur l'ancien code. **Reste `[~]`** : rejoué sur la Forge avec OP-32.
+  sur l'ancien code.
+- **Joué sur la VM le 2026-11-29 avec de VRAIS sockets** (épreuve `spk134-udp`, Forge d'installation fraîche) : sans écoute de plus,
+  `SEC-PORTS` est vert ; **une écoute UDP sur `0.0.0.0:5555`** le rougit et nomme `5555/udp` (code de sortie non nul) ; la même
+  écoute liée au bridge privé (`10.77.0.1`) ou à la boucle locale n'est **pas** dénoncée ; les écoutes retirées, la Forge redevient verte.
+  **Reste `[~]`** : rejoué sur la Forge avec OP-32.
 
 ### [~] SPK-135 · Une Forge dont la carte n'annonce pas son débit s'installe, avec un débit déclaré
 
