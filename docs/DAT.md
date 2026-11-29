@@ -9820,7 +9820,8 @@ Incus, ZFS, bridge, Caddy, `sparkd` depuis `main` **publié**, préflight vert, 
 rien à faire et un pool inchangé), `spk68-ineligible` (un disque occupé : un seul support libre, refus nommé, rien
 d'écrit), `spk68-adoption-vide` et `spk68-adoption` (un zpool exporté, vide ou avec des données — ce dernier **rougit**, voir
 §50.3), `spk68-reprise` (une vraie panne en cours d'installation — le port 9876 occupé —, la tentative nommée, puis la reprise
-qui ne refait rien de conforme et garde le même pool). L'assistant installe `sparkd` depuis `main` publié : ces épreuves
+qui ne refait rien de conforme et garde le même pool), `spk68-refus` (un `sudo` qui demande un mot de passe : diagnostic qui le dit,
+aucun plan ; la route par défaut retirée : échec nommé à la première phase, rien d'installé). L'assistant installe `sparkd` depuis `main` publié : ces épreuves
 exigent le dépôt poussé et un accès à GitHub depuis la machine, et le banc le dit.
 
 **Les épreuves du banc** (`e2e/forge-vm/epreuves/`), chacune jouée contre la console

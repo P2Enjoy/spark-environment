@@ -4523,6 +4523,13 @@ publié) :
   127.0.0.1:9876/healthz »), la tentative est « arrêtée sur un échec » avec sa cause et « Reprendre le diagnostic » ;
   le port libéré, le plan conserve le pool (aucune confirmation destructive redemandée), la reprise rend « Forge
   prête » avec « aucun écart appliqué » sur **chaque** phase et **le même pool** (même identifiant de zpool).
+- **Les deux refus** (`spk68-refus`, VERT en 136 s) : `sudo` qui demande un mot de passe — le relevé dit « Droit
+  d'administration non », aucun plan n'est vérifié, « Exécuter » n'existe pas, rien n'est écrit ; et l'**absence d'Internet**
+  (route par défaut retirée, SSH répond encore) — l'installation s'arrête sur un échec nommé dès la **première phase**
+  (« Le paquet d'installation n'a pas pu être amorcé », avec la cause : `git clone … github.com` injoignable), les six
+  suivantes restent « à faire », aucun paquet système, aucun pool, disques vierges (seul le venv de la première phase,
+  non destructive, existe). Le message d'échec est **exploitable mais bruyant** : la sortie de `needrestart` d'`apt`
+  précède la cause.
 - **L'adoption d'un zpool VIDE** (`spk68-adoption-vide`, VERT) : exporté, il est importé puis déclaré à Incus, même
   identifiant, préflight vert.
 - **Défaut mesuré : l'adoption d'un zpool qui PORTE des données échoue** (`spk68-adoption`, ROUGE, à dessein) — Incus
@@ -4530,9 +4537,8 @@ publié) :
   mais le plan promettait l'adoption. **Attend l'arbitrage du responsable** : `docs/INCONSISTENCY_REPORT.md`, DAT §50.3.
 
 **Reste avant `[x]`** : l'arbitrage ci-dessus et son remède, qui tient le troisième parcours de la DoD (« le zpool est là
-mais qu'Incus l'ignore ») ; les refus d'autorisation (`sudo` interactif, clé SSH refusée), l'absence d'Internet et un
-périphérique occupé en cours de route, que le banc ne joue pas encore ; les illustrations des manuels M2/M3 depuis cette
-machine. Les deux Forges réelles du 2026-08-22 restent la preuve de la réutilisation d'un pool déjà déclaré.
+mais qu'Incus l'ignore ») ; une clé SSH refusée, un périphérique occupé **en cours de route** et un échec `pip` sans
+rapport avec le réseau, que le banc ne joue pas encore ; les illustrations des manuels M2/M3 depuis cette machine. Les deux Forges réelles du 2026-08-22 restent la preuve de la réutilisation d'un pool déjà déclaré.
 
 - **Décision complétée le 2026-08-21** : le remède n'est pas un bouton qui pose
   seulement le paquet Python. C'est un **assistant de bout en bout** qui part
