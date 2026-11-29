@@ -1753,82 +1753,6 @@ test('l’onglet Alertes se règle, et le REFUS vient du serveur', async () => {
 });
 
 
-test('un geste sensible envoie une alerte hors bande, un geste ordinaire non', async () => {
-  await parcours('notify-alerte', async () => {
-    // Le geste éprouvé est la LEVÉE DE PROTECTION, et le choix n'est pas
-    // indifférent : le §47.2 la range en tête — c'est le geste qui rend tous les
-    // autres possibles — et elle se REMET, là où une suppression ne se remet
-    // pas. MESURÉ le 2026-08-21 : une première version supprimait
-    // « site-vitrine », et les parcours du terminal, plus bas dans ce fichier,
-    // tombaient trente secondes durant sur un Spark disparu. Un parcours qui
-    // laisse une trace rend le verdict des suivants dépendant de l'ordre (§29.2).
-    canal.oublier();
-
-    // §47.2 : DÉMARRER ne détruit rien et ne donne aucun accès. Le geste est
-    // réel, et l'état est remis juste après.
-    await ouvrir('boutique');
-    await page.click('[data-commande="start"]');
-    await page.waitForFunction(
-      () => document.querySelector('[data-commande="stop"]') !== null,
-      { timeout: 15000 });
-    await canal.attendre(1, { tentatives: 8 });
-    assert.deepEqual(canal.recus, [], 'aucune alerte pour un geste qui construit');
-    await page.click('[data-commande="stop"]');
-    await page.waitForFunction(
-      () => document.querySelector('[data-commande="start"]') !== null,
-      { timeout: 15000 });
-
-    // LEVER la protection d'« analytics », protégé par le seed.
-    canal.oublier();
-    await ouvrir('analytics');
-    await page.waitForSelector('#titre-protection', { timeout: 10000 });
-    await page.click('[data-ouvre="protection"]');
-    await page.waitForSelector('dialog.modale[open] #protection-mot');
-    await page.fill('#protection-mot', MOT_DE_PASSE);
-    await page.click('dialog.modale[open] [data-engage="protection"]');
-    await page.waitForFunction(
-      () => document.body.innerText.includes('Désarmée'), { timeout: 15000 });
-
-    const recus = await canal.attendre(1);
-    assert.ok(recus.length >= 1, 'la levée de protection a produit une alerte');
-    const vu = recus[0];
-    assert.equal(vu.action, 'spark.unprotect');
-    assert.equal(vu.result, 'ok');
-    assert.equal(vu.actor_class, 'human');
-    assert.equal(vu.actor, 'console/local',
-      'l’alerte nomme qui a agi, tel que le journal l’inscrit');
-    assert.equal(vu.version, 'spark-notify-v1');
-    assert.equal(vu.target_type, 'spark');
-    assert.ok(vu.target_id, 'la cible est désignée');
-    assert.match(vu.message, /analytics/,
-      'elle NOMME l’objet : « une protection a été levée » serait inexploitable');
-    // §47.4 : le payload n'y est PAS. Un champ qu'on n'envoie pas ne fuit pas,
-    // et le mot de passe de protection vit précisément là.
-    assert.ok(!('payload' in vu));
-    assert.ok(!JSON.stringify(vu).includes(MOT_DE_PASSE),
-      'le mot de passe de protection ne sort PAS par le canal');
-
-    // …et l'écran de la Forge le DIT (§47.6), atteint par la navigation.
-    await page.click('nav a[href="#/forge"]');
-    await page.waitForSelector('#titre-notify', { timeout: 10000 });
-    const dit = await page.innerText('#titre-notify ~ *');
-    assert.match(dit, /Toutes les alertes sont parties/);
-
-    // On REMET la pile dans l'état du seed : « analytics » y est protégé, et le
-    // laisser ouvert ferait dépendre du hasard les parcours qui éprouvent un
-    // refus de Spark protégé.
-    await ouvrir('analytics');
-    await page.click('[data-ouvre="protection"]');
-    await page.waitForSelector('dialog.modale[open] #protection-mot');
-    await page.fill('#protection-mot', MOT_DE_PASSE);
-    await page.click('dialog.modale[open] [data-engage="protection"]');
-    await page.waitForFunction(
-      () => document.body.innerText.includes('Armée'), { timeout: 15000 });
-    assert.equal((await pile.lireSparkd('/v1/sparks/analytics/protection'))
-      .corps.protected, true, 'la pile est rendue dans l’état du seed');
-  });
-});
-
 // --- SPK-62 · §47.3.2 : le canal COURRIEL, de bout en bout ------------------------------------
 
 test('le canal courriel : réglé depuis l’onglet, un geste réel produit un courriel, le couper le dit', async () => {
@@ -2254,38 +2178,6 @@ test('armer, échouer à modifier, lever, modifier, réarmer — au clavier', as
     await page.click('dialog.modale[open] [data-engage="protection"]');
     await page.waitForFunction(
       () => document.body.innerText.includes('Désarmée'), { timeout: 10000 });
-  });
-});
-
-test('révoquer une clé malgré le gel, par la confirmation qui NOMME', async () => {
-  await parcours('protection-revocation', async () => {
-    // « analytics » est protégé par le seed et porte une clé.
-    await ouvrir('analytics', 'cles');
-    await page.waitForSelector('#titre-cles', { timeout: 10000 });
-
-    await page.click('[data-revoque="ci-deploiement"]');
-    // §6.23 : les objets protégés sont NOMMÉS, pas comptés.
-    await page.waitForSelector('[data-accepte-protege]', { timeout: 10000 });
-    const refus = await page.textContent('.refus');
-    assert.match(refus, /analytics/, 'le Spark protégé est nommé');
-    assert.match(refus, /Aucune protection ne sera levée/);
-
-    // La clé est TOUJOURS là : le premier appel n'a rien retiré.
-    let cles = await pile.lireSparkd('/v1/sparks/analytics/ssh-config');
-    assert.ok(JSON.stringify(cles.corps).includes('ci-deploiement'));
-
-    // ACCEPTER : la révocation aboutit.
-    await page.click('[data-accepte-protege="ci-deploiement"]');
-    await page.waitForFunction(
-      () => !document.querySelector('[data-accepte-protege]'), { timeout: 10000 });
-
-    cles = await pile.lireSparkd('/v1/sparks/analytics/ssh-config');
-    assert.ok(!JSON.stringify(cles.corps).includes('ci-deploiement'),
-      'la clé est réellement retirée côté serveur');
-
-    // …et AUCUNE protection n'a été levée au passage (§35.2).
-    assert.equal((await pile.lireSparkd('/v1/sparks/analytics/protection'))
-                 .corps.protected, true);
   });
 });
 
@@ -2894,50 +2786,6 @@ test('désigner une autre image par défaut : la présélection suit, et l’anc
 });
 
 // --- LE CONTRAT CLAVIER DES TROIS DEGRÉS (SPK-33, §5.4, §9.1) --------------
-
-test('les trois degrés s’atteignent au clavier, et annoncent où l’on est', async () => {
-  await parcours('clavier-degres', async () => {
-    await accueil();
-
-    // Degré 1 — la barre latérale. La destination courante est annoncée.
-    const destination = await page.evaluate(() =>
-      document.querySelector('.laterale a[aria-current="page"]')?.getAttribute('href'));
-    assert.equal(destination, '#/sparks');
-
-    // Degré 2 — l'onglet de la Forge, atteint par le clavier.
-    let atteint = null;
-    for (let i = 0; i < 20 && atteint !== '#/forge'; i += 1) {
-      await page.keyboard.press('Tab');
-      atteint = await page.evaluate(() => document.activeElement?.getAttribute('href'));
-    }
-    assert.equal(atteint, '#/forge', 'la destination « Forge » est atteignable');
-    await page.keyboard.press('Enter');
-    // `.onglets` existe AUSSI dans la LISTE des Sparks (les onglets de projets) : l'attendre ne disait pas que l'écran de la
-    // Forge était là, et les Tab suivants parcouraient encore la liste (« #/sparks/ubuntu-24 » atteint au lieu de l'onglet).
-    // C'était la cause du rouge « une fois sur deux campagnes » du rapport d'incohérences du 2026-09-30.
-    await page.waitForSelector('.onglet[href="#/forge/images"]', { timeout: 10000 });
-
-    let onglet = null;
-    for (let i = 0; i < 20 && onglet !== '#/forge/images'; i += 1) {
-      await page.keyboard.press('Tab');
-      onglet = await page.evaluate(() => document.activeElement?.getAttribute('href'));
-    }
-    assert.equal(onglet, '#/forge/images', 'l’onglet est atteignable au clavier');
-    await page.keyboard.press('Enter');
-    await page.waitForSelector('#titre-catalogue', { timeout: 10000 });
-
-    // L'onglet courant s'annonce, et la destination de premier degré reste
-    // « Forge » : deux degrés, deux indications, sans conflit.
-    assert.equal(
-      await page.evaluate(() =>
-        document.querySelector('.onglet[aria-current="page"]')?.getAttribute('href')),
-      '#/forge/images');
-    assert.equal(
-      await page.evaluate(() =>
-        document.querySelector('.laterale a[aria-current="page"]')?.getAttribute('href')),
-      '#/forge');
-  });
-});
 
 test('une facette d’un Spark est une DESTINATION rechargeable', async () => {
   await parcours('facette-rechargeable', async () => {

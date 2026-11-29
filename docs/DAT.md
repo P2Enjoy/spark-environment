@@ -9861,6 +9861,13 @@ confond. Une épreuve qui ouvre le **terminal d'une cellule** de la VM est hors
 de ce premier incrément ; purger ces entrées couperait l'accès aux cellules de
 production, et ne se fait pas.
 
+**Mesurée le 2026-11-29, et toujours vraie** : l'onglet **Docker** d'un Spark de la machine rend « La clé d'hôte SSH de ce Spark a changé — aucune commande
+Docker n'a été envoyée », ce qui est le **bon** comportement du produit devant une clé qu'il ne reconnaît pas. Deux remèdes essayés ou envisagés : un `HOME` de banc
+pour la console **ne change rien** — OpenSSH lit `known_hosts` dans le répertoire du *passwd*, pas dans `$HOME` — ; apprendre la clé d'hôte de la cellule à un fichier
+que la console ne lit pas n'aide donc pas non plus. Lever la limite demande un **changement du produit ou de l'installation**, donc une décision : un réseau privé
+**configurable** (la machine prendrait `10.78.0.0/24`, sans collision avec une Forge réelle), ou une option de l'inventaire de la console qui pose `UserKnownHostsFile`
+par serveur. Tant que c'est ainsi, les parcours de l'onglet Docker et du terminal d'une cellule (SPK-43, SPK-44, SPK-95…) **ne migrent pas** vers la machine (§28.8, phase 3).
+
 **Joué le 2026-10-01**, carte `virtio`, roue de l'arbre de travail :
 `make forge-vm ARGS="--carte virtio --epreuve spk140-alertes,spk135-debit,spk139-141-routes"`
 — le banc vert (16 verdicts), puis la console branchée sur la machine, et les

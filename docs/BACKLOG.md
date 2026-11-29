@@ -8567,6 +8567,13 @@ réponse : « oui ».
   `make manuel` migrent phase par phase, et que les doublons des preuves unitaires (`FakeIncus`, `FakeCaddy`) restent hors
   périmètre. **Séquencement à valider par le responsable** : la pile factice n'est retirée qu'à la phase 5 (le plan du 2026-10-06
   la disait retirée dès la phase 1), `make runDevFactice` en tenant lieu jusque-là.
+- **Phase 3, lot 1, le 2026-11-29** : **trois des quatre parcours instables absorbés sont migrés** — épreuves `spk138-lot1-clavier` (les trois degrés
+  s'atteignent au clavier, `aria-current`, focus visible) et `spk138-lot1-alerte-gel` (un geste sensible envoie une alerte à un VRAI récepteur de webhook, le
+  payload et le mot de passe n'y sont pas, un geste ordinaire n'envoie rien ; une clé se révoque malgré le gel par la confirmation qui NOMME le Spark, sans lever
+  la protection), VERTES du premier coup ; les trois parcours de la pile factice sont retirés de `e2e/parcours.test.mjs`. **Le quatrième — « un conteneur ARRÊTÉ
+  montre son code de sortie » — ne migre pas** : l'onglet Docker d'une cellule de la machine se heurte à la limite du `known_hosts` (DAT §51.6, mesurée : un `HOME`
+  de banc n'y change rien, OpenSSH lit le répertoire du passwd) ; il reste sur la pile factice, avec tous les parcours Docker et terminal, **jusqu'à une décision** : un
+  réseau privé configurable, ou une option `UserKnownHostsFile` par serveur de l'inventaire de la console.
 - **Phases** : `[x]` 1 `make runDev` sur la machine (livrée le 2026-11-29 : `--rapide`, Forge prête en 141 s, la console atteint la Forge réelle par son tunnel, `Ctrl-C` démonte machine, console et verrou) · `[ ]` 2 le seed client de l'API de la machine · `[ ]` 3 les parcours par
   lots · `[ ]` 4 captures et manuel · `[ ]` 5 le pilote factice retiré de la configuration du runtime.
 - Dépend de : SPK-137 (la VM qui remplace la pile factice).
