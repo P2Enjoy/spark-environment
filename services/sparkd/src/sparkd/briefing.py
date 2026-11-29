@@ -624,7 +624,7 @@ def _lignes_instantanes(model: dict[str, Any], niveau: str = "##") -> list[str]:
         "est signalée au propriétaire par ses canaux d'alerte : ne la relancez pas en boucle. Régler la destination, en lire la "
         "clé, régler son plafond de débit ou **purger** une sauvegarde est un geste du **propriétaire** : vous n'y touchez pas. "
         "**Récupérer** un Spark depuis sa sauvegarde (`POST /v1/backup/recover/preview` rend les contrôles sans rien écrire, `POST /v1/backup/recover` agit) en est un aussi : "
-        "elle rend les clés SSH de la fiche et pose un Spark arrêté — proposez-la, ne la lancez pas.",
+        "elle rend les clés SSH de la fiche, rétablit ses routes, ports et réseaux sans rien écraser (un conflit est nommé) et pose un Spark arrêté — proposez-la, ne la lancez pas.",
     ])
     return lignes
 

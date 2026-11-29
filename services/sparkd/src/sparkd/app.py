@@ -3306,7 +3306,8 @@ def create_app(config: Config) -> FastAPI:
         try:
             with registry() as connection:
                 return recovery_service.apercu(connection, app.state.incus, _cle_de_forge(), str(corps.get("spark_id") or ""),
-                                               generation=corps.get("generation"), snapshot=corps.get("snapshot"), name=corps.get("name"))
+                                               generation=corps.get("generation"), snapshot=corps.get("snapshot"), name=corps.get("name"),
+                                               ports_reserves=app.state.config.reserved_ports)
         except recovery_service.RecuperationError as erreur:
             raise _refus_recuperation(erreur) from erreur
 
@@ -3321,7 +3322,8 @@ def create_app(config: Config) -> FastAPI:
             with registry() as connection:
                 demande = recovery_service.demander(connection, app.state.incus, _cle_de_forge(), str(corps.get("spark_id") or ""),
                                                     audit_service.current_actor()[0], generation=corps.get("generation"),
-                                                    snapshot=corps.get("snapshot"), name=corps.get("name"))
+                                                    snapshot=corps.get("snapshot"), name=corps.get("name"),
+                                                    ports_reserves=app.state.config.reserved_ports)
         except recovery_service.RecuperationError as erreur:
             raise _refus_recuperation(erreur) from erreur
         cle_brute = _cle_de_forge()
@@ -3329,7 +3331,8 @@ def create_app(config: Config) -> FastAPI:
         def travail() -> None:
             connexion = connect(config.database)
             try:
-                recovery_service.derouler(connexion, app.state.incus, cle_brute, demande["id"])
+                recovery_service.derouler(connexion, app.state.incus, cle_brute, demande["id"], caddy=app.state.caddy,
+                                          ports_reserves=app.state.config.reserved_ports)
             finally:
                 connexion.close()
 

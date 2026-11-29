@@ -16521,3 +16521,13 @@ choisi ignoré, identité toujours neuve, secrets posés en clair, Spark non arr
 pas rattrapée) — et ma première lecture, « seul `dedicated` pose des cœurs », était fausse : `app.py` carve les deux modes ; R7 refuse donc les deux ; (b) le fil de déchiffrement restait pendu à un tuyau borné quand l'import échouait
 tôt (rouge avec un export de 24 Mio). **Ce que je n'ai pas fait et ne peux pas faire d'ici** : jouer la copie à côté de l'original sur un Incus réel
 (OP-62) ; la preuve de l'import d'un export réel de plusieurs Gio ; le coût pour les Sparks voisins.
+
+**SPK-166, livraison B faite (2026-11-29).** L'extérieur du Spark récupéré. Décisions écrites AVANT le code (commit `7ffe83c`). Ce que la lecture du code a montré, et que la spécification ne disait pas : (1) **un export d'Incus embarque les devices**
+— les proxys `pub-*` / `lnk-*` des ports publiés, les NIC des réseaux privés, l'`eth0` et son `ipv4.address` — donc l'instance importée **écoute déjà** les ports de l'original : rapporter « port en conflit, non appliqué » sans retirer le proxy
+aurait été un mensonge, et la cellule n'aurait pas démarré (adresse d'écoute déjà prise) ; de même pour un réseau privé absent de cette Forge. La récupération purge donc l'instance de cette configuration, puis ne pose que ce que le
+registre dit ; (2) **le nettoyage doit venir APRÈS le retour à un instantané** : restaurer rétablit la configuration et les devices de cet instantané — la MAC effacée par la livraison A l'était avant, et serait revenue ; elle est déplacée ;
+(3) un défaut de la livraison A, trouvé par cette lecture : `eth0` gardait l'`ipv4.address` de l'original, donc une copie (adresse neuve) aurait eu la même adresse que l'original ; (4) les numéros de lignes du rapport suivent l'ordre
+des dépendances (réseaux avant routes avant ports avant protection) — ils étaient dans l'ordre inverse de ce qu'il faut exécuter ; (5) **une `Exception` du nettoyage défait l'import** (cause `reseau`) plutôt que d'être rapportée : une
+cellule dont on ne sait pas ce qu'elle écoute n'est pas « un avertissement ». Cette fois les preuves ont été écrites rouges AVANT le code (le premier passage rouge portait sur R10) ; huit mutations (proxys gardés, NIC gardées, `eth0`
+non réécrit, protection non restituée, route désactivée réactivée, R10 toujours vert, réseau absent créé, ports sans application) rougissent chacune une preuve. **Non éprouvé, action humaine** : le `PUT` de l'instance (retrait de
+devices, réécriture d'`eth0`, retrait de la MAC) contre un vrai Incus 7.6 ; et un import réel de plusieurs Gio.

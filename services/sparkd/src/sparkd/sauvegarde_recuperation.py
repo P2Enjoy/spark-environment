@@ -2,11 +2,13 @@
 
 @spec docs/BACKLOG.md#SPK-166 · docs/DAT.md §67.11 (la récupération : l'identité, le choix d'un instantané, le déroulé en sept temps, chaque étape défait ce qu'elle a
       fait et laisse le S3 INTACT, le Spark rendu ARRÊTÉ, le rapport ligne par ligne, `backup.recover`), §67.4 (la clé de sauvegarde), §67.2 (le manifeste, l'empreinte),
-      §14.2 (le registre d'abord), §14.3 (les états transitoires ne survivent pas au démarrage) · docs/SCHEMA.md §8 bis (`backup_recovery`, migration 030)
+      §14.2 (le registre d'abord), §14.3 (les états transitoires ne survivent pas au démarrage), §18 (les routes), §39 (les ports), §58 et §59 (les réseaux privés et leurs liens),
+      §35 (la protection) · docs/SCHEMA.md §8 bis (`backup_recovery`, migration 030)
 
 **Livraison A** : les contrôles, un Spark de CETTE Forge, la ligne `spark`, les instantanés et ce que le registre porte SEUL (clés SSH, environnement et ses secrets
-rechiffrés avec le coffre de cette Forge, sélections, notes, projets, sondes, SLA). Ce qui touche à l'extérieur — routes, ports, réseaux privés, protection — est RAPPORTÉ
-« non appliqué » : c'est la livraison B. Une autre Forge du même bucket, et la clé de lecture : la C.
+rechiffrés avec le coffre de cette Forge, sélections, notes, projets, sondes, SLA). **Livraison B** : ce qui touche à l'extérieur — réseaux privés, routes, ports publiés,
+protection —, rétabli par les fonctions du geste ordinaire, **un conflit nommé et jamais résolu**, et l'instance importée PURGÉE de la configuration réseau de l'original.
+Une autre Forge du même bucket, et la clé de lecture : la C.
 
 **Rien n'est jamais écrit au S3.** Récupérer LIT : le manifeste, l'export. Les contrôles (`apercu`) n'écrivent nulle part — ni registre, ni Incus.
 
@@ -27,7 +29,7 @@ from datetime import datetime, timezone
 from secrets import token_hex
 from typing import Any
 
-from . import addressing, audit, cible_sauvegarde as cible, destination_s3 as s3, environnement, projets, sauvegarde_chiffrement as chiffrement
+from . import addressing, audit, cible_sauvegarde as cible, destination_s3 as s3, environnement, ingress, ports, projets, reseaux, sauvegarde_chiffrement as chiffrement
 from . import sauvegarde_fiche as fiche, sshkeys, sparks
 from .admission import DEFAULT_METADATA_MARGIN, Request, admit
 from .db import transaction
@@ -89,7 +91,7 @@ def _manifeste(connection: sqlite3.Connection, cle_forge: bytes, g: sqlite3.Row,
 
 def apercu(connection: sqlite3.Connection, incus, cle_forge: bytes, spark_id: str, *, generation: str | None = None, snapshot: str | None = None,
            name: str | None = None, client_factory: Callable[[s3.Reglages], Any] | None = None, ca_bundle: str | None = None,
-           metadata_margin: int = DEFAULT_METADATA_MARGIN) -> dict:
+           metadata_margin: int = DEFAULT_METADATA_MARGIN, ports_reserves: tuple[int, ...] = ()) -> dict:
     """Les CONTRÔLES (§67.11, temps 1) — rien n'est écrit, nulle part : ni registre, ni Incus, ni S3. Rend `ok`, chaque ligne, et le plan.
 
     Lève `Introuvable` (404) quand il n'y a rien à récupérer. Un contrôle qui échoue n'est pas une exception : c'est une ligne `echec` — l'écran
@@ -183,6 +185,7 @@ def apercu(connection: sqlite3.Connection, incus, cle_forge: bytes, spark_id: st
     lignes.append(_ligne("R8", "Adresse", INFORMATION, f"L'adresse d'origine ({adresse_origine}) est reprise." if libre
                          else "L'adresse d'origine n'est plus libre ou n'est pas gérée : une nouvelle sera attribuée, et le rapport la dira."))
     lignes.append(_ligne("R9", "Espace de travail", INFORMATION, "L'import se fait en flux, sans passer par le disque de `sparkd` ; l'espace de la cellule est celui de son pool."))
+    lignes.append(_controle_de_l_exterieur(connection, manifeste["fiche"], ports_reserves))
     plan["spark"] = {k: specification[k] for k in ("name", "image", "cpu_mode", "memory_reservation_bytes", "storage_bytes")}
     plan["snapshots"] = instantanes
     return _rendre(lignes, plan)
@@ -197,13 +200,13 @@ def _rendre(lignes: list[dict], plan: dict) -> dict:
 
 def demander(connection: sqlite3.Connection, incus, cle_forge: bytes, spark_id: str, acteur: str | None, *, generation: str | None = None,
              snapshot: str | None = None, name: str | None = None, client_factory=None, ca_bundle=None,
-             metadata_margin: int = DEFAULT_METADATA_MARGIN) -> dict:
+             metadata_margin: int = DEFAULT_METADATA_MARGIN, ports_reserves: tuple[int, ...] = ()) -> dict:
     """Rejoue les MÊMES contrôles que l'aperçu (l'écran n'est qu'une aide), puis pose la récupération `en_cours`. Rend `{id, plan}`.
 
     `422` si un contrôle échoue (les lignes dans l'exception) ; `409` si une génération ou une autre récupération court — le lien et le disque sont tenus.
     """
     verdict = apercu(connection, incus, cle_forge, spark_id, generation=generation, snapshot=snapshot, name=name, client_factory=client_factory,
-                     ca_bundle=ca_bundle, metadata_margin=metadata_margin)
+                     ca_bundle=ca_bundle, metadata_margin=metadata_margin, ports_reserves=ports_reserves)
     if not verdict["ok"]:
         echecs = "; ".join(l["message"] for l in verdict["lines"] if l["etat"] == ECHEC)
         raise RecuperationError(f"La récupération est refusée : {echecs}", verdict["lines"])
@@ -323,7 +326,8 @@ class _Tuyau:
 
 
 def derouler(connection: sqlite3.Connection, incus, cle_forge: bytes, ident: str, *, client_factory=None, ca_bundle=None,
-             metadata_margin: int = DEFAULT_METADATA_MARGIN, progres: Callable[[str], None] | None = None) -> dict:
+             metadata_margin: int = DEFAULT_METADATA_MARGIN, progres: Callable[[str], None] | None = None, caddy=None,
+             ports_reserves: tuple[int, ...] = ()) -> dict:
     """Le déroulé (§67.11, temps 2 à 7). Chaque étape défait ce qu'elle a fait si elle échoue, et dit où. Rend la récupération lue.
 
     Ne lève pas pour une panne d'Incus ou du S3 : une panne est UN RÉSULTAT — la récupération passe `echouee`, avec sa cause et son rapport.
@@ -373,7 +377,7 @@ def derouler(connection: sqlite3.Connection, incus, cle_forge: bytes, ident: str
         # --- 2. le registre d'abord (§14.2)
         etape("registre")
         verdict = apercu(connection, incus, cle_forge, r["source_spark_id"], generation=r["generation_id"], snapshot=r["snapshot"], name=r["spark_name"],
-                         client_factory=client_factory, ca_bundle=ca_bundle, metadata_margin=metadata_margin)
+                         client_factory=client_factory, ca_bundle=ca_bundle, metadata_margin=metadata_margin, ports_reserves=ports_reserves)
         if not verdict["ok"]:
             return terminer("echouee", "controles", "Les contrôles ne passent plus : " + "; ".join(l["message"] for l in verdict["lines"] if l["etat"] == ECHEC))
         plan = verdict["plan"]
@@ -429,11 +433,6 @@ def derouler(connection: sqlite3.Connection, incus, cle_forge: bytes, ident: str
             return defaire("empreinte", "L'empreinte du contenu importé n'est pas celle du manifeste : l'instance importée a été supprimée.")
         rapport.append(_ligne("F2", "Import", OK, f"Le disque a été importé ({vu['size_plain']} octets) ; son empreinte est celle du manifeste."))
 
-        # La copie à côté de l'original : Incus 7.6 conserve la configuration `volatile.*` — donc la MAC d'`eth0` — et refuse de démarrer deux NIC de même MAC.
-        if plan["identity"] == "copie":
-            incus.unset_instance_config(plan["name"], ["volatile.eth0.hwaddr"])
-            rapport.append(_ligne("F2b", "MAC d'eth0", OK, "La MAC conservée par l'import a été effacée : la copie démarrera à côté de l'original."))
-
         # --- 4. les instantanés, et le retour à celui qu'on a choisi
         etape("instantanes")
         if r["snapshot"]:
@@ -443,10 +442,17 @@ def derouler(connection: sqlite3.Connection, incus, cle_forge: bytes, ident: str
         rapport.append(_ligne("F3", "Instantanés", OK, f"{len(gardes)} instantané(s) rattaché(s) : {', '.join(gardes) or 'aucun'}."
                               + (f" Ramené à « {r['snapshot']} » ; restent sur le S3 : {', '.join(plan.get('left_on_s3') or []) or 'aucun'}." if r["snapshot"] else "")))
 
-        # --- 5. la fiche, ligne par ligne, chacune rapportée
+        # --- 5. la configuration RÉSEAU de l'instance est celle du registre, pas celle de l'original ; puis la fiche, ligne par ligne, chacune rapportée.
+        # APRÈS le retour à un instantané : restaurer rétablit la configuration et les devices de CET instantané.
         etape("fiche")
         connection.execute("UPDATE spark SET incus_name = ? WHERE id = ?", (plan["name"], nouvel_id))
+        try:
+            rapport.extend(_purger_la_configuration_reseau(incus, plan["name"], adresse, copie=plan["identity"] == "copie"))
+        except (IncusError, InstanceAbsente) as erreur:
+            return defaire("reseau", f"La configuration réseau de l'instance importée n'a pas pu être remise au registre : {erreur}")
         rapport.extend(_rattacher_la_fiche(connection, cle_forge, nouvel_id, manifeste["fiche"], r["requested_by"]))
+        spark = sparks.get(connection, nouvel_id)
+        rapport.extend(_rattacher_l_exterieur(connection, incus, caddy, ports_reserves, spark, manifeste["fiche"], r["requested_by"]))
 
         # --- 6. le Spark est rendu ARRÊTÉ : le démarrer est un geste ordinaire
         sparks.finish(connection, nouvel_id, success=True)
@@ -618,11 +624,181 @@ def _rattacher_la_fiche(connection: sqlite3.Connection, cle_forge: bytes, spark_
                            (spark_id, sla["enabled"], sla["schedule"], sla["retention_days"], sla["retention_count"], prochaine, _iso(), _iso()))
     lignes.append(_ligne("F10", "SLA des instantanés", OK if sla else INFORMATION, "La politique est rétablie ; sa prochaine prise est recalculée." if sla else "Ce Spark n'avait pas de SLA."))
 
-    # ce que cette livraison n'applique PAS : dit, jamais passé sous silence
-    for code, titre, ce_qui in (("F11", "Routes", "les routes d'ingress"), ("F12", "Ports publiés", "les ports publiés"),
-                                ("F13", "Réseaux privés", "l'appartenance aux réseaux privés"), ("F14", "Protection", "la protection")):
-        n = {"F11": len(la_fiche.get("routes", [])), "F12": len(la_fiche.get("ports", [])), "F13": len(la_fiche.get("private_networks", [])),
-             "F14": 1 if (la_fiche.get("spark") or {}).get("protected_at") else 0}[code]
-        lignes.append(_ligne(code, titre, NON_APPLIQUE if n else INFORMATION,
-                             f"{n} élément(s) dans la fiche : {ce_qui} ne sont pas rétablis par cette version — à refaire à la main." if n else f"Aucun élément dans la fiche."))
+    return lignes
+
+
+# --- 5 bis. l'extérieur : réseaux privés, routes, ports, protection (livraison B) ----------------------------------------------------------------
+
+
+def _conflits(connection: sqlite3.Connection, la_fiche: dict, reserves: tuple[int, ...]) -> dict:
+    """Ce que la fiche porte à l'extérieur du Spark, et ce qui s'y OPPOSE aujourd'hui — en lecture seule, chaque conflit NOMMÉ.
+
+    Les mêmes règles que les fonctions du geste ordinaire (`ingress.declare`, `ports.publish`, `reseaux.attach`) : un domaine routé ailleurs, un port publié ailleurs dans
+    sa portée ou tenu par un service, un réseau absent de cette Forge. Le déroulé, lui, n'en croit pas cette lecture : il appelle ces fonctions et rapporte ce qu'elles disent.
+    """
+    reseaux_absents: list[str] = []
+    for nom in sorted({m["network"] for m in la_fiche.get("private_networks", [])} | {p["network"] for p in la_fiche.get("ports", []) if p.get("network")}):
+        if not connection.execute("SELECT 1 FROM private_network WHERE name = ?", (nom,)).fetchone():
+            reseaux_absents.append(nom)
+    routes = []
+    for r in la_fiche.get("routes", []):
+        tenu = connection.execute("SELECT s.name FROM ingress_route r JOIN spark s ON s.id = r.spark_id WHERE r.domain = ?", (r["domain"].strip().lower(),)).fetchone()
+        if tenu:
+            routes.append(f"le domaine « {r['domain']} » est déjà routé vers le Spark « {tenu['name']} »")
+    liens = []
+    for p in la_fiche.get("ports", []):
+        reseau = p.get("network")
+        if reseau and reseau in reseaux_absents:
+            liens.append(f"le port {p['public_port']} ne peut pas être rétabli : le réseau « {reseau} » n'existe pas sur cette Forge")
+            continue
+        raison = ports.reserved(reserves, in_network=bool(reseau)).get(int(p["public_port"]))
+        if raison:
+            liens.append(f"le port {p['public_port']} est tenu par {raison}")
+            continue
+        portee = connection.execute("SELECT id FROM private_network WHERE name = ?", (reseau,)).fetchone()["id"] if reseau else ports.INTERNET
+        tenu = connection.execute("SELECT s.name FROM published_port p JOIN spark s ON s.id = p.spark_id WHERE p.public_port = ? AND p.scope = ?",
+                                  (p["public_port"], portee)).fetchone()
+        if tenu:
+            liens.append(f"le port {p['public_port']} est déjà publié vers le Spark « {tenu['name']} »")
+    return {"reseaux_absents": reseaux_absents, "routes": routes, "ports": liens,
+            "n_reseaux": len(la_fiche.get("private_networks", [])), "n_routes": len(la_fiche.get("routes", [])), "n_ports": len(la_fiche.get("ports", []))}
+
+
+def _controle_de_l_exterieur(connection: sqlite3.Connection, la_fiche: dict, reserves: tuple[int, ...]) -> dict:
+    """R10 — ce que la fiche rétablira à l'extérieur et ce qu'elle laissera, chaque conflit nommé. Un AVERTISSEMENT, jamais un refus : la récupération reste possible."""
+    c = _conflits(connection, la_fiche, reserves)
+    if not (c["n_reseaux"] or c["n_routes"] or c["n_ports"]):
+        return _ligne("R10", "Réseau et exposition", INFORMATION, "La fiche ne porte ni réseau privé, ni route, ni port publié.")
+    resume = f"{c['n_routes']} route(s), {c['n_ports']} port(s) publié(s) et {c['n_reseaux']} réseau(x) privé(s)"
+    opposes = [f"le réseau « {n} » n'existe pas sur cette Forge" for n in c["reseaux_absents"] if any(m["network"] == n for m in la_fiche.get("private_networks", []))]
+    opposes += c["routes"] + c["ports"]
+    if not opposes:
+        return _ligne("R10", "Réseau et exposition", OK, f"La fiche porte {resume} : rien ne s'oppose à leur rétablissement.")
+    return _ligne("R10", "Réseau et exposition", AVERTISSEMENT,
+                  f"La fiche porte {resume}. Ne seront PAS rétablis — rien n'est écrasé, rien n'est créé — : {' ; '.join(opposes)}.",
+                  "Libérer le domaine ou le port, ou créer le réseau, avant de récupérer ; sinon la récupération les rapporte et le reste est rétabli.")
+
+
+def _purger_la_configuration_reseau(incus, nom: str, adresse: str | None, *, copie: bool) -> list[dict]:
+    """L'instance importée porte la configuration RÉSEAU de l'original — proxys `pub-*` et `lnk-*`, NIC des réseaux privés, `ipv4.address` d'`eth0`, MAC. Elle ne doit porter
+    que ce que le REGISTRE dit : on retire tout cela, on pose l'adresse du registre, et ce que la fiche rétablit se repose ensuite par les fonctions ordinaires.
+
+    Lève `IncusError` / `InstanceAbsente` : une cellule dont on ne sait pas ce qu'elle écoute ne doit pas rester (l'appelant défait l'import).
+    """
+    instance = next((i for i in incus.instances() if i.get("name") == nom), None)
+    if instance is None:
+        raise InstanceAbsente(f"L'instance « {nom} » n'est plus là.")
+    devices = dict(instance.get("devices") or {})
+    interfaces = [d for d, v in devices.items() if v.get("type") == "nic" and d != "eth0"]
+    proxys = [d for d in devices if d.startswith(("pub-", "lnk-"))]
+    for d in interfaces:
+        incus.remove_device(nom, d)
+    incus.set_publication_devices(nom, {})
+    faits = [f"{len(proxys)} port(s) publié(s) de l'original retiré(s)", f"{len(interfaces)} interface(s) de réseau privé retirée(s)"]
+    if copie:
+        incus.unset_instance_config(nom, ["volatile.eth0.hwaddr"])      # Incus 7.6 : la MAC conservée par l'import est refusée à côté de l'original
+        faits.append("MAC d'`eth0` effacée (la copie démarre à côté de l'original)")
+    if adresse and (devices.get("eth0") or {}).get("ipv4.address") != adresse:
+        incus.update_device_config(nom, "eth0", {"ipv4.address": adresse})
+        faits.append(f"`eth0` posé sur l'adresse du registre ({adresse})")
+    return [_ligne("F2b", "Réseau de l'instance", OK, "L'instance importée ne porte plus que ce que le registre dit : " + " ; ".join(faits) + ".")]
+
+
+def _rattacher_l_exterieur(connection: sqlite3.Connection, incus, caddy, reserves: tuple[int, ...], spark: dict, la_fiche: dict, acteur: str | None) -> list[dict]:
+    """Réseaux privés (F11), routes (F12), ports publiés (F13), protection (F14) — dans l'ordre des dépendances, chacun par la fonction du geste ORDINAIRE.
+
+    Un conflit est NOMMÉ et la ligne n'est pas écrite : rien n'est écrasé chez un autre Spark, aucun réseau n'est créé. Une route ou un port enregistré mais que Caddy
+    ou Incus refuse est un AVERTISSEMENT (`applied_at` reste vide : l'écart est visible, §18.5) — une route ne défait pas un Spark entier.
+    """
+    lignes: list[dict] = []
+
+    # F11 — réseaux privés : attachés si le réseau de ce nom existe ; sinon rapportés, JAMAIS créés
+    posees, ecarts = [], []
+    for m in la_fiche.get("private_networks", []):
+        nom = m["network"]
+        if not connection.execute("SELECT 1 FROM private_network WHERE name = ?", (nom,)).fetchone():
+            ecarts.append(f"le réseau « {nom} » n'existe pas sur cette Forge (jamais créé par une récupération : un réseau est un objet de la Forge, avec son adressage)")
+            continue
+        try:
+            adhesion = reseaux.attach(connection, incus, nom, spark)
+        except reseaux.ReseauError as erreur:
+            ecarts.append(f"« {nom} » : {erreur}")
+            continue
+        posees.append(f"« {nom} » ({adhesion['ipv4_address']}" + ("" if adhesion["ipv4_address"] == m.get("ipv4_address") else f" ; l'ancienne, {m.get('ipv4_address')}, n'est pas reprise") + ")")
+    if not la_fiche.get("private_networks"):
+        lignes.append(_ligne("F11", "Réseaux privés", INFORMATION, "Aucune adhésion à un réseau privé dans la fiche."))
+    else:
+        lignes.append(_ligne("F11", "Réseaux privés", AVERTISSEMENT if ecarts else OK,
+                             f"{len(posees)} adhésion(s) rétablie(s)" + (f" : {', '.join(posees)}" if posees else "") + "." + (f" Non rétablie(s) : {' ; '.join(ecarts)}." if ecarts else "")))
+
+    # F12 — routes : `ingress.declare`, puis UNE réconciliation de Caddy
+    ecrites, desactivees, conflits = 0, 0, []
+    for route in la_fiche.get("routes", []):
+        try:
+            ingress.declare(connection, spark["id"], route["domain"], int(route["target_port"]), bool(route["tls"]), acteur)
+        except ingress.IngressError as erreur:
+            conflits.append(str(erreur))
+            continue
+        ecrites += 1
+        if not route["enabled"]:
+            connection.execute("UPDATE ingress_route SET enabled = 0 WHERE domain = ?", (route["domain"].strip().lower(),))
+            desactivees += 1
+    non_appliquee = None
+    if ecrites:
+        try:
+            if caddy is None:
+                raise ingress.IngressError("aucun Caddy n'est relié à ce déroulé")
+            ingress.reconcile(connection, caddy)
+        except ingress.IngressError as erreur:
+            non_appliquee = str(erreur)
+    if not la_fiche.get("routes"):
+        lignes.append(_ligne("F12", "Routes", INFORMATION, "Aucune route dans la fiche."))
+    else:
+        texte = (f"{ecrites} route(s) rétablie(s)" + (f" dont {desactivees} désactivée(s)" if desactivees else "") + "." if non_appliquee is None
+                 else f"{ecrites} route(s) enregistrée(s) mais non appliquée(s) : {non_appliquee}. Elles restent visibles « non appliquées » : « Réappliquer » les pose.")
+        if conflits:
+            texte += f" Non rétablie(s), en conflit : {' ; '.join(conflits)}"
+        lignes.append(_ligne("F12", "Routes", AVERTISSEMENT if (conflits or non_appliquee) else OK, texte))
+
+    # F13 — ports publiés : `ports.publish` (internet, ou lien dans un réseau privé), puis UNE application des devices
+    ecrits, conflits = 0, []
+    for p in la_fiche.get("ports", []):
+        reseau = None
+        if p.get("network"):
+            try:
+                reseau = reseaux.by_name(connection, p["network"])
+            except reseaux.ReseauError:
+                conflits.append(f"Le port {p['public_port']} : le réseau « {p['network']} » n'existe pas sur cette Forge.")
+                continue
+        try:
+            ports.publish(connection, incus, spark, int(p["public_port"]), int(p["target_port"]), str(p["protocol"]), str(p.get("note") or ""), acteur,
+                          extra_reserved=reserves, network=reseau)
+        except ports.PortError as erreur:
+            conflits.append(str(erreur))
+            continue
+        ecrits += 1
+    non_appliquee = None
+    if ecrits:
+        try:
+            if ports.apply_devices(connection, incus, spark["name"], spark["id"]) is not None:
+                ports.mark_applied(connection, spark["id"])
+        except ports.PortError as erreur:
+            non_appliquee = str(erreur)
+    if not la_fiche.get("ports"):
+        lignes.append(_ligne("F13", "Ports publiés", INFORMATION, "Aucun port publié dans la fiche."))
+    else:
+        texte = (f"{ecrits} port(s) rétabli(s)." if non_appliquee is None
+                 else f"{ecrits} port(s) enregistré(s) mais non appliqué(s) : {non_appliquee}")
+        if conflits:
+            texte += f" Non rétabli(s), en conflit : {' '.join(conflits)}"
+        lignes.append(_ligne("F13", "Ports publiés", AVERTISSEMENT if (conflits or non_appliquee) else OK, texte))
+
+    # F14 — la protection, EN DERNIER : posée avant, elle ferait refuser au registre ce que la récupération y écrit. Restituée TELLE QUELLE (proposé, §67.12).
+    fiche_spark = la_fiche.get("spark") or {}
+    if fiche_spark.get("protected_at"):
+        connection.execute("UPDATE spark SET protected_at = ?, protection_hash = ?, protection_salt = ?, protection_params = ?, updated_at = ? WHERE id = ?",
+                           (fiche_spark["protected_at"], fiche_spark["protection_hash"], fiche_spark["protection_salt"], fiche_spark["protection_params"], _iso(), spark["id"]))
+        lignes.append(_ligne("F14", "Protection", OK, "La protection est restituée telle quelle : le mot de passe d'origine la lève, aucun autre. (Proposition non arbitrée du §67.12 : à confirmer.)"))
+    else:
+        lignes.append(_ligne("F14", "Protection", INFORMATION, "Ce Spark n'était pas protégé."))
     return lignes

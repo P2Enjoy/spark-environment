@@ -22,6 +22,7 @@ from sparkd import sauvegarde_recuperation as rec
 from sparkd.app import create_app
 from sparkd.config import load
 from sparkd.db import connect
+from sparkd.incus import IncusError
 
 import s3_local as s3
 
@@ -64,7 +65,7 @@ def cle_forge(c) -> bytes:
     return env.charger_cle(str(c.cle_forge))
 
 
-def monde(c, minio, prefixe, octets=300_000, mac=None):
+def monde(c, minio, prefixe, octets=300_000, mac=None, exterieur=False, protege=False):
     """Un Spark `crm` à deux instantanés (a, b), de quoi remplir sa fiche, une destination saine et UNE génération validée."""
     c.app.state.incus.export_octets = octets
     assert c.post("/v1/sparks", json=spec()).status_code == 201
@@ -79,6 +80,18 @@ def monde(c, minio, prefixe, octets=300_000, mac=None):
     if mac:      # la MAC qu'Incus pose à la création : l'export la porte, et l'import la CONSERVE (SPK-160)
         c.app.state.incus.update_instance_config("crm", {"volatile.eth0.hwaddr": mac})
     sid = c.get("/v1/sparks/crm").json()["id"]
+    if exterieur:        # ce que la fiche porte et que le registre SEUL connaît : un réseau privé, une route (et une désactivée), un port, un lien
+        assert c.post("/v1/networks", json={"name": "interne"}).status_code == 201
+        assert c.post("/v1/networks/interne/members", json={"spark": "crm"}).status_code == 201
+        assert c.post("/v1/ingress", json={"spark": "crm", "domain": "crm.exemple.test", "port": 8080, "tls": True}).status_code == 201
+        assert c.post("/v1/ingress", json={"spark": "crm", "domain": "ancien.exemple.test", "port": 8081, "tls": False}).status_code == 201
+        assert c.post("/v1/ports", json={"spark": "crm", "public_port": 2222, "target_port": 22, "protocol": "tcp", "note": "ssh"}).status_code == 201
+        assert c.post("/v1/networks/interne/links", json={"spark": "crm", "public_port": 3333, "target_port": 5432}).status_code == 201
+        with connect(c.chemin) as db:
+            db.execute("UPDATE ingress_route SET enabled = 0 WHERE domain = 'ancien.exemple.test'")
+            db.commit()
+    if protege:
+        assert c.post("/v1/sparks/crm/protection", json={"password": "garde-de-preuve"}).status_code == 200
     cle = cle_forge(c)
     with connect(c.chemin) as db:
         sshkeys.register(db, "poste", CLE_SSH)
@@ -150,7 +163,7 @@ def test_l_apercu_ne_n_ecrit_nulle_part_et_dit_chaque_controle(client, minio):
     r = client.post("/v1/backup/recover/preview", json={"spark_id": sid})
     assert r.status_code == 200, r.text
     corps = r.json()
-    assert corps["ok"] is True and [l["code"] for l in corps["lines"]] == ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9"]
+    assert corps["ok"] is True and [l["code"] for l in corps["lines"]] == ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10"]
     assert corps["plan"]["name"] == "crm" and corps["plan"]["identity"] == "reprise" and corps["plan"]["snapshots"] == ["a", "b"]
     assert bucket(minio) == avant, "récupérer LIT : le S3 n'est jamais écrit"
     with connect(client.chemin) as db:
@@ -230,26 +243,147 @@ def test_la_fiche_se_rattache_ligne_par_ligne_et_les_secrets_se_dechiffrent_avec
     assert "valeur-secrete-de-preuve" not in brut and "ssh-ed25519" not in brut, "le rapport ne porte ni secret ni clé"
 
 
-def test_ce_que_cette_version_ne_retablit_pas_est_dit_et_n_est_pas_applique(client, minio):
-    """Routes, ports publiés, réseaux privés, protection : la livraison B. Ici, ils sont RAPPORTÉS « non appliqués » — jamais passés sous silence."""
-    sid = monde(client, minio, f"rc-{os.getpid()}-f")
+def _pose(client, nom, **extra):
+    base = spec(nom, memoire=512 * MIO)
+    assert client.post("/v1/sparks", json={**base, **extra}).status_code == 201
+    assert client.post(f"/v1/sparks/{nom}/apply").status_code in (200, 201)
+
+
+def test_routes_ports_liens_et_reseaux_sont_retablis_par_les_fonctions_ordinaires_dans_l_ordre_des_dependances(client, minio):
+    sid = monde(client, minio, f"rc-{os.getpid()}-f", exterieur=True)
+    detruire(client)
+    assert client.get("/v1/networks/interne").json()["members"] == [], "le réseau reste, l'adhésion est partie avec le Spark"
+    apercu = client.post("/v1/backup/recover/preview", json={"spark_id": sid}).json()
+    r10 = next(l for l in apercu["lines"] if l["code"] == "R10")
+    assert r10["etat"] == "ok" and "rien ne s'oppose" in r10["message"], r10
+    fini = attendre(client, recuperer(client, sid).json()["id"])
+    assert fini["state"] == "terminee", fini
+    assert [l["code"] for l in fini["report"]["lines"] if l["code"] in ("F11", "F12", "F13", "F14")] == ["F11", "F12", "F13", "F14"], "l'ordre des dépendances"
+    l = lignes(fini)
+    assert l["F11"]["etat"] == "ok" and "interne" in l["F11"]["message"]
+    assert l["F12"]["etat"] == "ok" and "2 route(s)" in l["F12"]["message"]
+    assert l["F13"]["etat"] == "ok" and "2 port(s)" in l["F13"]["message"]
+    assert l["F14"]["etat"] == "information" and "n'était pas protégé" in l["F14"]["message"]
     with connect(client.chemin) as db:
-        db.execute("INSERT INTO ingress_route (id, domain, spark_id, target_port, tls, enabled) VALUES ('rt1', 'crm.exemple.test', ?, 8080, 1, 1)", (sid,))
-        db.execute("INSERT INTO published_port (id, public_port, spark_id, target_port, protocol, note, created_at) VALUES ('pp1', 2222, ?, 22, 'tcp', 'ssh', 'x')", (sid,))
-        db.commit()
-    client.post("/v1/sparks/crm/backup")
-    assert client.app.state.generateur.un_pas()["etat"] == "validee"   # une génération qui PORTE la route et le port
+        routes = {r["domain"]: dict(r) for r in db.execute("SELECT * FROM ingress_route WHERE spark_id = ?", (sid,))}
+        assert routes["crm.exemple.test"]["target_port"] == 8080 and routes["crm.exemple.test"]["tls"] == 1 and routes["crm.exemple.test"]["enabled"] == 1
+        assert routes["ancien.exemple.test"]["tls"] == 0 and routes["ancien.exemple.test"]["enabled"] == 0, "une route désactivée le reste"
+        assert routes["crm.exemple.test"]["applied_at"], "Caddy l'a reçue : `applied_at` est posé"
+        ports = {(p["public_port"], p["scope"] != "internet"): dict(p) for p in db.execute("SELECT * FROM published_port WHERE spark_id = ?", (sid,))}
+        assert set(ports) == {(2222, False), (3333, True)} and ports[(2222, False)]["note"] == "ssh" and all(p["applied_at"] for p in ports.values())
+        assert db.execute("SELECT COUNT(*) FROM private_network_member WHERE spark_id = ?", (sid,)).fetchone()[0] == 1
+    from sparkd import ingress
+    assert "crm.exemple.test" in ingress.domaines_servis(client.app.state.caddy.config), "et Caddy sert la route"
+    devices = client.app.state.incus.created["crm"]["devices"]
+    assert any(n.startswith("pub-") for n in devices) and any(n.startswith("lnk-") for n in devices), sorted(devices)
+    assert sum(1 for d in devices.values() if d.get("type") == "nic") == 2, "eth0 et l'interface du réseau privé"
+
+
+def test_les_conflits_sont_nommes_jamais_resolus_et_la_cellule_importee_ne_garde_pas_ce_qui_n_est_pas_au_registre(client, minio):
+    sid = monde(client, minio, f"rc-{os.getpid()}-v", exterieur=True)
+    detruire(client)
+    _pose(client, "autre")
+    assert client.post("/v1/ingress", json={"spark": "autre", "domain": "crm.exemple.test", "port": 9000, "tls": True}).status_code == 201
+    assert client.post("/v1/ports", json={"spark": "autre", "public_port": 2222, "target_port": 22}).status_code == 201
+    assert client.delete("/v1/networks/interne").status_code == 200, "le réseau n'existe plus sur cette Forge"
+    apercu = client.post("/v1/backup/recover/preview", json={"spark_id": sid}).json()
+    r10 = next(l for l in apercu["lines"] if l["code"] == "R10")
+    assert apercu["ok"] is True, "un conflit est un avertissement, pas un refus : la récupération reste possible"
+    assert r10["etat"] == "avertissement" and "« autre »" in r10["message"] and "crm.exemple.test" in r10["message"] and "2222" in r10["message"] and "interne" in r10["message"], r10
+    fini = attendre(client, recuperer(client, sid).json()["id"])
+    assert fini["state"] == "terminee", fini
+    l = lignes(fini)
+    assert l["F11"]["etat"] == "avertissement" and "« interne »" in l["F11"]["message"] and "n'existe pas sur cette Forge" in l["F11"]["message"]
+    assert l["F12"]["etat"] == "avertissement" and "crm.exemple.test" in l["F12"]["message"] and "« autre »" in l["F12"]["message"] and "1 route(s) rétablie(s)" in l["F12"]["message"]
+    assert l["F13"]["etat"] == "avertissement" and "2222" in l["F13"]["message"] and "« autre »" in l["F13"]["message"] and "3333" in l["F13"]["message"]
+    with connect(client.chemin) as db:
+        assert db.execute("SELECT s.name FROM ingress_route r JOIN spark s ON s.id = r.spark_id WHERE r.domain = 'crm.exemple.test'").fetchone()[0] == "autre", "la route de l'autre Spark n'est pas touchée"
+        assert db.execute("SELECT s.name FROM published_port p JOIN spark s ON s.id = p.spark_id WHERE p.public_port = 2222").fetchone()[0] == "autre"
+        assert db.execute("SELECT COUNT(*) FROM published_port WHERE spark_id = ?", (sid,)).fetchone()[0] == 0
+        assert db.execute("SELECT COUNT(*) FROM private_network_member WHERE spark_id = ?", (sid,)).fetchone()[0] == 0
+    devices = client.app.state.incus.created["crm"]["devices"]
+    assert not [n for n in devices if n.startswith(("pub-", "lnk-"))], f"la cellule importée écouterait un port qui n'est pas à elle : {sorted(devices)}"
+    assert [n for n, d in devices.items() if d.get("type") == "nic"] == ["eth0"], "ni NIC d'un réseau absent de cette Forge : la cellule ne démarrerait pas"
+    assert client.get("/v1/sparks/crm").json()["state"] == "stopped"
+
+
+def test_une_route_que_caddy_refuse_est_enregistree_et_dite_non_appliquee(client, minio):
+    sid = monde(client, minio, f"rc-{os.getpid()}-w", exterieur=True)
+    detruire(client)
+    client.app.state.caddy.fail = True
+    try:
+        fini = attendre(client, recuperer(client, sid).json()["id"])
+    finally:
+        client.app.state.caddy.fail = False
+    assert fini["state"] == "terminee", "une route ne défait pas un Spark entier"
+    ligne = lignes(fini)["F12"]
+    assert ligne["etat"] == "avertissement" and "enregistrée" in ligne["message"] and "non appliquée" in ligne["message"]
+    with connect(client.chemin) as db:
+        assert db.execute("SELECT COUNT(*) FROM ingress_route WHERE spark_id = ? AND applied_at IS NULL", (sid,)).fetchone()[0] == 2, "l'écart reste VISIBLE (§18.5)"
+
+
+def test_un_port_qu_incus_refuse_est_enregistre_et_dit_non_applique(client, minio):
+    sid = monde(client, minio, f"rc-{os.getpid()}-x", exterieur=True)
+    detruire(client)
+    incus = client.app.state.incus
+    vrai, appels = incus.set_publication_devices, []
+
+    def refuse_au_second_appel(nom, devices):          # le 1er est le NETTOYAGE de l'instance importée, le 2e l'APPLICATION des ports du registre
+        appels.append(nom)
+        if len(appels) == 2:
+            raise IncusError("Incus refuse les devices.")
+        return vrai(nom, devices)
+
+    incus.set_publication_devices = refuse_au_second_appel
+    fini = attendre(client, recuperer(client, sid).json()["id"])
+    assert fini["state"] == "terminee" and len(appels) == 2
+    ligne = lignes(fini)["F13"]
+    assert ligne["etat"] == "avertissement" and "non appliqué" in ligne["message"] and "Incus refuse les devices" in ligne["message"]
+    with connect(client.chemin) as db:
+        assert db.execute("SELECT COUNT(*) FROM published_port WHERE spark_id = ? AND applied_at IS NULL", (sid,)).fetchone()[0] == 2
+
+
+def test_une_cellule_dont_on_ne_sait_pas_nettoyer_la_configuration_reseau_est_defaite(client, minio):
+    """Une cellule qui garderait les proxys de l'original écouterait des ports qui ne sont pas à elle : mieux vaut défaire l'import que la laisser."""
+    sid = monde(client, minio, f"rc-{os.getpid()}-n", exterieur=True)
+    detruire(client)
+    client.app.state.incus.fail_next["set_publication_devices"] = "Incus refuse de nettoyer."
+    fini = attendre(client, recuperer(client, sid).json()["id"])
+    assert fini["state"] == "echouee" and fini["error_cause"] == "reseau" and "Incus refuse de nettoyer" in fini["error_message"]
+    assert "crm" not in [i["name"] for i in client.app.state.incus.instances()], "l'instance importée est supprimée"
+    assert client.get("/v1/sparks/crm").json()["state"] == "error"
+
+
+def test_la_protection_est_restituee_telle_quelle_en_dernier_et_seul_le_mot_de_passe_d_origine_la_leve(client, minio):
+    sid = monde(client, minio, f"rc-{os.getpid()}-y", protege=True)
+    with connect(client.chemin) as db:
+        avant = dict(db.execute("SELECT protected_at, protection_hash, protection_salt, protection_params FROM spark WHERE id = ?", (sid,)).fetchone())
+    assert avant["protection_hash"]
+    assert client.request("DELETE", "/v1/sparks/crm/protection", json={"password": "garde-de-preuve"}).status_code == 200
     detruire(client)
     fini = attendre(client, recuperer(client, sid).json()["id"])
-    assert fini["state"] == "terminee"
-    l = lignes(fini)
-    assert l["F11"]["etat"] == "non_applique" and "1 élément(s)" in l["F11"]["message"]
-    assert l["F12"]["etat"] == "non_applique" and "1 élément(s)" in l["F12"]["message"]
-    assert l["F13"]["etat"] == "information" and l["F14"]["etat"] == "information"
+    assert fini["state"] == "terminee", fini
+    assert [l["code"] for l in fini["report"]["lines"]][-1] == "F14", "la protection est restituée EN DERNIER"
+    ligne = lignes(fini)["F14"]
+    assert ligne["etat"] == "ok" and "telle quelle" in ligne["message"]
     with connect(client.chemin) as db:
-        assert db.execute("SELECT COUNT(*) FROM ingress_route WHERE spark_id = ?", (sid,)).fetchone()[0] == 0, "non appliqué = non écrit"
-        assert db.execute("SELECT COUNT(*) FROM published_port WHERE spark_id = ?", (sid,)).fetchone()[0] == 0
-        assert db.execute("SELECT protected_at FROM spark WHERE id = ?", (sid,)).fetchone()[0] is None
+        apres = dict(db.execute("SELECT protected_at, protection_hash, protection_salt, protection_params FROM spark WHERE id = ?", (sid,)).fetchone())
+    assert apres == avant, "les quatre colonnes reviennent ensemble, identiques"
+    assert client.request("DELETE", "/v1/sparks/crm/protection", json={"password": "un-autre-mot"}).status_code == 403
+    assert client.request("DELETE", "/v1/sparks/crm/protection", json={"password": "garde-de-preuve"}).status_code == 200, "le mot de passe d'origine la lève"
+    assert "valeur-secrete-de-preuve" not in json.dumps(fini) and avant["protection_hash"] not in json.dumps(fini), "le rapport ne porte ni secret ni empreinte"
+
+
+def test_eth0_suit_l_adresse_du_registre_quand_l_adresse_d_origine_n_est_pas_reprise(client, minio):
+    sid = monde(client, minio, f"rc-{os.getpid()}-z")
+    fini = attendre(client, recuperer(client, sid).json()["id"])      # une COPIE : l'original est encore là
+    assert fini["state"] == "terminee"
+    copie = client.get("/v1/sparks/crm-recupere").json()
+    original = client.get("/v1/sparks/crm").json()
+    assert copie["ipv4_address"] != original["ipv4_address"]
+    assert client.app.state.incus.created["crm-recupere"]["devices"]["eth0"]["ipv4.address"] == copie["ipv4_address"], (
+        "l'import garde l'`ipv4.address` de l'ORIGINAL : deux cellules sur la même adresse")
+    assert client.app.state.incus.created["crm"]["devices"]["eth0"]["ipv4.address"] == original["ipv4_address"], "l'original n'est pas touché"
 
 
 def test_le_geste_notifie_et_l_issue_est_un_evenement_du_runtime_qui_ne_notifie_pas(client, minio):

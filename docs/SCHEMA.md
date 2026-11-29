@@ -366,7 +366,7 @@ sans que l'histoire de sa récupération disparaisse (même raison que `backup_g
 | `state` | `en_cours`, `terminee`, `echouee` |
 | `step` | `controles`, `registre`, `import`, `instantanes`, `fiche`, `termine` |
 | `report` | JSON **borné** : les lignes de la fiche (rétabli, rapporté, non appliqué) et le plan. **Jamais un secret, jamais une clé** |
-| `error_cause`, `error_message` | cause typée (`controles`, `dechiffrement`, `empreinte`, `destination`, `import`, `interne`, `redemarrage`) et message |
+| `error_cause`, `error_message` | cause typée (`controles`, `reseau`, `dechiffrement`, `empreinte`, `destination`, `import`, `interne`, `redemarrage`) et message |
 | `requested_by`, `requested_at`, `finished_at` | l'acteur qui l'a demandée, et les dates |
 
 Index : un index **unique partiel** sur `state = 'en_cours'` — au plus **une** récupération en cours sur la Forge, tenu par la base — et un index par Spark.

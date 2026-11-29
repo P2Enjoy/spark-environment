@@ -10991,11 +10991,15 @@ qu'un export optimisé ZFS ne répète pas les blocs partagés avec les instanta
   seul (clés SSH, environnement et secrets rechiffrés, sélections, notes, projets, sondes, SLA), le Spark rendu **arrêté**, le rapport, `backup.recover` notifié ; migration 030 (`backup_recovery`) ; **B** — ce qui touche à l'extérieur, **appliqué
   seulement sans conflit et chaque conflit nommé** : routes, ports publiés, réseaux privés, la protection ; **C** — une autre Forge du même bucket : le sélecteur, la clé de sauvegarde demandée et vérifiée contre `cles/<id>.verif` AVANT tout
   téléchargement, la clé de lecture gardée sur coche ; **D** — l'écran (les trois portes : la fenêtre, le message de sortie d'une destruction, le bandeau) et le parcours canonique du §67.15 en E2E ; **E** — `docs/CONTINGENCE.md`, le manuel, le README.
+- **Livraison B faite le 2026-11-29** (DAT §67.11, « livraison B » puis « Réalisé ») : réseaux privés (F11), routes (F12), ports publiés et liens (F13), protection restituée telle quelle en dernier (F14), chacun par la fonction du geste
+  ordinaire ; un conflit nommé et jamais résolu, un réseau absent jamais créé, le contrôle R10 qui le dit avant le geste, une route ou un port refusé par Caddy ou Incus enregistré et dit « non appliqué » ; l'instance importée purgée
+  de la configuration réseau de l'original (proxys, NIC) et `eth0` sur l'adresse du registre ; 31 preuves, dont huit mutations qui rougissent chacune une preuve. **Reste** : C, D, E ; le remède de la MAC et l'import réel sur un Incus
+  réel (action humaine).
 - **Livraison A faite le 2026-11-29** (DAT §67.11, « Réalisé ») : migration 030 ; `POST /v1/backup/recover/preview` (neuf contrôles, **rien d'écrit — pas même au journal**), `POST /v1/backup/recover` (`202`, un fil de fond),
   `GET /v1/backup/recoveries/{id}` ; le registre d'abord, l'import en flux, l'empreinte comparée au manifeste, l'identité reprise ou la copie `<nom>-recupere` (MAC effacée par la nouvelle `unset_instance_config`), le retour à
   un instantané choisi, la fiche rattachée ligne par ligne (secrets rechiffrés avec le coffre de cette Forge), le Spark rendu arrêté, chaque étape défaite à l'échec, un redémarrage en pleine récupération rendu en erreur,
   la file de sauvegarde retenue pendant une récupération ; `backup.recover` (le geste, notifié) et `backup.recovered` (l'issue, runtime) ; 22 preuves contre un vrai MinIO dont une mutation par décision ; un défaut d'ordre des
-  instantanés (même seconde) trouvé et corrigé ; briefing, runbook, contrat, OP-62. **Ce que la livraison A ne couvre pas** : routes, ports, réseaux privés, protection (B, rapportés « non appliqué ») ; une autre Forge (C) ;
+  instantanés (même seconde) trouvé et corrigé ; briefing, runbook, contrat, OP-62. **Ce que la livraison A ne couvre pas** : l'extérieur (voir B) ; une autre Forge (C) ;
   l'écran (D) ; `CONTINGENCE.md` et le manuel (E) ; les modes CPU à cœurs attribués, `dedicated` et `shared-pinned` (refusés par R7) ; **la copie à côté de l'original sur un Incus réel** (action humaine, le remède de la MAC n'est pas éprouvé).
 
 ### [x] SPK-167 · L'identité SSH d'un Spark rootless appartient au compte rootless

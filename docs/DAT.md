@@ -17742,22 +17742,46 @@ restante est refusé, pas écourté.
 - **Le Spark est rendu arrêté.** Démarrer est un geste ordinaire. `backup.recover` journalisé et **notifié** (§67.9), l'acteur est celui qui a demandé.
 - **Aucun mot de passe de garde** : récupérer ne modifie pas la destination ni ne montre une clé ; comme `sshkey.grant`, c'est un geste qui rend des accès — il est notifié, pas gardé. La clé de sauvegarde de CETTE Forge est celle du coffre ; celle d'une autre Forge se demande (livraison C).
 
-**Réalisé (SPK-166, livraison A — le noyau)** : `sparkd/sauvegarde_recuperation.py`, la migration 030 (`backup_recovery`, SCHEMA §8 bis), `POST /v1/backup/recover/preview`, `POST /v1/backup/recover`,
-`GET /v1/backup/recoveries/{id}`, et `Incus.unset_instance_config`. Ce que le code fait, tel que prouvé contre un vrai MinIO et le double d'Incus (`tests/test_sauvegarde_recuperation.py`, 22 preuves, dont une mutation par
-décision : retirer l'effacement de la MAC, la comparaison de l'empreinte, le retour à l'instantané, la reprise de l'identité, le rechiffrement des secrets ou l'arrêt final rougit une preuve) :
+**Décisions d'écriture (SPK-166, livraison B, 2026-11-29)** — ce que le texte ci-dessus laissait ouvert, ou que la lecture du code a montré :
 
-- **Les contrôles** sont neuf lignes, **toutes rendues** (un contrôle qui échoue n'est pas une erreur HTTP : `ok: false`, et l'écran montre les autres) — R1 destination (saine ou dégradée), R2 manifeste (s'ouvre avec la clé de
+- **L'instance importée porte la configuration RÉSEAU de l'original, et elle ne doit pas la garder.** Un export d'Incus embarque les devices : les proxys `pub-*` et `lnk-*` (les ports publiés), les NIC des réseaux privés (`spn*`) et l'`eth0` avec son
+  `ipv4.address`. Laissés tels quels, ils feraient mentir le rapport — un port « en conflit, non appliqué » serait pourtant écouté par la cellule importée, qui refuserait de démarrer (adresse déjà utilisée) —, et une adhésion à un réseau absent
+  de cette Forge empêcherait le démarrage. La récupération **retire donc toujours** de l'instance importée les `pub-*`, `lnk-*` et tous les NIC autres qu'`eth0`, **puis** pose depuis le REGISTRE ce qu'elle a rétabli (`apply_devices`, `attach`) : la cellule
+  ne porte que ce que le registre dit. Et `eth0` suit l'adresse du registre : quand l'adresse d'origine n'est pas reprise (copie, ou adresse prise), l'`ipv4.address` du device est réécrit — c'est un défaut de la livraison A, corrigé ici.
+- **L'ordre est celui des dépendances, et les codes du rapport le suivent** : F11 **réseaux privés** (un port d'un réseau privé suppose l'adhésion), F12 **routes**, F13 **ports publiés**, F14 **protection**, **en dernier** — une protection posée avant ferait refuser
+  au registre ce que la récupération y écrit. (La livraison A rapportait ces quatre lignes dans l'ordre routes, ports, réseaux, protection : la numérotation est renouvelée avec le code.)
+- **Chacune passe par la fonction du geste ordinaire**, pas par du SQL : `reseaux.attach`, `ingress.declare`, `ports.publish` — les mêmes validations, les mêmes refus nommés, le même journal. Un **conflit n'est jamais résolu** : il est nommé et la ligne n'est pas écrite —
+  « le domaine X est déjà routé vers le Spark Y », « le port N est déjà publié vers le Spark Y » (dans sa portée), « le réseau X n'existe pas sur cette Forge » (**jamais créé** : un réseau est un objet de la Forge, avec son adressage, qu'une fiche ne décide pas). L'autre Spark
+  n'est pas touché.
+- **Les conflits se disent AVANT le geste** : le contrôle **R10** de l'aperçu liste, en lecture seule, ce que la fiche rétablira et ce qu'elle laissera, chaque conflit nommé — un avertissement, jamais un refus (la récupération reste possible ; c'est ce qui la distingue d'un contrôle bloquant).
+- **Une route ou un port enregistré mais non appliqué** (Caddy ou Incus refuse) est une ligne `avertissement`, pas un échec de la récupération : le registre dit la vérité (`applied_at` vide), comme la route déclarée à la main qui rend `502 Route enregistrée mais non appliquée` (§18.5) ;
+  la récupération ne défait pas un Spark entier pour une route. Une route désactivée (`enabled = 0`) le reste.
+- **Un réseau privé rattaché reçoit une adresse du réseau, pas forcément l'ancienne** : `attach` attribue ; l'adresse d'origine peut être prise. Le rapport donne la nouvelle. La configuration réseau DANS la cellule (`cell_configured`) est celle du démarrage, la cellule étant arrêtée.
+- **La protection est restituée telle quelle** (les quatre colonnes ensemble : date, empreinte, sel, paramètres) : le mot de passe d'origine la lève, aucun autre. C'est la proposition 12 du §67.12 — *proposée, pas arbitrée* — et le rapport le dit.
+- **Le briefing, l'environnement et les notes de la cellule** sont reposés par le produit à son démarrage (§43.5.2, §54.4) : le Spark est rendu arrêté, rien n'est poussé dans une cellule éteinte.
+
+**Réalisé (SPK-166, livraisons A — le noyau — et B — l'extérieur)** : `sparkd/sauvegarde_recuperation.py`, la migration 030 (`backup_recovery`, SCHEMA §8 bis), `POST /v1/backup/recover/preview`, `POST /v1/backup/recover`,
+`GET /v1/backup/recoveries/{id}`, et `Incus.unset_instance_config`. Ce que le code fait, tel que prouvé contre un vrai MinIO et le double d'Incus (`tests/test_sauvegarde_recuperation.py`, 31 preuves, dont une mutation par
+décision : retirer l'effacement de la MAC, la comparaison de l'empreinte, le retour à l'instantané, la reprise de l'identité, le rechiffrement des secrets, l'arrêt final, le nettoyage des proxys ou des NIC de l'original, la réécriture d'`eth0`,
+la restitution de la protection, l'application des ports, la lecture des conflits ou la création d'un réseau absent rougit une preuve) :
+
+- **Les contrôles** sont dix lignes, **toutes rendues** (un contrôle qui échoue n'est pas une erreur HTTP : `ok: false`, et l'écran montre les autres) — R1 destination (saine ou dégradée), R2 manifeste (s'ouvre avec la clé de
   cette Forge, nomme la génération demandée), R3 versions d'Incus et de ZFS (avertissement, jamais un refus), R4 instantané choisi **et ce qu'il laisse sur le S3** (`plan.left_on_s3`), R5 nom (grammaire de la création, registre
-  ET instances d'Incus), R6 identité (**reprise** ou **copie**), R7 admission (la fonction de la création, le même refus motivé), R8 adresse, R9 espace de travail. `404` quand il n'y a rien à récupérer ; `422` avec TOUTES les lignes
+  ET instances d'Incus), R6 identité (**reprise** ou **copie**), R7 admission (la fonction de la création, le même refus motivé), R8 adresse, R9 espace de travail, R10 **réseau et exposition** (livraison B : ce que la fiche rétablira à l'extérieur et ce qui s'y oppose, chaque conflit nommé — un avertissement, jamais un refus). `404` quand il n'y a rien à récupérer ; `422` avec TOUTES les lignes
   quand un contrôle échoue ; **l'aperçu n'écrit ni au registre, ni à Incus, ni au S3, ni au journal** (compté avant et après).
 - **Le déroulé** (un fil par récupération, sa PROPRE connexion, aucune transaction tenue pendant qu'il lit le S3 ou parle à Incus) : les contrôles sont **rejoués** ; la ligne `spark` naît `creating` avant toute opération sur Incus
   (§14.2) ; l'export est lu **en flux**, déchiffré dans un fil et poussé à `import_instance` par un tuyau borné — jamais posé sur le disque de `sparkd` — ; SHA-256 et taille du clair sont comparés au **manifeste** avant de déclarer
   quoi que ce soit ; une copie efface `volatile.eth0.hwaddr` ; l'instantané choisi est restauré par la voie du volume (SPK-168) ; les instantanés que l'instance porte vraiment sont rattachés **avec leurs identifiants d'origine** quand
   l'identité est reprise (c'est ce qui rend ses coches) et neufs pour une copie ; la fiche est rattachée ligne par ligne (F4 clés SSH — réinscrites par empreinte si la clé publique manque ; F5 environnement — les secrets sont
   **rechiffrés avec le coffre de cette Forge** et le rapport ne porte ni valeur ni clé ; F6 sélections — **rapportées** si l'entrée du catalogue manque ; F7 notes avec leur révision ; F8 projets ; F9 sondes — la définition seule, l'état
-  repart à `unknown` ; F10 SLA — la prochaine prise est **recalculée**) ; **F11 routes, F12 ports publiés, F13 réseaux privés et F14 protection sont rapportés « non appliqué »** avec leur nombre d'éléments : c'est la livraison B,
-  et ils ne sont **pas écrits** (une protection restituée « à moitié » serait pire qu'absente) ; le Spark est rendu **arrêté**.
-- **Chaque étape défait ce qu'elle a fait** et la cause est typée : `controles` (rejoués, ne passent plus), `dechiffrement` (un octet altéré, un export tronqué, une mauvaise clé), `empreinte` (l'export se déchiffre mais n'est pas
+  repart à `unknown` ; F10 SLA — la prochaine prise est **recalculée**) ; **livraison B** — F11 réseaux privés, F12 routes, F13 ports publiés, F14 protection, dans l'ordre des dépendances, chacun par la fonction du geste ordinaire (`reseaux.attach`, `ingress.declare` puis UNE
+  réconciliation de Caddy, `ports.publish` puis UNE application des devices) ; un **conflit est nommé et jamais résolu** (le domaine déjà routé vers « autre », le port déjà publié vers « autre » dans sa portée, un port tenu par un
+  service, un réseau absent — **jamais créé**) ; une route que Caddy refuse ou un port qu'Incus refuse est **enregistré mais dit non appliqué** (`applied_at` vide, avertissement, la récupération continue) ; une route désactivée le reste ;
+  un réseau privé rattaché reçoit une adresse du réseau, la nouvelle est rapportée ; **la protection est restituée telle quelle, en dernier** (proposition 12 du §67.12, dite dans le rapport) ; le Spark est rendu **arrêté**.
+- **L'instance importée est purgée de la configuration réseau de l'original, APRÈS le retour à un instantané** (restaurer rétablit la configuration et les devices de cet instantané) : les proxys `pub-*` et `lnk-*` et les NIC `spn*` sont
+  retirés, `eth0` reprend l'adresse du registre (défaut de la livraison A : l'import gardait l'`ipv4.address` de l'original), la MAC d'`eth0` d'une copie est effacée ; si ce nettoyage échoue, l'import est **défait** (cause `reseau`) — une
+  cellule dont on ne sait pas ce qu'elle écoute ne reste pas.
+- **Chaque étape défait ce qu'elle a fait** et la cause est typée : `controles` (rejoués, ne passent plus), `reseau` (le nettoyage de la configuration réseau de l'instance importée échoue), `dechiffrement` (un octet altéré, un export tronqué, une mauvaise clé), `empreinte` (l'export se déchiffre mais n'est pas
   celui que le manifeste décrit), `destination` (le S3 se coupe en cours d'import), `import` (Incus refuse), `interne`, `redemarrage`. L'instance importée est supprimée ; le Spark reste en `error` avec la cause, et **se supprime** (puis
   la récupération se relance) ; le S3 n'a pas bougé d'un octet, y compris en échec. **Un redémarrage de `sparkd` pendant une récupération** la passe `echouee` et son Spark à moitié récupéré `error` **avant** la réconciliation du
   démarrage — qui sinon le lirait « arrêté » : un Spark sans sa fiche, présenté comme sain.
@@ -17777,27 +17801,9 @@ décision : retirer l'effacement de la MAC, la comparaison de l'empreinte, le re
   ne passe pas par cette attribution, et deux Sparks se retrouveraient sur les mêmes cœurs. La refaire par l'admission n'est pas encore branché.
 - **Le tuyau est borné et abandonnable** : le déchiffrement écrit dans un tuyau de huit blocs ; si l'import s'arrête (Incus refuse), le fil ne reste pas pendu à l'écriture avec le flux S3 ouvert — il est prévenu et le corps de la
   réponse est fermé (preuve avec un export de 24 Mio, plus grand que le tuyau).
-- **Limites de la livraison A, dites** : un Spark à cœurs attribués est refusé (ci-dessus) ; une autre Forge
+- **Limites des livraisons A et B, dites** : un Spark à cœurs attribués est refusé (ci-dessus) ; une adresse dans un réseau privé n'est pas forcément l'ancienne ; une autre Forge
   du même bucket et la clé de lecture sont la livraison C ; l'écran et les trois portes, la D. **Le double d'Incus prouve la FORME** (un flux, un import, des instantanés) : ni ZFS, ni un vrai export, ni le temps d'un import de
   plusieurs Gio ne sont éprouvés ici — c'est l'épreuve de la Forge réelle.
-
-**Décisions d'écriture (SPK-166, livraison B, 2026-11-29)** — ce que le texte ci-dessus laissait ouvert, ou que la lecture du code a montré :
-
-- **L'instance importée porte la configuration RÉSEAU de l'original, et elle ne doit pas la garder.** Un export d'Incus embarque les devices : les proxys `pub-*` et `lnk-*` (les ports publiés), les NIC des réseaux privés (`spn*`) et l'`eth0` avec son
-  `ipv4.address`. Laissés tels quels, ils feraient mentir le rapport — un port « en conflit, non appliqué » serait pourtant écouté par la cellule importée, qui refuserait de démarrer (adresse déjà utilisée) —, et une adhésion à un réseau absent
-  de cette Forge empêcherait le démarrage. La récupération **retire donc toujours** de l'instance importée les `pub-*`, `lnk-*` et tous les NIC autres qu'`eth0`, **puis** pose depuis le REGISTRE ce qu'elle a rétabli (`apply_devices`, `attach`) : la cellule
-  ne porte que ce que le registre dit. Et `eth0` suit l'adresse du registre : quand l'adresse d'origine n'est pas reprise (copie, ou adresse prise), l'`ipv4.address` du device est réécrit — c'est un défaut de la livraison A, corrigé ici.
-- **L'ordre est celui des dépendances, et les codes du rapport le suivent** : F11 **réseaux privés** (un port d'un réseau privé suppose l'adhésion), F12 **routes**, F13 **ports publiés**, F14 **protection**, **en dernier** — une protection posée avant ferait refuser
-  au registre ce que la récupération y écrit. (La livraison A rapportait ces quatre lignes dans l'ordre routes, ports, réseaux, protection : la numérotation est renouvelée avec le code.)
-- **Chacune passe par la fonction du geste ordinaire**, pas par du SQL : `reseaux.attach`, `ingress.declare`, `ports.publish` — les mêmes validations, les mêmes refus nommés, le même journal. Un **conflit n'est jamais résolu** : il est nommé et la ligne n'est pas écrite —
-  « le domaine X est déjà routé vers le Spark Y », « le port N est déjà publié vers le Spark Y » (dans sa portée), « le réseau X n'existe pas sur cette Forge » (**jamais créé** : un réseau est un objet de la Forge, avec son adressage, qu'une fiche ne décide pas). L'autre Spark
-  n'est pas touché.
-- **Les conflits se disent AVANT le geste** : le contrôle **R10** de l'aperçu liste, en lecture seule, ce que la fiche rétablira et ce qu'elle laissera, chaque conflit nommé — un avertissement, jamais un refus (la récupération reste possible ; c'est ce qui la distingue d'un contrôle bloquant).
-- **Une route ou un port enregistré mais non appliqué** (Caddy ou Incus refuse) est une ligne `avertissement`, pas un échec de la récupération : le registre dit la vérité (`applied_at` vide), comme la route déclarée à la main qui rend `502 Route enregistrée mais non appliquée` (§18.5) ;
-  la récupération ne défait pas un Spark entier pour une route. Une route désactivée (`enabled = 0`) le reste.
-- **Un réseau privé rattaché reçoit une adresse du réseau, pas forcément l'ancienne** : `attach` attribue ; l'adresse d'origine peut être prise. Le rapport donne la nouvelle. La configuration réseau DANS la cellule (`cell_configured`) est celle du démarrage, la cellule étant arrêtée.
-- **La protection est restituée telle quelle** (les quatre colonnes ensemble : date, empreinte, sel, paramètres) : le mot de passe d'origine la lève, aucun autre. C'est la proposition 12 du §67.12 — *proposée, pas arbitrée* — et le rapport le dit.
-- **Le briefing, l'environnement et les notes de la cellule** sont reposés par le produit à son démarrage (§43.5.2, §54.4) : le Spark est rendu arrêté, rien n'est poussé dans une cellule éteinte.
 
 ### 67.12 Ce qui est proposé et pas encore arbitré
 

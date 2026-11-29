@@ -13,12 +13,17 @@
   si la restauration échoue, et le dit s'il ne peut pas la reposer. Prouvé par la forme des requêtes ; **pas encore sur un Incus réel** (action humaine : `make forge-vm`). OP-61.
 
 ### Ajouté
+- **SPK-166 (livraison B) — la récupération rétablit l'extérieur du Spark.** Réseaux privés, routes, ports publiés (internet et liens privés) et protection, **dans l'ordre des dépendances et par les fonctions du geste ordinaire**
+  (`attach`, `declare` puis une réconciliation de Caddy, `publish` puis une application des devices) ; **un conflit est nommé et jamais résolu** — « le domaine X est déjà routé vers le Spark Y », « le port N est déjà publié vers le Spark Y »,
+  « le réseau Z n'existe pas sur cette Forge » (jamais créé) — et le contrôle **R10** de l'aperçu le dit avant le geste ; une route que Caddy refuse reste enregistrée, dite « non appliquée ». **L'instance importée est purgée de la
+  configuration réseau de l'original** (proxys `pub-*`/`lnk-*`, interfaces `spn*`) puis ne porte que ce que le registre dit : sans cela, un port « en conflit » aurait été écouté quand même par la cellule importée. La protection est
+  restituée telle quelle, en dernier (proposition non arbitrée, dite dans le rapport). Corrige un défaut de la livraison A : l'import gardait l'`ipv4.address` d'`eth0` de l'original (deux cellules sur la même adresse pour une copie).
 - **SPK-166 (livraison A) — récupérer un Spark depuis la sauvegarde externe : le noyau.** Migration 030 ; `POST /v1/backup/recover/preview` rend **neuf contrôles sans rien écrire** (destination, manifeste, versions, instantané choisi et
   ce qu'il laisse sur le S3, nom, identité, admission par la fonction de la création, adresse) ; `POST /v1/backup/recover` les rejoue puis récupère en arrière-plan (`202`, `GET /v1/backup/recoveries/{id}`) : le registre d'abord,
   l'export **en flux** déchiffré et importé sans disque intermédiaire, **l'empreinte comparée au manifeste avant de déclarer quoi que ce soit**, l'**identité reprise** après une destruction (les instantanés retrouvent leurs
   coches) ou une **copie** `<nom>-recupere` (MAC d'`eth0` effacée, repart sans coche), le **retour à un instantané choisi**, la fiche rattachée ligne par ligne (clés SSH, environnement dont les secrets sont **rechiffrés avec le coffre
   de cette Forge**, sélections, notes, projets, sondes, SLA), le Spark rendu **arrêté**. Chaque étape défait ce qu'elle a fait ; le S3 n'est jamais écrit ; un redémarrage de `sparkd` en pleine récupération laisse le Spark en
-  `error`. Journalisée et **notifiée** (`backup.recover`). Routes, ports, réseaux privés et protection sont rapportés « non appliqué » (livraison B). Nommée au briefing et au runbook ; OP-62. **Change ce que la Forge peut faire** :
+  `error`. Journalisée et **notifiée** (`backup.recover`). Nommée au briefing et au runbook ; OP-62. **Change ce que la Forge peut faire** :
   un import de plusieurs Gio et un Spark créé depuis une archive. Le remède de la MAC n'est pas éprouvé sur un Incus réel.
 - **SPK-165 (livraison D) — la fenêtre de gestion de la sauvegarde externe.** L'onglet **Forge → Sauvegarde** porte **cinq sections** — *État*, *Sparks sauvegardés*, *Travaux*, *Réglages*, *Clé* —, chacune avec ses états chargement / vide / erreur et sa dernière lecture datée gardée.
   *Sparks sauvegardés* relit le S3 à chaque ouverture : par Forge puis par Spark, présent ou absent d'ici, couverture, dernière sauvegarde, anciennes générations conservées et ce qu'elles portent seules, octets retenus, générations
