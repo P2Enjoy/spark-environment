@@ -756,6 +756,18 @@ mesurée qui le justifie. Trois règles, qui vont ensemble :
   de rechange qui n'a plus de sujet — un pool conservé ne se voit pas offrir un
   pool fichier à côté.
 
+**Un plan que l'hôte refuse ne reste pas à l'écran** (ajouté le 2026-11-29, mesuré sur
+une machine nue). L'hôte refait le diagnostic au moment du geste ; quand il ne peut
+plus composer le plan parce que la machine n'est plus celle du relevé — un support
+devenu occupé, un `sudo` perdu —, l'écran **retire** le plan, sa case et sa frappe,
+**refait le relevé** (lecture seule) et redit le refus au-dessus (« Le plan n'est plus
+valable : la machine a changé depuis le relevé, qui vient d'être refait »), avec la
+cause de l'hôte. Le refus rouge ne cohabite jamais avec le plan qu'il vient de refuser,
+son bouton **Exécuter** encore actif et un relevé qui dit le contraire
+(`DESIGN_SYSTEM.md` §6.11). Un refus qui ne dit rien de la machine — la frappe à
+corriger, une installation déjà en cours, le paquet non publié, une panne de transport —
+**laisse** le plan et ce qu'on a saisi.
+
 Le formulaire du plan affiche les valeurs que **la Forge déclare**, pas les
 défauts du contrat de déploiement, et le dit. Une valeur reproposée par défaut
 sur une machine qui en déclare une autre ferait de l'écran l'auteur d'une

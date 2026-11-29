@@ -4530,6 +4530,17 @@ publié) :
   suivantes restent « à faire », aucun paquet système, aucun pool, disques vierges (seul le venv de la première phase,
   non destructive, existe). Le message d'échec est **exploitable mais bruyant** : la sortie de `needrestart` d'`apt`
   précède la cause.
+- **Deux garde-fous** (`spk68-garde-fous`, VERT en 139 s) : **une clé SSH refusée** (la machine refuse celle du poste pendant une fenêtre bornée, un minuteur la
+  rétablit) — « Tunnel rompu », « Les ressources de la Forge n'ont pas pu être lues », la cause exacte `ubuntu@127.0.0.1: Permission denied (publickey).`, et le
+  diagnostic demandé dit « Diagnostic impossible … La Forge n'a reçu aucune commande d'installation », sans formulaire de plan ; **un support devenu occupé ENTRE le
+  plan et l'exécution** (`/dev/vdc` reçoit un système de fichiers monté pendant que le plan vérifié est à l'écran) — l'hôte refait le diagnostic et **refuse avant toute
+  écriture** (aucun paquet, aucun pool, aucun `/opt/sparkd`, les données de `/dev/vdc` intactes). **Défaut d'interface trouvé là, et corrigé** : l'écran montrait le
+  refus rouge AU-DESSUS du plan qu'il venait de refuser — « Exécuter le plan vérifié » encore actif, la frappe `EFFACER …` encore en place — et un relevé qui disait
+  toujours « deux supports libres ». Un refus qui dit que la machine a changé (`not_eligible`, `unsafe_devices`, `sudo_required`, `diagnostic_required`,
+  `memory_too_small`, `invalid_plan`, `zfs_upgrade_unavailable`) **retire** maintenant le plan, sa case et sa frappe, **refait le relevé** et redit le refus
+  (« Le plan n'est plus valable : la machine a changé depuis le relevé, qui vient d'être refait ») ; les refus qui ne disent rien de la machine laissent le plan.
+  Règle `refusInvalidantLePlan` (2 preuves de composant, rouges d'abord), DESIGN_SYSTEM_APP SPK-DS-12. Le refus se lit trois fois à l'écran (dans le tableau du stockage,
+  au-dessus du formulaire, sous le bouton) : noté, non corrigé.
 - **L'adoption d'un zpool VIDE** (`spk68-adoption-vide`, VERT) : exporté, il est importé puis déclaré à Incus, même
   identifiant, préflight vert.
 - **Défaut mesuré : l'adoption d'un zpool qui PORTE des données échoue** (`spk68-adoption`, ROUGE, à dessein) — Incus
@@ -4537,8 +4548,8 @@ publié) :
   mais le plan promettait l'adoption. **Attend l'arbitrage du responsable** : `docs/INCONSISTENCY_REPORT.md`, DAT §50.3.
 
 **Reste avant `[x]`** : l'arbitrage ci-dessus et son remède, qui tient le troisième parcours de la DoD (« le zpool est là
-mais qu'Incus l'ignore ») ; une clé SSH refusée, un périphérique occupé **en cours de route** et un échec `pip` sans
-rapport avec le réseau, que le banc ne joue pas encore ; les illustrations des manuels M2/M3 depuis cette machine. Les deux Forges réelles du 2026-08-22 restent la preuve de la réutilisation d'un pool déjà déclaré.
+mais qu'Incus l'ignore ») ; un échec `pip` sans rapport avec le réseau, que le banc ne joue pas encore ; les illustrations des
+manuels M2/M3 depuis cette machine. Les deux Forges réelles du 2026-08-22 restent la preuve de la réutilisation d'un pool déjà déclaré.
 
 - **Décision complétée le 2026-08-21** : le remède n'est pas un bouton qui pose
   seulement le paquet Python. C'est un **assistant de bout en bout** qui part

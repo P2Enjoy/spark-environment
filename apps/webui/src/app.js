@@ -42,7 +42,7 @@ import { ADMIN_VIDE, apercu, refusZones, renderEffet, renderRecetteApercu, zoneP
          renderVerification, refusEcritureRecette, cleApercuRecette, apercuAJour }
   from './components/spark-admin.js';
 import { renderForgeView, UPDATE_VIDE, REBOOT_VIDE, ISOLATION_VIDE, RESEAUX_VIDE } from './components/forge-view.js';
-import { INSTALLER_VIDE, observedValues } from './components/forge-installer.js';
+import { INSTALLER_VIDE, observedValues, refusInvalidantLePlan } from './components/forge-installer.js';
 import { renderCatalogue, renderOngletsForge, renderOnglets, CATALOGUE_VIDE,
          FACETTES_SPARK } from './components/forge-images.js';
 import { DEPOT_VIDE, libelleEngagement, libelleIndication }
@@ -5087,7 +5087,11 @@ async function executerInstallationForge() {
       }),
     });
     const corps = await reponse.json();
-    if (!reponse.ok) throw new Error(corps?.message ?? `HTTP ${reponse.status}`);
+    if (!reponse.ok) {
+      const refus = new Error(corps?.message ?? `HTTP ${reponse.status}`);
+      refus.code = corps?.error;
+      throw refus;
+    }
     installer.result = corps.diagnostic;
     installer.plan = corps.plan;
     installer.execution = corps.installation;
@@ -5096,7 +5100,17 @@ async function executerInstallationForge() {
     peindre();
     programmerInstallation();
   } catch (erreur) {
-    installer.planError = erreur?.message ?? String(erreur);
+    const message = erreur?.message ?? String(erreur);
+    if (refusInvalidantLePlan(erreur?.code)) {
+      // SPK-68 · §50.4 : l'hôte a refait le diagnostic et la machine n'est plus celle du relevé. Le plan affiché, sa case et sa frappe sont périmés : ils ne restent pas offerts à côté du
+      // refus. Le relevé est refait — en lecture seule — pour que l'écran dise ce que la machine est AUJOURD'HUI, puis le refus est redit au-dessus.
+      await diagnostiquerForge();
+      if (etat.forge.installer.status === 'ready') {
+        etat.forge.installer.planError = `Le plan n’est plus valable : la machine a changé depuis le relevé, qui vient d’être refait. ${message}`;
+      }
+    } else {
+      installer.planError = message;
+    }
     peindre();
   }
 }

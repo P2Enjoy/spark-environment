@@ -120,6 +120,26 @@ export function observedValues(report) {
 }
 
 /**
+ * Les refus de l'hôte qui disent que la machine n'est plus celle du relevé : le plan affiché est PÉRIMÉ.
+ *
+ * @spec docs/BACKLOG.md#SPK-68 · docs/DAT.md §50.4 (l'hôte refait le diagnostic au moment du geste : un support devenu occupé, un `sudo` perdu, une capacité
+ *       changée sont refusés avant toute écriture) · docs/DESIGN_SYSTEM_APP.md SPK-DS-12 · docs/DESIGN_SYSTEM.md §6.11 (deux états contradictoires ne sont jamais affichés simultanément)
+ *
+ * Sans cela, l'écran montrait le refus rouge AU-DESSUS du plan qu'il venait de refuser, avec son bouton « Exécuter le plan vérifié » encore actif et un relevé qui disait
+ * toujours « deux supports libres » (mesuré sur une machine nue, le 2026-11-29). Ce sont les codes de `ForgeInstallError` (host/forge-install.js) : la machine, ou les
+ * valeurs relues sur elle, ne permettent plus de composer ce plan. Les autres refus — la frappe à corriger, une installation déjà en cours, le paquet non publié, une panne
+ * de transport — ne disent rien de la machine : le plan reste, et avec lui ce qu'on a saisi.
+ */
+const REFUS_INVALIDANT_LE_PLAN = new Set([
+  'not_eligible', 'unsafe_devices', 'sudo_required', 'diagnostic_required',
+  'memory_too_small', 'invalid_plan', 'zfs_upgrade_unavailable',
+]);
+
+export function refusInvalidantLePlan(code) {
+  return REFUS_INVALIDANT_LE_PLAN.has(code);
+}
+
+/**
  * Ce que le relevé trouve DÉJÀ, et le geste non destructif qui l'adopte (§50.3).
  *
  * Trois constats : le pool Incus est là ; le zpool est là mais Incus l'ignore ;

@@ -1,10 +1,12 @@
 /** @verifies docs/BACKLOG.md#SPK-68 · docs/DAT.md §50.1, §50.3
+ *  @verifies docs/BACKLOG.md#SPK-68 · docs/DAT.md §50.4 (un refus de l'hôte qui dit que la machine n'est plus celle du relevé rend le plan affiché PÉRIMÉ : il ne reste pas
+ *            offert à côté du refus — mesuré sur une machine nue le 2026-11-29)
  *  @verifies docs/BACKLOG.md#SPK-148 · docs/DAT.md §50.1 bis (le panneau d'une
  *            Forge en service dit la vérité ; noms en <code>) */
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { renderForgeInstaller, observedValues, poolReutilise, INSTALLER_VIDE } from './forge-installer.js';
+import { renderForgeInstaller, observedValues, poolReutilise, refusInvalidantLePlan, INSTALLER_VIDE } from './forge-installer.js';
 
 const INSTALLER_VIDE_VALUES = INSTALLER_VIDE.values;
 
@@ -352,4 +354,19 @@ test('une installation RÉUSSIE ou EN COURS n’est jamais repliée par ce méca
   const encours = renderForgeInstaller({ status: 'ready', result: PRET, releveA: '2026-11-19T08:00:00.000Z',
     execution: { ...ECHEC, status: 'running', error: null } });
   assert.match(encours, /Installation réelle en cours/);
+});
+
+// --- SPK-68 · §50.4 : le plan affiché ne survit pas à un refus qui dit que la machine a changé ---------------------------------------------------------------------
+
+test('un refus qui dit que la machine n\u2019est plus celle du relevé INVALIDE le plan affiché', () => {
+  // Les codes que l'hôte rend quand il refait le diagnostic au moment du geste et ne peut plus composer le plan (forge-install.js).
+  for (const code of ['not_eligible', 'unsafe_devices', 'sudo_required', 'diagnostic_required', 'memory_too_small', 'invalid_plan', 'zfs_upgrade_unavailable']) {
+    assert.equal(refusInvalidantLePlan(code), true, `${code} : le plan affiché décrit une machine qui n\u2019existe plus`);
+  }
+});
+
+test('un refus qui ne dit rien de la machine LAISSE le plan : la frappe à corriger, l\u2019installation déjà en cours, le paquet non publié, une panne de transport', () => {
+  for (const code of ['plan_confirmation_required', 'storage_confirmation_required', 'install_in_progress', 'bootstrap_unpublished', 'install_start_failed', 'local_server', undefined, null, '']) {
+    assert.equal(refusInvalidantLePlan(code), false, `${String(code)} : le plan reste valable`);
+  }
 });
