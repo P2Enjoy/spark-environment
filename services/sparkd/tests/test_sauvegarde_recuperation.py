@@ -245,6 +245,8 @@ def test_un_spark_detruit_est_recupere_avec_son_identite_ses_instantanes_et_leur
     assert {s["name"]: s["mark"] for s in couverture["snapshots"]} == {"a": "sauvegarde", "b": "sauvegarde"}, (
         "la génération existante redevient son historique : les coches reviennent")
     assert couverture["status"] == "a_jour"
+    texte = json.dumps(fini["report"], ensure_ascii=False) + json.dumps(client.post("/v1/backup/recover/preview", json={"spark_id": sid}).json(), ensure_ascii=False)
+    assert "`" not in texte, "le rapport s'affiche tel quel à l'écran : aucun balisage de code n'y a sa place"
     assert bucket(minio) == avant, "le S3 n'a pas bougé d'un octet"
 
 
@@ -846,6 +848,35 @@ def test_garder_la_cle_de_lecture_exige_le_mot_de_passe_de_garde_par_requete_dir
     assert forge_b.request("DELETE", f"/v1/backup/read-keys/{ident}", json={"password": MOT}).status_code == 404
     apres = forge_b.post("/v1/backup/recover/preview", json={"spark_id": sid, "forge_uid": uid_de(client)}).json()
     assert apres["ok"] is False and "n'est pas connue" in apres["lines"][1]["message"]
+
+
+def test_ajouter_une_cle_de_lecture_seule_est_gardee_par_le_mot_de_passe_et_comparee_a_verif(client, forge_b, minio):
+    prefixe = f"rc-{os.getpid()}-c6"
+    monde(client, minio, prefixe)
+    configurer_forge_b(forge_b, minio, prefixe)
+    cle_a = client.cle_de_sauvegarde
+    corps = {"key": cle_a}
+    for refus in ({}, {"password": ""}, {"password": "pas-le-bon"}):
+        r = forge_b.post("/v1/backup/read-keys", json={**corps, **refus})
+        assert r.status_code == 403 and r.json()["detail"]["error"] == "backup_password", (refus, r.status_code)
+    with connect(forge_b.chemin) as db:
+        assert db.execute("SELECT COUNT(*) FROM backup_read_key").fetchone()[0] == 0, "rien n'est gardé sans le mot de passe"
+    mal = forge_b.post("/v1/backup/read-keys", json={"key": "ceci n'est pas une clé", "password": MOT})
+    assert mal.status_code == 422 and "56 caractères" in mal.json()["detail"]["message"] and "ceci n'est pas" not in json.dumps(mal.json())
+    inconnue = forge_b.post("/v1/backup/read-keys", json={"key": chiffrement.formater_cle(os.urandom(32)), "password": MOT})
+    assert inconnue.status_code == 422 and "aucune archive de ce bucket" in inconnue.json()["detail"]["message"].lower()
+    with connect(forge_b.chemin) as db:
+        assert db.execute("SELECT COUNT(*) FROM backup_read_key").fetchone()[0] == 0, "une clé qui n'est celle d'aucune archive n'a rien à faire au coffre"
+    r = forge_b.post("/v1/backup/read-keys", json={**corps, "password": MOT})
+    assert r.status_code == 201, r.text
+    ident = chiffrement.identifiant_de_cle(chiffrement.lire_cle(cle_a))
+    assert r.json()["id"] == ident and cle_a.replace("-", "") not in json.dumps(r.json())
+    assert [k["id"] for k in forge_b.get("/v1/backup/read-keys").json()["keys"]] == [ident]
+    with connect(forge_b.chemin) as db:
+        geste = db.execute("SELECT * FROM audit_log WHERE action = 'backup.read_key'").fetchone()
+        assert geste["result"] == "ok" and ident in geste["message"] and cle_a.replace("-", "") not in geste["message"]
+    assert forge_b.post("/v1/backup/read-keys", json={**corps, "password": MOT}).status_code == 201, "la redonner ne la double pas"
+    assert len(forge_b.get("/v1/backup/read-keys").json()["keys"]) == 1
 
 
 def test_une_recuperation_de_la_forge_courante_nomme_sa_propre_forge_comme_avant(client, minio):

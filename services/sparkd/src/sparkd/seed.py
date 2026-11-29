@@ -24,6 +24,7 @@ Spark est obtenu en faisant réellement échouer le pilote — pas en écrivant
 
 from __future__ import annotations
 
+import json
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -1212,7 +1213,7 @@ def _declarer_marques_de_sauvegarde(app, client: TestClient) -> dict[str, int]:
     - **✗ échec** sur `boutique` : l'export a échoué (cause `export`), la reprise est à 5 minutes — le fil du serveur de
       développement la rejouera, et la croix deviendra ✓ : c'est le comportement réel, pas une simulation figée ;
     - un **Spark détruit, récupérable** : `archive-ete`, dont la dernière sauvegarde survit à sa destruction (§67.5) — l'inventaire le compte au bandeau
-      « 1 Spark sauvegardé n'est pas sur cette Forge » ;
+      « 2 Sparks sauvegardés ne sont pas sur cette Forge » (avec celui de la seconde Forge, ci-dessous) ;
     - **une ancienne génération conservée** sur `crm-production` (un instantané sauvegardé puis détruit en local : elle est seule à le porter) et **une
       vérification en profondeur** conforme de sa dernière génération (SPK-165) ; un travail en attente pour `boutique` (la reprise de son échec).
 
@@ -1300,8 +1301,55 @@ def _declarer_marques_de_sauvegarde(app, client: TestClient) -> dict[str, int]:
     return {"sauvegardes": validees}      # les Sparks dont une génération a été VALIDÉE (dont `archive-ete`, détruit ensuite)
 
 
+def faire_vivre_une_autre_forge(url: str, *, bucket: str = S3_DEV_BUCKET, acces: str = S3_DEV_ACCES, secret: str = S3_DEV_SECRET,
+                                prefixe: str = "", region: str = S3_DEV_REGION, dossier: str | Path | None = None) -> dict[str, str]:
+    """Une SECONDE Forge, réelle, qui sauvegarde dans le même bucket — de quoi montrer « Une autre Forge », et récupérer avec la clé qu'on retape (SPK-166, DAT §67.11).
+
+    @spec docs/BACKLOG.md#SPK-166 · docs/DAT.md §67.11 (livraison D), §67.13 · CLAUDE.md §8 (les mêmes chemins que l'application : rien n'est fabriqué)
+
+    Ce n'est pas un jeu d'objets écrits à la main : c'est une application `sparkd` à part entière — son registre, son coffre (donc SA clé de sauvegarde), son Incus de doublon
+    — qui configure SA destination par la même API, prend un instantané, et produit SA génération par SON fil. Elle ne partage avec la Forge de développement que le bucket.
+    Son hostname est posé AVANT la destination (il part dans `forge.json` et dans le manifeste) pour qu'on la distingue à l'écran. Rend de quoi la lire : son identifiant, son
+    nom d'hôte, **sa clé de sauvegarde** (jetable : le S3 de développement l'est), le Spark et sa génération. Aucun secret d'accès au S3 n'est rendu.
+    """
+    import tempfile
+
+    racine = Path(dossier) if dossier else Path(tempfile.mkdtemp(prefix="spark-autre-forge-"))
+    racine.mkdir(parents=True, exist_ok=True)
+    config = load({"SPARKD_DB": str(racine / "autre.db"), "SPARKD_DRIVER": "fake", "SPARKD_SECRET_KEY_FILE": str(racine / "autre.cle")})
+    app = create_app(config)
+    client = TestClient(app)
+    _attendu(client.post("/v1/forge/sync"), 200, quoi="autre Forge : la synchronisation")
+    with connect(config.database) as db:
+        db.execute("UPDATE forge SET hostname = ? WHERE id = 1", ("forge-voisine",))
+        uid = db.execute("SELECT uid FROM forge WHERE id = 1").fetchone()[0]
+    _attendu(client.post("/v1/sparks", json={"name": "heritage", "image": "images:debian/13", "cpu_mode": "shared", "cpu_reservation": 0.25,
+                                             "memory_bytes": 256 * MIO, "storage_bytes": 2 * GIO, "network_bps": 10 * MBIT}), 201, quoi="autre Forge : le Spark")
+    _attendu(client.post("/v1/sparks/heritage/apply"), 200, quoi="autre Forge : l'application du Spark")
+    _attendu(client.post("/v1/sparks/heritage/snapshots", json={"name": "etat-stable"}), 201, quoi="autre Forge : l'instantané")
+    spark_id = client.get("/v1/sparks/heritage").json()["id"]
+    rendu = _attendu(client.put("/v1/backup/target", json={
+        "password": MOT_DE_GARDE_DEV, "endpoint_url": url, "region": region, "bucket": bucket, "addressing": "path",
+        "access_key_id": acces, "secret_access_key": secret, "prefix": prefixe}), 200, quoi="autre Forge : sa destination").json()
+    _attendu(client.post("/v1/backup/target/key/confirm", json={"password": MOT_DE_GARDE_DEV, "key": rendu["cle"]}), 200, quoi="autre Forge : la confirmation de sa clé")
+    generateur = app.state.generateur
+    generateur._coutures = {**generateur._coutures, "espace_libre": lambda: 10**15}
+    app.state.incus.export_octets = 3 * MIO
+    # La finalisation a demandé la génération (le Spark a un instantané non couvert) : le fil de CETTE Forge la sert, comme en production.
+    generation = None
+    for _ in range(50):
+        resultat = generateur.un_pas()
+        if resultat is None:
+            break
+        if resultat.get("etat") == "validee":
+            generation = resultat.get("id")
+    if generation is None:
+        raise SeedError("autre Forge : sa génération devait être validée pour que sa sauvegarde existe")
+    return {"forge_uid": uid, "hostname": "forge-voisine", "cle": rendu["cle"], "spark": "heritage", "spark_id": spark_id, "generation": generation}
+
+
 def run(config: Config | None = None, *, s3_url: str | None = None, s3_acces: str = S3_DEV_ACCES,
-        s3_secret: str = S3_DEV_SECRET) -> dict[str, int]:
+        s3_secret: str = S3_DEV_SECRET, autre_forge: dict | None = None) -> dict[str, int]:
     """Recrée le registre et le peuple. Rejouable à l'identique (§28.6).
 
     `s3_url` : l'adresse du S3 local de développement (SPK-161). Sans elle, la destination de sauvegarde n'est
@@ -1336,6 +1384,11 @@ def run(config: Config | None = None, *, s3_url: str | None = None, s3_acces: st
         compte.update(_declarer_sauvegarde(client, s3_url, s3_acces, s3_secret))
         # SPK-164 · §67.8 : les marques de l'onglet Instantanés, par les vrais chemins.
         compte.update(_declarer_marques_de_sauvegarde(app, client))
+        # SPK-166 · §67.11 : une SECONDE Forge, réelle, qui sauvegarde dans le même bucket — « Une autre Forge », et de quoi récupérer avec la clé retapée.
+        autre = faire_vivre_une_autre_forge(s3_url, acces=s3_acces, secret=s3_secret)
+        if autre_forge is not None:
+            autre_forge.update(autre)
+        compte["autre_forge"] = 1
     return compte
 
 
@@ -1346,10 +1399,27 @@ def main(argv: list[str] | None = None) -> int:
     analyseur.add_argument("--s3-url", default=None, metavar="URL",
                            help="adresse du S3 local de développement (MinIO) : configure la destination de la "
                                 "sauvegarde externe par la même API que l'écran. Sans elle, la destination n'est pas touchée.")
+    analyseur.add_argument("--autre-forge", default=None, metavar="URL",
+                           help="fait vivre une SECONDE Forge réelle (son registre, son coffre, sa clé) qui sauvegarde dans ce S3, et rend en JSON son identifiant, sa clé de "
+                                "sauvegarde, son Spark et sa génération — sans toucher au registre de développement (`--bucket`, `--acces`, `--secret`, `--prefixe`, `--dossier` la règlent).")
+    analyseur.add_argument("--bucket", default=S3_DEV_BUCKET, metavar="NOM", help="le bucket de `--autre-forge` (défaut : celui de développement).")
+    analyseur.add_argument("--acces", default=S3_DEV_ACCES, metavar="ID", help="l'identifiant d'accès de `--autre-forge` (défaut : celui de développement, jetable).")
+    analyseur.add_argument("--secret", default=S3_DEV_SECRET, metavar="CLE", help="la clé secrète de `--autre-forge` (défaut : celle de développement, jetable).")
+    analyseur.add_argument("--prefixe", default="", metavar="CHEMIN", help="le préfixe de `--autre-forge` dans le bucket (défaut : aucun).")
+    analyseur.add_argument("--dossier", default=None, metavar="DOSSIER", help="où `--autre-forge` pose son registre et son coffre (défaut : un dossier temporaire).")
     analyseur.add_argument("--preparer-bucket", default=None, metavar="URL",
                            help="crée seulement le bucket de développement sur ce S3 local, sans toucher au registre "
                                 "(`scripts/dev.sh` l'appelle à chaque démarrage du S3 : il redémarre vide).")
     arguments = analyseur.parse_args(argv)
+    if arguments.autre_forge:
+        try:
+            autre = faire_vivre_une_autre_forge(arguments.autre_forge, bucket=arguments.bucket, acces=arguments.acces, secret=arguments.secret,
+                                                prefixe=arguments.prefixe, dossier=arguments.dossier)
+        except SeedError as erreur:
+            print(f"seed : {erreur}", file=sys.stderr)
+            return 1
+        print(json.dumps(autre, ensure_ascii=False))
+        return 0
     if arguments.preparer_bucket:
         try:
             preparer_bucket(arguments.preparer_bucket)
@@ -1358,8 +1428,9 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         print(f"bucket « {S3_DEV_BUCKET} » prêt sur {arguments.preparer_bucket}.")
         return 0
+    autre: dict = {}
     try:
-        compte = run(s3_url=arguments.s3_url)
+        compte = run(s3_url=arguments.s3_url, autre_forge=autre)
     except SeedError as erreur:
         print(f"seed : {erreur}", file=sys.stderr)
         return 1
@@ -1372,6 +1443,9 @@ def main(argv: list[str] | None = None) -> int:
         + (f"destination de sauvegarde externe configurée (S3 local), {compte.get('sauvegardes', 0)} sauvegardes produites."
            if compte.get("sauvegarde") else "sans destination de sauvegarde externe (aucun S3 local fourni).")
     )
+    if autre:
+        # SPK-166 : la clé de la seconde Forge de démonstration — jetable comme le S3 de développement — est ce qu'on retape pour récupérer son Spark « heritage ».
+        print(f"une autre Forge de démonstration (« {autre['hostname']} ») sauvegarde « {autre['spark']} » dans le même S3 ; sa clé de sauvegarde, jetable : {autre['cle']}")
     return 0
 
 

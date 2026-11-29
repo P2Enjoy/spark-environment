@@ -143,6 +143,19 @@ async function capturer(nom, { largeur = 1440, hauteur = 1000 } = {}) {
   if (avant) await page.setViewportSize(avant);
 }
 
+/**
+ * Une capture de la MODALE ouverte : la modale défile dans son propre conteneur, et une capture de page entière la place selon le défilement et la hauteur de la fenêtre — vu
+ * le 2026-11-29, elle pouvait ne pas figurer dans la bande de la capture. La fenêtre est agrandie pour que la modale montre tout son contenu, puis la modale est
+ * photographiée elle-même : ce qu'on observe est ce que la personne lit dans la modale.
+ */
+async function capturerModale(nom, { largeur = 1440, hauteur = 2400 } = {}) {
+  const avant = page.viewportSize();
+  await page.setViewportSize({ width: largeur, height: hauteur });
+  await mkdir(CAPTURES, { recursive: true });
+  await page.locator('dialog#sauvegarde').screenshot({ path: join(CAPTURES, `${nom}.jpg`), type: 'jpeg', quality: 82 });
+  if (avant) await page.setViewportSize(avant);
+}
+
 async function parcours(nom, corps) {
   try {
     await corps();
@@ -8459,6 +8472,10 @@ async function prendreUnInstantane(nom) {
 }
 
 test('la sauvegarde externe : de l’état vide à une destination finalisée, contre un vrai S3, depuis l’accueil', async () => {
+  // @verifies docs/BACKLOG.md#SPK-166 · docs/DAT.md §67.11 (la récupération : les trois portes — le message de sortie d'une destruction, le bandeau, le bouton de chaque
+  //           Spark —, une modale qui enchaîne contrôles, déroulé, rapport ; un instantané choisi et ce qu'il laisse sur le S3 ; une AUTRE Forge, sa clé retapée, refusée avant
+  //           de lire quoi que ce soit, gardée sur coche avec le mot de passe ; le S3 intact ; les refus par requête directe), §67.10 (la section Clé : les clés de lecture) ·
+  //           docs/DESIGN_SYSTEM_APP.md SPK-DS-59 · CLAUDE.md §10, §16
   // @verifies docs/BACKLOG.md#SPK-165 · docs/DAT.md §67.10 (les cinq sections ; le bandeau « N Sparks sauvegardés ne sont pas sur cette Forge » ; le plafond de débit ;
   //           « Vérifier » et « Vérifier en profondeur » ; la purge : la confirmation nomme ce qui disparaît, la frappe du nom, le mot de passe, les refus par requête
   //           directe) · docs/DESIGN_SYSTEM_APP.md SPK-DS-58 · CLAUDE.md §10
@@ -8866,6 +8883,7 @@ test('la sauvegarde externe : de l’état vide à une destination finalisée, c
       await capturer('spk164-suppression-sauvegarde', { hauteur: 1100 });
       const derniere = (await pile.lireSparkd('/v1/sparks/alpine-demo/backup')).corps.coverage.last_generation;
       assert.match(derniere, /^g\d{8}T\d{6}Z-[0-9a-f]{6}$/);
+      const idAlpine = (await pile.lireSparkd('/v1/sparks/alpine-demo')).corps.id;       // SPK-166 : l'identité d'origine, que la récupération doit reprendre
 
       // Détruire : le nom, au clavier, puis le geste du §6.23. Le message de sortie NOMME la dernière sauvegarde.
       await page.keyboard.type('alpine-demo');
@@ -8877,11 +8895,90 @@ test('la sauvegarde externe : de l’état vide à une destination finalisée, c
       assert.ok(sortie.includes(derniere), 'la génération nommée est celle de la dernière sauvegarde');
       assert.match(sortie, /reste sur le S3/);
       assert.match(sortie, /avant-depart/);
-      assert.match(sortie, /La console ne sait pas encore la récupérer/, 'la récupération n\'est pas promise : elle n\'existe pas encore');
+      assert.doesNotMatch(sortie, /ne sait pas encore/, 'SPK-166 : le geste existe, le message n\'attend plus rien');
+      assert.match(sortie, /Récupérer ce Spark/);
       assert.equal((await pile.lireSparkd('/v1/sparks/alpine-demo')).status, 404, 'le Spark est bien détruit');
       assert.equal((await pile.lireSparkd('/v1/backup/target')).corps.state, 'saine');
       await capturer('spk164-sortie-suppression', { hauteur: 900 });
       await capturer('spk164-sortie-suppression-mobile', { largeur: 390, hauteur: 1400 });
+
+      // --- 11 sexies bis. SPK-166 · docs/DAT.md §67.11 : la DEUXIÈME porte — « Récupérer ce Spark », depuis le message de sortie, au clavier ---
+      // Le S3 est relu avant et après : récupérer LIT, il n'écrit jamais. Le Spark détruit revient avec son identité, arrêté, ramené à l'instantané choisi.
+      const objetsAvant = jouerMc(port, "mc find l/archives-e2e --name '*'").trim().split('\n').sort().join('\n');
+      await page.locator('[data-sortie-recuperer]').focus();
+      await page.keyboard.press('Enter');
+      await modale.waitFor({ timeout: 30000 });
+      assert.match(await page.locator('dialog#sauvegarde h2').innerText(), /Récupérer « alpine-demo »/);
+      assert.match(page.url(), /#\/forge\/sauvegarde$/, 'un clic a mené à l\'onglet Sauvegarde, la modale déjà ouverte sur ce Spark');
+      await page.waitForSelector('#recuperation-apercu .rapport-liste li', { timeout: 30000 });
+      assert.equal(await page.locator('#recuperation-apercu .rapport-liste > li').count(), 11, 'onze contrôles, en liste');
+      const controles = await page.locator('#recuperation-apercu').innerText();
+      assert.match(controles, /Les contrôles passent/);
+      assert.match(controles, /au coffre/);
+      assert.match(controles, /reprend son identité d['’]origine/);
+      assert.match(controles, /rien ne s['’]oppose|ne porte ni réseau privé/);
+      assert.ok(await page.locator('dialog#sauvegarde [data-engage="sauvegarde"]').isEnabled(), 'des contrôles qui passent offrent l\'engagement');
+      await capturerModale('spk166-recuperation-controles', { hauteur: 1500 });
+      await capturerModale('spk166-recuperation-controles-mobile', { largeur: 390, hauteur: 2600 });
+      // Un instantané NOMMÉ : les contrôles se rejouent, et DISENT ce que le choix laisse sur le S3 AVANT le geste.
+      await page.check('input[name="snapshot"][value="avant-depart"]');
+      await page.waitForFunction((n) => document.querySelector('#recuperation-apercu')?.textContent?.includes(n), nomLong, { timeout: 30000 });
+      assert.match(await page.locator('#recuperation-apercu').innerText(), new RegExp(`ne seront PAS dans la copie[\\s\\S]*ils restent sur le S3`));
+      assert.ok(await page.locator('dialog#sauvegarde [data-engage="sauvegarde"]').isEnabled());
+      // Retaper le nom PROPOSÉ n'est pas un changement. Un AUTRE nom périme l'aperçu : l'engagement est désactivé, sa raison dite, jusqu'à ce qu'on relance les contrôles.
+      await page.fill('#recup-nom', 'alpine-demo');
+      assert.ok(await page.locator('dialog#sauvegarde [data-engage="sauvegarde"]').isEnabled(), 'le nom proposé, retapé : la saisie n\'a pas changé pour le service');
+      await page.fill('#recup-nom', 'alpine-copie');
+      assert.ok(await page.locator('dialog#sauvegarde [data-engage="sauvegarde"]').isDisabled(), 'une saisie changée depuis les contrôles : l\'engagement n\'est pas offert');
+      assert.match(await page.locator('#sauvegarde-indication').innerText(), /saisie a changé/);
+      await page.click('[data-recuperation-controler]');
+      await page.waitForFunction(() => /Le Spark sera « alpine-copie »/.test(document.querySelector('#recuperation-apercu')?.textContent ?? ''), null, { timeout: 30000 });
+      assert.ok(await page.locator('dialog#sauvegarde [data-engage="sauvegarde"]').isEnabled());
+      await page.fill('#recup-nom', 'alpine-demo');                 // revenir au nom du Spark : c'est la proposition, donc « rien de tapé »
+      await page.click('[data-recuperation-controler]');
+      await page.waitForFunction(() => /Le Spark sera « alpine-demo »/.test(document.querySelector('#recuperation-apercu')?.textContent ?? ''), null, { timeout: 30000 });
+      assert.ok(await page.locator('dialog#sauvegarde [data-engage="sauvegarde"]').isEnabled());
+
+      // L'engagement : le déroulé (observé tel que le service le rend, la réponse retardée côté navigateur pour le voir), puis le rapport.
+      await page.route('**/api/v1/backup/recoveries/**', async (route) => { await new Promise((r) => setTimeout(r, 2500)); await route.continue(); });
+      await page.click('dialog#sauvegarde [data-engage="sauvegarde"]');
+      await page.waitForSelector('.recuperation-etapes', { timeout: 15000 });
+      assert.equal(await page.locator('dialog#sauvegarde [data-engage="sauvegarde"]').count(), 0, 'rien à engager pendant le déroulé : « Fermer » seul');
+      assert.match(await page.locator('dialog#sauvegarde').innerText(), /Fermer cette fenêtre ne l’arrête pas/);
+      await capturerModale('spk166-recuperation-deroule', { hauteur: 1300 });
+      await page.waitForSelector('dialog#sauvegarde .succes[role="status"]', { timeout: 60000 });
+      await page.unroute('**/api/v1/backup/recoveries/**');
+      const rapport = await page.locator('dialog#sauvegarde').innerText();
+      assert.match(rapport, /« alpine-demo » est récupéré\./);
+      assert.match(rapport, /arrêté/);
+      for (const f of ['F1', 'F2', 'F3', 'F4', 'F5', 'F11', 'F12', 'F13', 'F14']) assert.match(rapport, new RegExp(f), `la ligne ${f} du rapport`);
+      assert.match(rapport, /Fait|OK/);
+      await capturerModale('spk166-recuperation-rapport', { hauteur: 1700 });
+      await capturerModale('spk166-recuperation-rapport-mobile', { largeur: 390, hauteur: 3200 });
+      // Ce que le service dit ensuite : le Spark est de retour, ARRÊTÉ, avec son identité ; le S3 n'a pas bougé d'un octet.
+      const revenu = (await pile.lireSparkd('/v1/sparks/alpine-demo')).corps;
+      assert.equal(revenu.state, 'stopped');
+      assert.equal(revenu.id, idAlpine, 'l\'identité d\'origine est reprise');
+      const instantanes = (await pile.lireSparkd('/v1/sparks/alpine-demo/snapshots')).corps;
+      const noms = (instantanes.snapshots ?? instantanes).map((s) => s.incus_name ?? s.name);
+      assert.ok(noms.includes('avant-depart') && !noms.includes(nomLong), 'ramené à l\'instantané choisi : le plus récent n\'est pas dans la copie');
+      assert.equal(jouerMc(port, "mc find l/archives-e2e --name '*'").trim().split('\n').sort().join('\n'), objetsAvant, 'récupérer ne modifie jamais le S3');
+      // Fermer rend le focus au déclencheur ; le lien « Ouvrir le Spark » mène à sa fenêtre, où les coches sont revenues.
+      await page.locator('dialog#sauvegarde a:has-text("Ouvrir le Spark")').click();
+      await page.waitForSelector('.entete-entite', { timeout: 15000 });
+      assert.match(await page.locator('.entete-entite').innerText(), /alpine-demo/);
+      await page.click('.onglet[href$="/instantanes"]');
+      await page.waitForSelector('[data-sauvegarde-marque="avant-depart"]', { timeout: 20000 });
+      assert.match(await page.locator('[data-sauvegarde-marque="avant-depart"]').innerText(), /Sauvegardé/, 'la génération existante redevient son historique : la coche revient');
+      assert.equal(await page.locator(`[data-sauvegarde-marque="${nomLong}"]`).count(), 0);
+      await capturer('spk166-spark-recupere', { hauteur: 1100 });
+      // Pour la suite du parcours (la fenêtre de gestion lit un Spark détruit), il est détruit de nouveau, depuis sa confirmation.
+      await page.click('.entete-entite [data-commande="delete"]');
+      await page.waitForSelector('[data-frappe="delete"]', { timeout: 20000 });
+      await page.keyboard.type('alpine-demo');
+      await page.click('[data-confirme="delete"]');
+      await page.waitForSelector('[data-sortie-suppression]', { timeout: 30000 });
+      assert.equal((await pile.lireSparkd('/v1/sparks/alpine-demo')).status, 404);
       // « Fermer » au clavier ; naviguer ailleurs ferme aussi le message.
       await page.locator('[data-sortie-ferme]').focus();
       await page.keyboard.press('Enter');
@@ -8915,7 +9012,11 @@ test('la sauvegarde externe : de l’état vide à une destination finalisée, c
         ['État', 'Sparks sauvegardés', 'Travaux', 'Réglages', 'Clé de sauvegarde'], 'cinq sections, dans l\'ordre de la spécification');
       const sparks = await page.locator('#titre-sauvegarde-sparks').locator('xpath=..').innerText();
       assert.match(sparks, /1 Spark sauvegardé n’est pas sur cette Forge\./, 'le bandeau compte alpine-demo, détruit mais sauvegardé');
-      assert.match(sparks, /La console ne sait pas encore les récupérer/);
+      assert.doesNotMatch(sparks, /ne sait pas encore/, 'SPK-166 : le bandeau offre, il ne promet plus rien');
+      // La TROISIÈME porte : « Voir les Sparks absents » amène le focus au « Récupérer » du premier Spark absent.
+      await page.locator('[data-gestion-vers-absents]').focus();
+      await page.keyboard.press('Enter');
+      assert.equal(await page.evaluate(() => document.activeElement?.dataset?.gestionRecuperer ?? ''), idAlpine, 'le focus va au premier « Récupérer » d\'un Spark absent');
       assert.match(sparks, /Lu sur le S3 le 2026-/);
       const bloc = (n) => page.locator(`[data-sauvegarde-spark]:has(strong:text-is("${n}"))`);
       assert.match(await bloc('alpine-demo').innerText(), /Absent d’ici/);
@@ -9033,16 +9134,126 @@ test('la sauvegarde externe : de l’état vide à une destination finalisée, c
       await modale.waitFor({ state: 'detached', timeout: 15000 });
       assert.equal((await pile.lireSparkd('/v1/backup/target')).corps.bandwidth_limit_mbit, 0);
 
+      // --- 11 octies. SPK-166 · docs/DAT.md §67.11, §67.10 : une AUTRE Forge du même S3 — sa clé retapée, refusée avant tout, gardée sur coche avec le mot de passe ---
+      // Une SECONDE Forge réelle (son registre, son coffre, SA clé) sauvegarde `heritage` dans le même S3 : rien n'est écrit à la main dans le bucket.
+      const voisine = pile.faireVivreUneAutreForge({ url, bucket: 'archives-e2e', acces: ADMIN_MINIO.utilisateur, secret: ADMIN_MINIO.motDePasse, prefixe: 'forge-e2e' });   // le préfixe de la destination de ce parcours
+      assert.equal(voisine.spark, 'heritage');
+      assert.match(voisine.cle, /^([A-Z2-7]{4}-){13}[A-Z2-7]{4}$/);
+      assert.match(jouerMc(port, `mc find l/archives-e2e --name 'manifeste.enc' --path '*${voisine.forge_uid}*'`), /heritage/, 'la seconde Forge a réellement écrit son manifeste dans le même S3');
+      await page.click('[data-gestion-inventaire]');
+      await page.waitForSelector('[data-sauvegarde-spark]:has(strong:text-is("heritage"))', { timeout: 30000 });
+      const sectionSparks = await page.locator('#titre-sauvegarde-sparks').locator('xpath=..').innerText();
+      assert.match(sectionSparks, /Une autre Forge : forge-voisine/);
+      assert.match(sectionSparks, /1 Spark sauvegardé n’est pas sur cette Forge\./);
+      await capturer('spk166-autre-forge', { hauteur: 2400 });
+      // Les refus du serveur, PAR REQUÊTE DIRECTE (CLAUDE.md §10) : garder une clé de lecture sans le mot de passe de garde, par l'une ou l'autre route.
+      assert.equal((await pile.ecrireSparkd('/v1/backup/read-keys', { key: voisine.cle })).status, 403);
+      assert.equal((await pile.ecrireSparkd('/v1/backup/recover', { spark_id: voisine.spark_id, forge_uid: voisine.forge_uid, read_key: voisine.cle, keep_read_key: true })).status, 403);
+      assert.equal((await pile.ecrireSparkd('/v1/backup/read-keys', { key: voisine.cle, password: 'pas-le-bon' })).status, 403);
+      assert.deepEqual((await pile.lireSparkd('/v1/backup/read-keys')).corps.keys, [], 'rien n\'est gardé sans le mot de passe');
+      assert.equal((await pile.lireSparkd('/v1/sparks/heritage')).status, 404, 'rien n\'a été récupéré non plus');
+
+      await page.locator('[data-sauvegarde-spark]:has(strong:text-is("heritage")) [data-gestion-recuperer]').click();
+      await modale.waitFor({ timeout: 10000 });
+      assert.equal(await focusId(), 'recup-cle', 'le focus entre dans la clé : le premier champ modifiable (§6.27)');
+      assert.match(await page.locator('dialog#sauvegarde').innerText(), /AUTRE Forge[\s\S]*forge-voisine/);
+      assert.equal(await page.locator('#recuperation-apercu .rapport-liste').count(), 0, 'rien n\'est lu avant que la clé soit donnée');
+      assert.ok(await engager.isDisabled(), 'des contrôles non joués : l\'engagement est présent et désactivé, sa raison dite');
+      // Sans clé : refusé, et dit.
+      await page.click('[data-recuperation-controler]');
+      await page.waitForFunction(() => /n['’]est pas connue/.test(document.querySelector('#recuperation-apercu')?.textContent ?? ''), null, { timeout: 30000 });
+      assert.ok(await engager.isDisabled());
+      // Une clé mal formée : refusée sans citer ce qui a été tapé.
+      await page.fill('#recup-cle', 'ceci n’est pas une clé');
+      await page.click('[data-recuperation-controler]');
+      await page.waitForFunction(() => /56 caractères/.test(document.querySelector('#recuperation-apercu')?.textContent ?? ''), null, { timeout: 30000 });
+      assert.ok(!(await page.locator('#recuperation-apercu').innerText()).includes('ceci n’est pas'));
+      // La clé de CETTE Forge : elle a un `.verif` dans le bucket, mais n'ouvre pas ce manifeste — dit à la ligne du manifeste, rien n'est téléchargé.
+      await page.fill('#recup-cle', cle);
+      await page.click('[data-recuperation-controler]');
+      await page.waitForFunction(() => /ne s['’]ouvre avec aucune clé connue/.test(document.querySelector('#recuperation-apercu')?.textContent ?? ''), null, { timeout: 30000 });
+      assert.equal((await pile.lireSparkd('/v1/sparks/heritage')).status, 404);
+      await capturerModale('spk166-autre-forge-refus-cle', { hauteur: 1700 });
+      // La bonne clé, gardée comme clé de lecture : la case fait apparaître le mot de passe, le focus reste sur la case.
+      await page.fill('#recup-cle', voisine.cle);
+      await page.check('#recup-garder');
+      await page.waitForSelector('#recup-mot', { timeout: 10000 });
+      assert.equal(await focusId(), 'recup-garder', 'cocher la case ne déplace pas le focus (§14.3)');
+      assert.equal(await page.inputValue('#recup-cle'), voisine.cle, 'la saisie survit à la repeinture');
+      await page.click('[data-recuperation-controler]');
+      await page.waitForFunction(() => /Les contrôles passent/.test(document.querySelector('#recuperation-apercu')?.textContent ?? ''), null, { timeout: 30000 });
+      assert.ok(!(await page.locator('#recuperation-apercu').innerText()).includes(voisine.cle.replaceAll('-', '')), 'la clé ne se lit que dans son champ');
+      await capturerModale('spk166-autre-forge-controles', { hauteur: 2000 });
+      await capturerModale('spk166-autre-forge-controles-mobile', { largeur: 390, hauteur: 3400 });
+      // Un mauvais mot de passe : refusé DANS la modale, la saisie reste, le mot de passe ne revient jamais ; rien n'est gardé, rien n'est récupéré.
+      await page.fill('#recup-mot', 'pas-le-bon');
+      await engager.click();
+      await page.waitForSelector('dialog#sauvegarde .refus[role="alert"]', { timeout: 30000 });
+      assert.match(await page.locator('dialog#sauvegarde .refus').innerText(), /Mot de passe refusé/);
+      assert.equal(await page.inputValue('#recup-mot'), '', 'le mot de passe ne revient jamais dans la page');
+      assert.equal(await page.inputValue('#recup-cle'), voisine.cle, 'un refus n\'efface pas la saisie');
+      assert.equal(await focusId(), 'recup-mot', 'le focus revient au mot de passe');
+      assert.deepEqual((await pile.lireSparkd('/v1/backup/read-keys')).corps.keys, []);
+      assert.equal((await pile.lireSparkd('/v1/sparks/heritage')).status, 404);
+      await page.fill('#recup-mot', MOT);
+      await engager.click();
+      await page.waitForSelector('dialog#sauvegarde .succes[role="status"]', { timeout: 90000 });
+      assert.match(await page.locator('dialog#sauvegarde').innerText(), /« heritage » est récupéré\./);
+      assert.ok(!(await page.content()).includes(voisine.cle.replaceAll('-', '')) || (await page.content()).split(voisine.cle.replaceAll('-', '')).length === 1,
+        'la clé n\'est plus nulle part dans la page une fois la récupération engagée');
+      await capturerModale('spk166-autre-forge-rapport', { hauteur: 1900 });
+      const heritage = (await pile.lireSparkd('/v1/sparks/heritage')).corps;
+      assert.equal(heritage.state, 'stopped');
+      assert.equal(heritage.id, voisine.spark_id, 'l\'identité de l\'autre Forge est reprise : le registre de cette Forge ne la portait pas');
+      const gardees = (await pile.lireSparkd('/v1/backup/read-keys')).corps.keys;
+      assert.equal(gardees.length, 1, 'la clé est gardée comme clé de lecture, sur coche explicite');
+      assert.ok(!JSON.stringify(gardees).includes(voisine.cle.replaceAll('-', '')), 'l\'API ne rend jamais la clé');
+      // Fermer : le focus revient au déclencheur ; la section Clé montre la clé gardée par son identifiant.
+      await page.click('dialog#sauvegarde [data-annule-modale="sauvegarde"]');
+      await modale.waitFor({ state: 'detached', timeout: 10000 });
+      assert.equal(await page.evaluate(() => document.activeElement?.dataset?.gestionRecuperer ?? ''), voisine.spark_id, 'le focus revient au bouton qui a ouvert la modale');
+      await page.waitForFunction((id) => document.querySelector('#titre-cles-de-lecture')?.parentElement?.textContent?.includes(id), gardees[0].id, { timeout: 20000 });
+      await capturer('spk166-cles-de-lecture', { hauteur: 2600 });
+      // Retirer la clé : la confirmation DANS LE FLUX, le mot de passe, un refus qui reste dans le flux.
+      await page.click(`[data-cle-retirer="${gardees[0].id}"]`);
+      assert.equal(await focusId(), 'retrait-mot', 'le focus entre dans la confirmation (§6.22)');
+      await page.fill('#retrait-mot', 'pas-le-bon');
+      await page.click('[data-cle-retrait-confirme]');
+      await page.waitForSelector('.confirmation[aria-label^="Confirmer le retrait"] .refus[role="alert"]', { timeout: 15000 });
+      assert.equal((await pile.lireSparkd('/v1/backup/read-keys')).corps.keys.length, 1, 'refusé : la clé reste gardée');
+      assert.equal(await page.inputValue('#retrait-mot'), '');
+      assert.equal((await pile.ecrireSparkd(`/v1/backup/read-keys/${gardees[0].id}`, {}, 'DELETE')).status, 403, 'par requête directe aussi : sans mot de passe, refusé');
+      await page.fill('#retrait-mot', MOT);
+      await page.click('[data-cle-retrait-confirme]');
+      await page.waitForFunction(() => /Aucune clé de lecture n’est gardée/.test(document.querySelector('#titre-cles-de-lecture')?.parentElement?.textContent ?? ''), null, { timeout: 20000 });
+      assert.deepEqual((await pile.lireSparkd('/v1/backup/read-keys')).corps.keys, []);
+      // L'ajouter SANS récupérer (section Clé) : une clé fausse est refusée dans la modale ; la bonne, avec le mot de passe, est gardée.
+      await page.click('[data-sauvegarde-ouvre="cle-lecture"]');
+      await modale.waitFor({ timeout: 10000 });
+      assert.equal(await focusId(), 'cle-lecture-cle');
+      assert.match(await page.locator('dialog#sauvegarde h2').innerText(), /Ajouter une clé de lecture/);
+      await page.fill('#cle-lecture-cle', 'AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA');
+      await page.fill('#cle-lecture-mot', MOT);
+      await engager.click();
+      await page.waitForSelector('dialog#sauvegarde .refus[role="alert"]', { timeout: 15000 });
+      assert.deepEqual((await pile.lireSparkd('/v1/backup/read-keys')).corps.keys, [], 'une clé qui n\'ouvre aucune archive du bucket n\'est pas gardée');
+      await page.fill('#cle-lecture-cle', voisine.cle);
+      await page.fill('#cle-lecture-mot', MOT);
+      await engager.click();
+      await modale.waitFor({ state: 'detached', timeout: 15000 });
+      assert.equal((await pile.lireSparkd('/v1/backup/read-keys')).corps.keys.length, 1);
+      assert.equal(await page.evaluate(() => document.activeElement?.dataset?.sauvegardeOuvre ?? ''), 'cle-lecture', 'le focus revient à la commande qui a ouvert la modale');
+
       // --- 12. Le journal dit les gestes, sans clé ni secret ni mot de passe ---
-      const journal = (await pile.lireSparkd('/v1/audit?limit=100')).corps;
+      const journal = (await pile.lireSparkd('/v1/audit?limit=200')).corps;
       const lignes = journal.entries ?? journal;
       const actions = new Set(lignes.map((l) => l.action));
       for (const attendue of ['backup.configure', 'backup.key_confirm', 'backup.key_reveal', 'backup.verify', 'backup.disable', 'backup.enable',
-        'backup.degraded', 'backup.healed']) {
+        'backup.degraded', 'backup.healed', 'backup.recover', 'backup.recovered', 'backup.read_key', 'backup.read_key_remove']) {
         assert.ok(actions.has(attendue), `le journal garde ${attendue}`);
       }
       const brut = JSON.stringify(lignes);
-      for (const interdit of [cle, cle.replaceAll('-', ''), cleSecrete, MOT]) {
+      for (const interdit of [cle, cle.replaceAll('-', ''), cleSecrete, MOT, voisine.cle, voisine.cle.replaceAll('-', '')]) {
         assert.ok(!brut.includes(interdit), 'aucun secret dans le journal');
       }
 

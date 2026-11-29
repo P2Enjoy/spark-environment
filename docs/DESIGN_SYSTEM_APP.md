@@ -2371,7 +2371,7 @@ du geste, va au champ du nom (succès) ou au geste (échec) sans voler un focus 
 
 **Le message de sortie** (en tête de la liste des Sparks, carte, `role="status"`, bouton **Fermer**) dit « « nom » a été supprimé », puis **nomme la
 dernière sauvegarde** du Spark détruit — date, génération, taille chiffrée, instantanés — ou « aucune sauvegarde externe » quand la destination existe,
-et **dit que la console ne sait pas encore la récupérer** : aucun geste promis qui n'existe pas. Il ne survit pas à la navigation.
+puis **offre de la récupérer** (*Récupérer ce Spark*, SPK-DS-59 ; rien quand il n'y a rien à récupérer : jamais une commande morte, §1.4). Il ne survit pas à la navigation.
 
 **Écarts constatés à la capture et corrigés** : les liens du détail héritaient du bleu du navigateur (désormais la teinte de marque), l'état
 déplié ne se voyait que par la présence du bloc ; dans la confirmation, `.confirmation p { margin: 0 }` écrasait l'espacement des frères
@@ -2396,7 +2396,7 @@ seule colonne qui explique. Chaque Forge est un `h3` (« Cette Forge : … », �
 **absent d'ici** (accent — un fait à connaître, pas une panne), sa **couverture en texte** (*À jour* en succès, *En retard : N instantanés* et *Jamais sauvegardé* en accent), ses paires terme / valeur (dernière
 sauvegarde, générations, octets retenus), puis ses générations dans un `details` (replié par défaut, son état retenu à travers une repeinture) : la **dernière**, l'**ancienne conservée** avec « Porte seule : … — retient … »,
 l'**incomplète** « sans manifeste » (danger, jamais comptée), le résultat d'une vérification en profondeur (conforme en succès, écart en danger, daté). **Le bandeau** « N Sparks sauvegardés ne sont pas sur cette Forge »
-est un avertissement d'accent (`role="status"`, SPK-DS-10) qui **dit que la console ne sait pas encore les récupérer** — il ne promet pas un geste qui n'existe pas. Les Sparks d'**une autre Forge** se lisent sans geste, et
+est un avertissement d'accent (`role="status"`, SPK-DS-10) qui **offre de les voir** (*Voir les Sparks absents* : le focus va au premier *Récupérer*, SPK-DS-59) — il ne promet plus rien, il offre. Les Sparks d'**une autre Forge** se lisent sans geste, et
 l'écran dit pourquoi (« une Forge ne purge que ses propres sauvegardes »).
 
 **La purge se confirme DANS LE FLUX, sous le Spark visé** (§6.22 : ni voile ni piège de focus) : un bloc `confirmation` qui **nomme ce qui disparaît** — le nombre de générations, « le manifeste, puis l'export », « il n'y a pas
@@ -2417,6 +2417,38 @@ section** (§6.27 : le premier champ reçoit le focus, le mot de passe est deman
 **Responsive** : les blocs passent à la ligne, sans défilement horizontal de la page (les identifiants de génération se coupent, `overflow-wrap: anywhere`).
 
 Preuves observées : `e2e/captures/spk165-fenetre-sauvegarde.jpg` (et `-mobile`), `spk165-verifications.jpg`, `spk165-purge-confirmation.jpg`, `spk165-apres-purge.jpg`.
+
+### SPK-DS-59 · La récupération : une modale limitée à la section, trois étapes dans la même surface, trois portes, un engagement qui se désactive à la frappe
+
+**Date** : 2026-11-29 · **Règles communes appliquées** : §1.2 (l'écran n'est pas l'autorité : le serveur rejoue les onze contrôles), §1.3 (pas de succès simulé), §1.4 (pas de commande morte), §1.5 (la couleur ne porte pas seule), §6.9 (champs), §6.13 (états d'une vue), §6.22
+(confirmation dans le flux), §6.27 (une modale limitée à une section, qui n'en ouvre pas une autre), §9.7, §9.9 (une action indisponible dans un état connu reste visible et dit pourquoi), §14.3 (le focus ne se perd pas), §3.1 (chasse fixe) · SPK-DS-08, SPK-DS-10, SPK-DS-17, SPK-DS-26, SPK-DS-56,
+SPK-DS-58 · `docs/DAT.md` §67.11 · `docs/manuel/M15-sauvegarde-externe.md`
+
+**Trois portes, UNE fenêtre.** « Récupérer » est une commande de la section *Sparks sauvegardés*, donc une **modale limitée à cette section**, dont le sujet tient en une phrase : récupérer UN Spark. (1) Le bouton de chaque Spark qui a une sauvegarde **complète** (*Récupérer*, ou *Récupérer une copie* s'il est
+déjà là : le bouton dit ce qui se passe ; aucun bouton sans sauvegarde complète). (2) Le **message de sortie d'une destruction** : *Récupérer ce Spark*, un clic, mène à l'onglet *Sauvegarde* avec la modale déjà ouverte sur ce Spark — elle s'ouvre quand l'inventaire est lu, et un Spark que le S3 ne rend pas n'ouvre
+**rien** : l'écran le dit. (3) Le **bandeau**, qui offre *Voir les Sparks absents* (le focus va au premier *Récupérer* d'un Spark absent, la cible est amenée dans la fenêtre).
+
+**Trois étapes dans la même surface** (le titre, « Récupérer « nom », est le nom accessible) : **choix et contrôles → déroulé → rapport**. *Choix et contrôles* : une phrase qui dit que récupérer **lit** et **n'écrit jamais**, une phrase d'identité (reprise / copie / autre Forge, avec le nom d'hôte et l'identifiant), pour une
+**autre Forge** la **clé** — un **champ multiligne à chasse fixe**, jamais une ligne (SPK-DS-56 : une ligne rognait la fin de la clé collée ; vu à la capture) — et la case **Garder comme clé de lecture**, dont le **mot de passe** n'apparaît que cochée ; le choix (*l'état au moment de la sauvegarde* ou un instantané : la liste vient de l'aperçu,
+**rien n'est deviné**) ; le nom (la proposition du **premier** aperçu, retapée elle ne périme rien) ; *Contrôler*, puis **les onze contrôles en LISTE** (SPK-DS-56 : jamais un tableau), verdict en toutes lettres, remède, et le chapeau « Les contrôles passent » / « Un contrôle échoue ». *Déroulé* : les étapes en liste ordonnée, chacune
+**Fait / En cours / À venir** en texte, annoncées poliment, **jamais un pourcentage** ; avant la première relecture, « Demande envoyée » et aucune étape prétendue ; « Fermer » seul (§6.27 : rien à engager), et la fenêtre dit que **fermer ne l'arrête pas**. *Rapport* : un bloc succès (`.succes`, `role="status"`) qui dit **récupéré et arrêté**
+avec *Ouvrir le Spark*, ou un refus (`role="alert"`) avec la cause typée et le message du service **tels quels**, ce que devient le Spark à moitié récupéré (**en erreur : le supprimer, puis relancer**) ou « rien n'a été écrit », puis les lignes de la fiche.
+
+**L'engagement est PRÉSENT et désactivé dans un état connu** (§9.9) : contrôles non joués, en cours, en erreur de lecture, **périmés** (la saisie a changé depuis), ou en échec — avec sa raison écrite à côté, annoncée (`aria-describedby`). **Il se désactive À LA FRAPPE, sur place, sans repeindre** (repeindre arracherait le champ en cours d'usage) : la zone des contrôles dit alors
+« périmés ». Entrée dans un champ dont les contrôles sont périmés **les rejoue** au lieu d'engager. Choisir un instantané les rejoue aussi (ils disent ce qu'il laisse sur le S3). L'écran n'est qu'une aide : le serveur refuse ce que l'aperçu refuse, et un refus du serveur reste **dans la modale**, mot pour mot, la saisie aussi.
+
+**Les secrets.** La clé saisie ne se rend **que dans son champ** — jamais dans un message, un aperçu ou une indication — et n'est plus retenue dès l'engagement ; le **mot de passe** est lu du champ à l'engagement, **jamais retenu ni rendu** (le champ revient vide, le focus y revient après un refus). **Cocher la case ne déplace pas le focus.**
+La fermeture (Échap, « Fermer ») rend le focus au bouton qui l'a ouverte, ou au titre de la section quand la porte était le message de sortie ; elle relit l'inventaire, les travaux et les clés de lecture : l'écran montre ce que le service dit.
+
+**La section *Clé* gagne les clés de lecture** : une liste d'**identifiants** (jamais la clé), qui les a gardées, quand ; *Retirer* confirme **dans le flux** (`.confirmation--sensible` : réduire un accès interrompt sans détruire, SPK-DS-09 ; mot de passe ; refus du serveur dans le bloc, champ vidé) ; *Ajouter une clé de lecture* est une modale (la clé en champ multiligne, le mot de passe, le refus
+reste dans la modale). Chargement, erreur et vide se disent, seuls, et une erreur garde la dernière lecture.
+
+**Écarts constatés à la capture et corrigés** : la clé saisie dans un champ d'une ligne était **rognée** (désormais multiligne) ; la raison d'un engagement indisponible (`#sauvegarde-indication`) était collée au bord de la modale (le cadre porte maintenant son rembourrage) ; une capture de page entière ne montrait pas la modale (elle est photographiée elle-même) ; le rapport affichait du balisage de code
+(`eth0`) dans une phrase destinée à l'écran ; la section Clé ne relisait pas les clés après une récupération qui en avait gardé une.
+
+**Accessibilité.** Tout se fait au clavier (le parcours E2E ouvre la modale du message de sortie par Entrée) ; chaque bouton nomme le Spark ; le déroulé est annoncé poliment ; l'icône n'est jamais seule. **Responsive** : à 390 px la modale occupe l'écran, sans défilement horizontal de la page (les identifiants se coupent).
+
+Preuves observées : `e2e/captures/spk166-recuperation-controles.jpg` (et `-mobile`), `-deroule`, `-rapport` (et `-mobile`), `spk166-spark-recupere`, `spk166-autre-forge` (et `-refus-cle`, `-controles`, `-controles-mobile`, `-rapport`), `spk166-cles-de-lecture`.
 
 ### SPK-DS-E01 · Pas de Tailwind
 

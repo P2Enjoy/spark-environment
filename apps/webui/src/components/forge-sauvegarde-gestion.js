@@ -135,13 +135,19 @@ function blocSpark(spark, forge, gestion) {
   const derniere = spark.generations.find((g) => g.id === spark.last);
   const v = gestion.verifs?.[spark.name] ?? null;
   const occupe = Boolean(v?.occupe) || Boolean(gestion.purge?.occupee);
+  // SPK-166 : « Récupérer » n'est offert que s'il y a quelque chose à récupérer — une sauvegarde COMPLÈTE (§1.4 : jamais une commande morte). Le bouton dit ce qui se
+  // passe : un Spark déjà là devient une COPIE. Pour une AUTRE Forge, la clé se demande dans la modale.
+  const recuperer = spark.last
+    ? `<button type="button" class="bouton bouton--compact" data-gestion-recuperer="${echapper(spark.spark_id)}" data-forge="${echapper(forge.uid)}" `
+      + `aria-label="Récupérer « ${echapper(spark.name)} » depuis sa dernière sauvegarde" ${occupe ? 'disabled' : ''}>${spark.present ? 'Récupérer une copie' : 'Récupérer'}</button>`
+    : '';
   const gestes = ici
-    ? `<p class="actions-section">${spark.present
+    ? `<p class="actions-section">${recuperer}${spark.present
       ? `<button type="button" class="bouton bouton--compact" data-gestion-verifier="${echapper(spark.name)}" ${occupe ? 'disabled' : ''}>Vérifier</button>
          <button type="button" class="bouton bouton--compact" data-gestion-profonde="${echapper(spark.name)}" ${occupe ? 'disabled' : ''}>Vérifier en profondeur</button>`
       : ''}
          <button type="button" class="bouton bouton--compact" data-gestion-purger="${echapper(spark.spark_id)}" aria-label="Purger les sauvegardes de ${echapper(spark.name)}">Purger…</button></p>`
-    : '<p class="champ__aide">Lue depuis cette Forge, jamais modifiée : une Forge ne purge que ses propres sauvegardes.</p>';
+    : `<p class="champ__aide">Lue depuis cette Forge, jamais modifiée : une Forge ne purge que ses propres sauvegardes.</p>${recuperer ? `<p class="actions-section">${recuperer}</p>` : ''}`;
   const ouvert = Boolean(gestion.ouverts?.[spark.spark_id]);
   const purge = gestion.purge && gestion.purge.spark_id === spark.spark_id ? blocPurge(spark, gestion.purge) : '';
   return `<li class="sauvegarde-spark" data-sauvegarde-spark="${echapper(spark.spark_id)}">
@@ -195,9 +201,12 @@ export function renderSparksSauvegardes(inv = LECTURE_VIDE, gestion = GESTION_VI
   // L'issue d'un geste de SECTION (une purge : le bloc du Spark n'existe plus quand elle a réussi) se dit au niveau de la section, jamais sous un bloc disparu.
   const issue = gestion.issue
     ? `<p class="${gestion.issue.ton === 'danger' ? 'refus' : 'sauvegarde-issue'}" role="${gestion.issue.ton === 'danger' ? 'alert' : 'status'}">${echapper(gestion.issue.texte)}</p>` : '';
+  // SPK-166 : le bandeau est une porte de la récupération — il OFFRE de voir les Sparks absents (le focus va au premier « Récupérer »), il ne promet plus rien.
+  const absents = d.forges.flatMap((f) => f.sparks).filter((s) => !s.present && s.last);
   const bandeau = d.missing_here > 0
     ? avertissement(`${pluriel(d.missing_here, 'Spark sauvegardé n’est pas sur cette Forge', 'Sparks sauvegardés ne sont pas sur cette Forge')}.`,
-      'Leurs sauvegardes restent sur la destination. La console ne sait pas encore les récupérer.')
+      'Leurs sauvegardes restent sur la destination : « Récupérer » les remet sur cette Forge, arrêtés.',
+      absents.length ? '<p><button type="button" class="bouton bouton--compact" data-gestion-vers-absents>Voir les Sparks absents</button></p>' : '')
     : '';
   const corps = d.forges.length
     ? d.forges.map((f) => blocForge(f, gestion)).join('')

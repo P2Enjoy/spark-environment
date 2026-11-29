@@ -193,6 +193,7 @@ avoir (bucket, compte, un endroit pour la clé). Ouvrir l'onglet, configurer, li
 fois, retapée, réaffichée avec le mot de passe. Les cinq états, la sonde horaire, ce qu'une destination dégradée dit — et quand le propriétaire est prévenu (une fois à la panne, une fois au rétablissement, un rappel toutes les 24 h). Les gestes
 gardés. La fenêtre de gestion : les cinq sections, l'inventaire du S3 et son bandeau, « Vérifier » et « Vérifier en profondeur », la purge et ses deux
 barrières (le nom frappé, le mot de passe), les travaux, le plafond de débit. Ce qui est garanti, et ce qui ne l'est pas — dont l'honnêteté sur ce que la
-section ne fait pas encore (récupérer un Spark).
+section ne fait pas encore (rétablir les modes CPU à cœurs attribués ; se prouver sur un S3 et une Forge réels). Récupérer un Spark : les trois portes (le bouton de chaque Spark, le message de sortie d'une destruction, le bandeau), la fenêtre en trois étapes
+(onze contrôles qui n'écrivent rien, déroulé, rapport), un instantané choisi et ce qu'il laisse sur le S3, une AUTRE Forge et sa clé (vérifiée avant toute lecture, jamais écrite), la clé de lecture gardée sur coche avec le mot de passe, les clés de lecture de la section Clé.
 
-Unités : SPK-161, SPK-163, SPK-165 ; §67 du DAT.
+Unités : SPK-161, SPK-163, SPK-165, SPK-166 ; §67 du DAT.

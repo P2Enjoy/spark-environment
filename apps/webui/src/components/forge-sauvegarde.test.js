@@ -61,6 +61,7 @@ test('chaque état porte son LIBELLÉ : la couleur ne le dit pas seule (§1.5)',
 test('une destination saine : trois sections titrées, les commandes de chacune, la clé confirmée', () => {
   const html = renderSauvegarde(etat(CIBLE));
   for (const titre of ['État', 'Réglages', 'Clé de sauvegarde']) assert.match(html, new RegExp(`<h2[^>]*>${titre}</h2>`));
+  assert.doesNotMatch(html, /Clés de lecture/, 'sans insertion, la section Clé ne prétend pas porter des clés de lecture qu\'elle n\'a pas lues');
   assert.match(html, /data-sauvegarde-ouvre="verifier"/);
   assert.match(html, /data-sauvegarde-ouvre="configurer"[^>]*>Modifier la destination/);
   assert.match(html, /data-sauvegarde-desactiver/);
@@ -299,4 +300,17 @@ test('saisieConfig lit les champs publics et JAMAIS la clé secrète ni les mots
   assert.deepEqual(Object.keys(s).sort(), ['access_key_id', 'addressing', 'bucket', 'endpoint_url', 'prefix', 'region']);
   assert.equal(s.endpoint_url, 'https://s3.x.org');
   assert.ok(!JSON.stringify(s).includes('SECRET') && !JSON.stringify(s).includes('MOT'));
+});
+
+
+// --- SPK-166 · la section Clé porte les clés de lecture, et la fenêtre sait rendre la modale de récupération -----------------------------------------------
+
+test('la section Clé accueille les clés de lecture insérées, SOUS sa clé — et la modale insérée remplace celle de l\'onglet', () => {
+  const cible = { state: 'saine', key: { id: 'abc', confirmed: true, confirmed_at: '2026-11-28T10:00:00Z' }, guard_set: true };
+  const etat = { ...SAUVEGARDE_VIDE, status: 'ready', cible, alertes: true, modale: { type: 'recuperer' } };
+  const html = renderSauvegarde(etat, { cles: '<div data-test-cles>les clés</div>', modale: '<dialog data-test-modale></dialog>' });
+  const cle = html.indexOf('titre-sauvegarde-cle');
+  assert.ok(cle > 0 && html.indexOf('data-test-cles') > cle, 'les clés de lecture viennent après le titre de la section Clé');
+  assert.match(html, /data-test-modale/);
+  assert.doesNotMatch(html, /id="sauvegarde"/, 'une seule modale à la fois : celle de l\'onglet ne se rend pas en plus');
 });

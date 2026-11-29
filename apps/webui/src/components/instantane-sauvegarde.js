@@ -306,8 +306,8 @@ export function renderSauvegardeAvantSuppression(etat = SAUVEGARDE_INSTANTANES_V
 }
 
 /**
- * Le message de sortie d'une destruction : il NOMME la dernière sauvegarde du Spark détruit, ou dit qu'il n'en avait aucune. La
- * récupération n'est pas encore offerte par la console — le message le dit plutôt que de promettre un geste qui n'existe pas.
+ * Le message de sortie d'une destruction : il NOMME la dernière sauvegarde du Spark détruit, ou dit qu'il n'en avait aucune. Quand il y en a une, il OFFRE de la
+ * récupérer d'un clic (SPK-166 : la deuxième des trois portes) ; quand il n'y en a pas, il n'offre rien — jamais une commande morte (§1.4).
  */
 export function renderSortieSuppression(sortie) {
   if (!sortie) return '';
@@ -318,7 +318,8 @@ export function renderSortieSuppression(sortie) {
     corps = `<p>Sa dernière sauvegarde externe reste sur le S3 : ${quand(d.committed_at, (h) => `le ${h}`, 'à une date inconnue')}, `
       + `génération <span class="technique">${echapper(d.generation)}</span>, ${echapper(formatBytes(d.size_encrypted))} chiffrés`
       + `${noms ? `, instantanés ${noms}` : ''}.</p>`
-      + '<p class="champ__aide">La console ne sait pas encore la récupérer : elle reste intacte sur la destination.</p>';
+      + '<p class="champ__aide">Elle reste intacte sur la destination, quoi qu’il arrive ensuite.</p>'
+      + (d.spark_id ? `<p><button type="button" class="bouton bouton--primaire bouton--compact" data-sortie-recuperer="${echapper(d.spark_id)}">Récupérer ce Spark</button></p>` : '');
   } else if (sortie.destinationVisible) {
     corps = '<p>Ce Spark n’avait <strong>aucune sauvegarde externe</strong> : rien de lui ne subsiste hors de la Forge.</p>';
   } else {

@@ -37,6 +37,8 @@ export const SAUVEGARDE_VIDE = {
   inventaire: { statut: 'idle', donnees: null, erreur: null },   // `POST /v1/backup/inventory` : ce que le S3 porte
   travaux: { statut: 'idle', donnees: null, erreur: null },      // `GET /v1/backup/jobs` : ce qui court, attend, les issues récentes
   gestion: { purge: null, verifs: {}, ouverts: {} },             // la confirmation de purge ouverte, les vérifications rendues, les listes dépliées
+  // SPK-166 · §67.10 : les clés de lecture gardées (la section « Clé »), lues À PART — leur lecture échouée n'efface rien d'autre.
+  cles: { statut: 'idle', donnees: null, erreur: null },
 };
 
 /** Cinq états, jamais confondus (§14.6). La couleur dit la nature ; le libellé, lui, ne change jamais. */
@@ -254,7 +256,7 @@ function renderSectionReglages(cible, confirmeDesactivation) {
 </section>`;
 }
 
-function renderSectionCle(cible) {
+function renderSectionCle(cible, cles = '') {
   const cle = cible.key ?? {};
   return `
 <section class="carte bloc" aria-labelledby="titre-sauvegarde-cle">
@@ -271,6 +273,7 @@ function renderSectionCle(cible) {
     ${cle.confirmed ? '' : '<button type="button" class="bouton bouton--compact" data-sauvegarde-ouvre="confirmer">Confirmer la clé</button>'}
     <button type="button" class="bouton bouton--compact" data-sauvegarde-ouvre="reveler">Afficher la clé</button>
   </p>
+  ${cles}
 </section>`;
 }
 
@@ -294,8 +297,9 @@ export function renderSauvegarde(etat = SAUVEGARDE_VIDE, insertions = {}) {
     : renderSectionEtat(cible, etat.alertes, etat.refusGeste)
       + (insertions.sparks ?? '') + (insertions.travaux ?? '')
       + renderSectionReglages(cible, Boolean(etat.confirmeDesactivation))
-      + renderSectionCle(cible);
-  return `${corps}${renderModaleSauvegarde(etat.modale, cible)}`;
+      + renderSectionCle(cible, insertions.cles ?? '');
+  // SPK-166 : la modale de récupération et celle des clés de lecture sont composées à part (`forge-recuperation.js`) ; il n'y en a jamais deux (§6.27).
+  return `${corps}${insertions.modale ?? renderModaleSauvegarde(etat.modale, cible)}`;
 }
 
 // --- les modales ---------------------------------------------------------------------------------------------------------------

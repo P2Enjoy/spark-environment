@@ -42,8 +42,8 @@ suppression perd. Elle ne se contente pas d'avertir :
 
 **Après la destruction**, le message qui s'affiche en tête de la liste des Sparks **nomme la dernière sauvegarde** du Spark détruit :
 sa date, sa génération, sa taille chiffrée et les instantanés qu'elle porte. Elle reste sur la destination — la suppression d'un Spark
-ne l'efface pas. Pour l'instant, **la console ne sait pas encore la récupérer** : le message le dit. Un Spark qui n'avait aucune
-sauvegarde externe le dit aussi (« aucune sauvegarde externe »).
+ne l'efface pas. Le message offre **Récupérer ce Spark** : un clic mène à l'onglet *Sauvegarde*, la fenêtre de récupération ouverte sur ce Spark
+([M15](M15-sauvegarde-externe.md)). Un Spark qui n'avait aucune sauvegarde externe le dit aussi (« aucune sauvegarde externe »), et n'offre rien à récupérer.
 
 ![Le message de sortie nomme la dernière sauvegarde du Spark détruit](images/m10-sortie-suppression.jpg)
 

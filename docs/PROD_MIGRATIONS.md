@@ -128,10 +128,10 @@ ce qui n'a pas encore été reversé (`docs/CONTINGENCE.md` §2.2).
 
 ```
 État          : EN ATTENTE — à jouer sur instruction du responsable, APRÈS OP-61. Éprouvée sur la pile de preuve (un vrai MinIO, le double d'Incus) ; PAS sur la Forge ni sur un Incus réel.
-Quoi          : les migrations 030 (table `backup_recovery`) et 031 (table `backup_read_key`, la source d'une récupération) ; `POST /v1/backup/recover/preview` (les contrôles R1 à R11, rien d'écrit), `POST /v1/backup/recover` (le geste, `202`, un fil de fond),
+Quoi          : les migrations 030 (table `backup_recovery`) et 031 (table `backup_read_key`, la source d'une récupération) ; la console (l'écran de récupération, la section Clé : `POST /v1/backup/read-keys`) ; `POST /v1/backup/recover/preview` (les contrôles R1 à R11, rien d'écrit), `POST /v1/backup/recover` (le geste, `202`, un fil de fond),
                 `GET /v1/backup/recoveries/{id}` ; la méthode `unset_instance_config` du client Incus ; le tri des instantanés du manifeste par ordre de création (`created_at, rowid`).
 Migration     : 030_recuperation_sauvegarde.sql (une table, deux index), puis 031_cles_de_lecture.sql (une table `backup_read_key`, deux colonnes de source). Retour arrière : `downgrade` supprime les tables ; le S3 n'est pas touché (récupérer ne l'écrit jamais), les Sparks récupérés restent.
-À redéployer  : sparkd.
+À redéployer  : sparkd ET la console (l'écran de récupération). Le seed (`--autre-forge`) ne vaut que pour le développement : rien à déployer.
 Variables     : AUCUNE.
 Effet à connaître : **UNE CLÉ DE LECTURE GARDÉE OUVRE LES ARCHIVES D'UNE AUTRE FORGE** : `backup.read_key` est notifié, il exige le mot de passe de garde, et `DELETE /v1/backup/read-keys/<id>` la retire. La clé saisie pour une récupération n'est jamais écrite.
                 **RÉCUPÉRER CRÉE UN SPARK ET LUI RÉTABLIT SES CLÉS SSH** : le geste est journalisé et NOTIFIÉ (`backup.recover`, liste fermée du §47.2 : un canal d'alerte réglé le verra). Il télécharge

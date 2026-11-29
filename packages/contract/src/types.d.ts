@@ -204,7 +204,12 @@ export interface paths {
          */
         get: operations["list_backup_read_keys_v1_backup_read_keys_get"];
         put?: never;
-        post?: never;
+        /**
+         * Add Backup Read Key
+         * @description Garde une clé de lecture sans récupérer (SPK-166, §67.10, section *Clé*). Gardé par le mot de passe de la sauvegarde (`403` d'abord) ; la clé doit être bien formée et
+         *     passer `cles/<id>.verif` (`422`) ; `409` si la destination n'est pas active. `backup.read_key` : journalisé et notifié. La réponse ne porte que l'identifiant — jamais la clé.
+         */
+        post: operations["add_backup_read_key_v1_backup_read_keys_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2520,6 +2525,43 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+        };
+    };
+    add_backup_read_key_v1_backup_read_keys_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

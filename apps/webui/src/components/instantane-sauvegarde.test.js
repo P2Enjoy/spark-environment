@@ -345,17 +345,23 @@ test('le nom du dernier instantané respecte la règle de l\'API : minuscules, c
   assert.match(nom, /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/);
 });
 
-test('le message de sortie NOMME la dernière sauvegarde du Spark détruit, et dit que la console ne sait pas encore la récupérer', () => {
+test('le message de sortie NOMME la dernière sauvegarde du Spark détruit, et OFFRE de le récupérer d\'un clic — la phrase d\'attente a disparu', () => {
   const html = renderSortieSuppression({ nom: 'archive-ete', destinationVisible: true, derniere: {
-    generation: 'g20261128T100000Z-abc123', committed_at: '2026-11-28T10:05:09Z', size_encrypted: 2 * 1024 * 1024, snapshots: ['dernier-etat', 'avant'] } });
+    spark_id: 'S-ete', generation: 'g20261128T100000Z-abc123', committed_at: '2026-11-28T10:05:09Z', size_encrypted: 2 * 1024 * 1024, snapshots: ['dernier-etat', 'avant'] } });
   assert.match(html, /« archive-ete » a été supprimé\./);
   assert.match(html, /Sa dernière sauvegarde externe reste sur le S3 : le <time[^>]*>2026-11-28 10:05 UTC/);
   assert.match(html, /g20261128T100000Z-abc123/);
   assert.match(html, /instantanés <span class="technique">dernier-etat<\/span>, <span class="technique">avant<\/span>/);
-  assert.match(html, /La console ne sait pas encore la récupérer/, 'jamais la promesse d\'un geste qui n\'existe pas');
-  assert.doesNotMatch(html, /data-recuperer|Récupérer/);
+  assert.doesNotMatch(html, /ne sait pas encore/, 'le geste existe : plus de phrase d\'attente');
+  assert.match(html, /<button[^>]*data-sortie-recuperer="S-ete"[^>]*>Récupérer ce Spark<\/button>/, 'un clic, et la modale s\'ouvre sur ce Spark');
+  assert.match(html, /reste intacte sur la destination/);
   assert.match(html, /role="status"/);
   assert.match(html, /data-sortie-ferme/);
+});
+
+test('sans sauvegarde à récupérer, le message n\'offre rien : jamais une commande morte (§1.4)', () => {
+  const sans = renderSortieSuppression({ nom: 'x', destinationVisible: true, derniere: null });
+  assert.doesNotMatch(sans, /data-sortie-recuperer|Récupérer/);
 });
 
 test('sans sauvegarde : « aucune sauvegarde externe » quand la destination existe, rien d\'autre sinon', () => {

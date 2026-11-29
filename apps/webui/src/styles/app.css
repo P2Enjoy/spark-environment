@@ -1021,6 +1021,8 @@ textarea.controle { resize: vertical; }
   border-top: 1px solid var(--color-border); background: var(--color-bg);
 }
 .modale .refus { margin: 0 var(--space-4); }
+/* SPK-166 : la raison d'un engagement indisponible (§9.9) vit dans le cadre, hors du corps qui porte le rembourrage — vue à la capture, collée au bord de la modale. */
+.modale__cadre > .note { margin: 0; padding: var(--space-3) var(--space-4) 0; }
 
 /* SPK-68 · DAT §50 : le diagnostic reste lisible dans la vue Forge, sans
    emprunter la couleur rouge réservée aux refus du serveur. */
@@ -1729,3 +1731,19 @@ textarea.controle { resize: vertical; }
 
 /* SPK-165 : l'issue d'un geste de section (une purge faite) — un statut, jamais un succès rouge ni une couleur seule : le texte dit « Purge faite ». */
 .sauvegarde-issue { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--color-success-soft); color: var(--color-success-on-soft); font-weight: 600; }
+
+/* --- SPK-166 · SPK-DS-59 : la récupération d'un Spark — une modale limitée à la section « Sparks sauvegardés », trois étapes dans la même surface -----
+   Le déroulé est une LISTE ORDONNÉE dont l'étape courante se dit en texte (« En cours »), jamais un pourcentage inventé ; le choix d'un instantané est un groupe
+   de cases rondes dont chaque ligne atteint la cible tactile (§4.4) ; les clés de lecture se montrent par leur identifiant, une ligne chacune. */
+.recuperation-etapes { list-style: decimal inside; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-2); }
+.recuperation-etapes > li { padding: var(--space-2) 0; border-bottom: 1px solid var(--color-border); }
+.recuperation-etapes > li:last-child { border-bottom: 0; }
+.recuperation-choix { border: 1px solid var(--color-border); border-radius: var(--radius-sm); padding: var(--space-3); margin: 0; display: grid; gap: var(--space-1); }
+.recuperation-choix legend { padding: 0 var(--space-1); font-size: var(--text-compact); color: var(--color-text-2); }
+.choix { display: flex; align-items: center; gap: var(--space-2); min-height: var(--size-target); cursor: pointer; overflow-wrap: anywhere; }
+.liste-cles { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.cle-lecture { padding: var(--space-2) 0; border-bottom: 1px solid var(--color-border); }
+.cle-lecture:last-child { border-bottom: 0; }
+.cle-lecture p { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.cle-lecture .technique { overflow-wrap: anywhere; }
+.cle-lecture > .confirmation { margin-top: var(--space-2); }

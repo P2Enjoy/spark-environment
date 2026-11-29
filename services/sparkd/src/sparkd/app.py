@@ -3351,6 +3351,20 @@ def create_app(config: Config) -> FastAPI:
         with registry() as connection:
             return {"keys": recovery_service.cles_de_lecture(connection)}
 
+    @app.post("/v1/backup/read-keys", status_code=201, tags=["sauvegarde externe"])
+    def add_backup_read_key(body: dict = Body(...)) -> dict:
+        """Garde une clé de lecture sans récupérer (SPK-166, §67.10, section *Clé*). Gardé par le mot de passe de la sauvegarde (`403` d'abord) ; la clé doit être bien formée et
+        passer `cles/<id>.verif` (`422`) ; `409` si la destination n'est pas active. `backup.read_key` : journalisé et notifié. La réponse ne porte que l'identifiant — jamais la clé."""
+        corps = body or {}
+        try:
+            with registry() as connection:
+                return recovery_service.ajouter_une_cle(connection, _cle_de_forge(), str(corps.get("key") or ""), str(corps.get("password") or ""),
+                                                        audit_service.current_actor()[0])
+        except recovery_service.RecuperationError as erreur:
+            raise _refus_recuperation(erreur) from erreur
+        except cible_service.CibleError as erreur:
+            raise _refus_sauvegarde(erreur) from erreur
+
     @app.delete("/v1/backup/read-keys/{ident}", tags=["sauvegarde externe"])
     def remove_backup_read_key(ident: str, body: dict = Body(default={})) -> dict:
         """Retire une clé de lecture. Gardé par le mot de passe de la sauvegarde (`403`) ; `404` si elle n'est pas gardée. Journalisé, non notifié : c'est réduire un accès."""

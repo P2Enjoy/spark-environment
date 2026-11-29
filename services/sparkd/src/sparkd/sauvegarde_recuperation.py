@@ -315,7 +315,7 @@ def _controler(connection: sqlite3.Connection, incus, cle_forge: bytes, spark_id
     lignes.append(_ligne("R6", "Nom", ECHEC if erreur_nom else OK, erreur_nom or f"Le Spark sera « {nom} ».", "Choisir un autre nom." if erreur_nom else ""))
     lignes.append(_ligne("R7", "Identité", INFORMATION,
                          "Le Spark reprend son identité d'origine : ses sauvegardes redeviennent son historique, et ses instantanés leurs coches." if identite == "reprise"
-                         else "Un Spark de cette identité existe déjà : la récupération est une COPIE, avec une identité neuve et sans coche ; la MAC d'`eth0` sera effacée pour que la copie démarre."))
+                         else "Un Spark de cette identité existe déjà : la récupération est une COPIE, avec une identité neuve et sans coche ; la MAC d'eth0 sera effacée pour que la copie démarre."))
 
     mode = specification["cpu_mode"]
     if mode in ("dedicated", "shared-pinned"):
@@ -334,7 +334,7 @@ def _controler(connection: sqlite3.Connection, incus, cle_forge: bytes, spark_id
     plan["address"] = adresse_origine if libre else None
     lignes.append(_ligne("R9", "Adresse", INFORMATION, f"L'adresse d'origine ({adresse_origine}) est reprise." if libre
                          else "L'adresse d'origine n'est plus libre ou n'est pas gérée : une nouvelle sera attribuée, et le rapport la dira."))
-    lignes.append(_ligne("R10", "Espace de travail", INFORMATION, "L'import se fait en flux, sans passer par le disque de `sparkd` ; l'espace de la cellule est celui de son pool."))
+    lignes.append(_ligne("R10", "Espace de travail", INFORMATION, "L'import se fait en flux, sans passer par le disque de sparkd ; l'espace de la cellule est celui de son pool."))
     lignes.append(_controle_de_l_exterieur(connection, manifeste["fiche"], ports_reserves))
     plan["spark"] = {k: specification[k] for k in ("name", "image", "cpu_mode", "memory_reservation_bytes", "storage_bytes")}
     plan["snapshots"] = instantanes
@@ -414,13 +414,37 @@ def demander(connection: sqlite3.Connection, incus, cle_forge: bytes, spark_id: 
 # --- les clés de lecture : celles d'AUTRES Forges, gardées au coffre sur coche explicite ----------------------------------------------------------
 
 
-def _garder_la_cle(connection: sqlite3.Connection, cle_forge: bytes, cle: bytes, forge_uid: str, acteur: str | None) -> None:
+def _garder_la_cle(connection: sqlite3.Connection, cle_forge: bytes, cle: bytes, forge_uid: str | None, acteur: str | None) -> str:
+    """Garde `cle` au coffre (chiffrée, son identifiant en donnée associée) et le journalise — SANS la clé. Rend l'identifiant."""
     ident = chiffrement.identifiant_de_cle(cle)
     connection.execute("INSERT OR REPLACE INTO backup_read_key (id, key_enc, created_at, created_by) VALUES (?, ?, ?, ?)",
                        (ident, environnement.chiffrer(cle_forge, f"backup:read-key:{ident}", cle.hex()), _iso(), acteur))
+    de_qui = f"de la Forge « {forge_uid} »" if forge_uid else "de ce bucket"
     audit.record(connection, acteur, "backup.read_key", "ok",
-                 f"Une clé de lecture (« {ident} ») a été gardée au coffre : elle ouvre les archives de la Forge « {forge_uid} ».",
+                 f"Une clé de lecture (« {ident} ») a été gardée au coffre : elle ouvre des archives {de_qui}.",
                  target_type="forge", target_id="backup", payload={"cle": ident, "forge": forge_uid})
+    return ident
+
+
+def ajouter_une_cle(connection: sqlite3.Connection, cle_forge: bytes, texte: str, mot: str, acteur: str | None, *, client_factory=None, ca_bundle=None) -> dict:
+    """Garde une clé de lecture SANS récupérer (section *Clé*, §67.10). Gardé par le mot de passe (`MotDePasseRefuse`, `403`) ; la destination doit être active (`EtatIncompatible`,
+    `409`) ; la clé doit être bien formée et passer `cles/<id>.verif` (`RecuperationError`, `422`) : une clé qui n'est celle d'aucune archive du bucket n'a rien à faire au coffre.
+    Le message ne cite jamais ce qui a été tapé."""
+    cible.controler_mot(connection, mot)
+    l = connection.execute("SELECT * FROM backup_target WHERE id = 1").fetchone()
+    if l["state"] not in ("saine", "degradee"):
+        raise cible.EtatIncompatible(f"La destination n'est pas active (état : {l['state']}) : la clé ne peut pas être comparée aux archives du bucket.")
+    try:
+        cle = chiffrement.lire_cle(texte)
+    except chiffrement.CleInvalide as erreur:
+        raise RecuperationError(str(erreur)) from erreur
+    reglages = cible._reglages(l, cle_forge)
+    client = (client_factory or (lambda r: s3.creer_client(r, ca_bundle=ca_bundle)))(reglages)
+    if not _passe_verif(client, reglages, cle):
+        raise RecuperationError("Aucune archive de ce bucket n'a été chiffrée avec cette clé : elle n'est pas gardée.")
+    with transaction(connection):
+        ident = _garder_la_cle(connection, cle_forge, cle, None, acteur)
+    return next(k for k in cles_de_lecture(connection) if k["id"] == ident)
 
 
 def cles_de_lecture(connection: sqlite3.Connection) -> list[dict]:
@@ -906,10 +930,10 @@ def _purger_la_configuration_reseau(incus, nom: str, adresse: str | None, *, cop
     faits = [f"{len(proxys)} port(s) publié(s) de l'original retiré(s)", f"{len(interfaces)} interface(s) de réseau privé retirée(s)"]
     if copie:
         incus.unset_instance_config(nom, ["volatile.eth0.hwaddr"])      # Incus 7.6 : la MAC conservée par l'import est refusée à côté de l'original
-        faits.append("MAC d'`eth0` effacée (la copie démarre à côté de l'original)")
+        faits.append("MAC d'eth0 effacée (la copie démarre à côté de l'original)")
     if adresse and (devices.get("eth0") or {}).get("ipv4.address") != adresse:
         incus.update_device_config(nom, "eth0", {"ipv4.address": adresse})
-        faits.append(f"`eth0` posé sur l'adresse du registre ({adresse})")
+        faits.append(f"eth0 posé sur l'adresse du registre ({adresse})")
     return [_ligne("F2b", "Réseau de l'instance", OK, "L'instance importée ne porte plus que ce que le registre dit : " + " ; ".join(faits) + ".")]
 
 

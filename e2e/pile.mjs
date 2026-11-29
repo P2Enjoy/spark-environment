@@ -363,6 +363,17 @@ export async function monterPile({ dns = null, notify = null, github = null } = 
     portSparkd,
     /** Lecture directe de `sparkd`, pour CONSTATER un effet (docs/DAT.md §29.3).
      *  Jamais pour atteindre un écran ni pour accomplir un geste. */
+    /**
+     * SPK-166 · docs/DAT.md §67.11 (livraison D) : une SECONDE Forge réelle — son registre, son coffre, sa clé de sauvegarde, son Incus de doublon — qui sauvegarde dans le MÊME
+     * S3 : de quoi montrer « Une autre Forge » et récupérer avec la clé qu'on retape. Un processus à part (`python -m sparkd.seed --autre-forge`), comme le seed de la pile : il
+     * rend en JSON ce qu'il faut pour la lire, jamais le secret d'accès au S3. Rien n'est écrit à la main dans le bucket.
+     */
+    faireVivreUneAutreForge({ url, bucket, acces, secret, prefixe = '' }) {
+      const sortie = execFileSync(PYTHON, ['-m', 'sparkd.seed', '--autre-forge', url, '--bucket', bucket, '--acces', acces, '--secret', secret,
+        '--prefixe', prefixe, '--dossier', join(dossier, 'autre-forge')],
+      { env: { ...process.env, PYTHONPATH: join(RACINE, 'services', 'sparkd', 'src') }, encoding: 'utf8' });
+      return JSON.parse(sortie.trim().split('\n').pop());
+    },
     async lireSparkd(chemin) {
       const r = await fetch(`http://127.0.0.1:${portSparkd}${chemin}`);
       return { status: r.status, corps: await r.json().catch(() => null) };

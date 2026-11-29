@@ -51,6 +51,10 @@ import { renderJournalForgePage, FILTRES_VIDES } from './components/forge-journa
 import { ALERTES_VIDE, renderAlertes, renderApercu, saisieAlertes, saisieSmtp } from './components/forge-alertes.js';
 import { SAUVEGARDE_VIDE, renderSauvegarde, saisieConfig, saisiePlafond } from './components/forge-sauvegarde.js';
 import { renderSparksSauvegardes, renderTravaux } from './components/forge-sauvegarde-gestion.js';
+import {
+  modaleRecuperation, signatureRecuperation, saisieRecuperation, modaleCleDeLecture, renderModaleRecuperation, renderClesDeLecture,
+  corpsRecuperation, renderZoneApercu as renderZoneApercuRecuperation,
+} from './components/forge-recuperation.js';
 import { SAUVEGARDE_INSTANTANES_VIDE, delaiDeSuivi, nomDuDernierInstantane, ETAPES_SAUVEGARDE } from './components/instantane-sauvegarde.js';
 import { PROPOSITIONS_FORGE_VIDE, renderPropositionsForge }
   from './components/forge-propositions.js';
@@ -769,6 +773,10 @@ function brancher() {
       // focus revient à CELLE qui l'a ouverte, retrouvée par son type (`brancherModale` ne sait chercher que
       // `[data-ouvre=<id>]`, et le premier venu ne serait pas le bon).
       const sauvegardeOuverte = etat.sauvegarde.modale?.type ?? null;
+      // SPK-166 : fermer la modale d'une récupération n'arrête PAS la récupération (un fil de la Forge la déroule) ; la liste, elle, est relue — l'écran montre ce que
+      // le service dit. La clé saisie n'est plus nulle part : la modale disparaît avec son état.
+      const recuperationFermee = etat.sauvegarde.modale?.type === 'recuperer' ? etat.sauvegarde.modale : null;
+      if (recuperationFermee) arreterSuiviRecuperation();
       etat.sauvegarde.modale = null;
       // SPK-58 : la facette Environnement suit le MÊME contrat, et l'oublier
       // ici RÉOUVRAIT la modale — MESURÉ par le parcours E2E du refus :
@@ -794,6 +802,14 @@ function brancher() {
       if (renomme) racine.querySelector(`[data-renomme-projet="${CSS.escape(renomme)}"]`)?.focus();
       if (sauvegardeOuverte) {
         racine.querySelector(`[data-sauvegarde-ouvre="${sauvegardeOuverte}"]`)?.focus();
+      }
+      if (recuperationFermee) {
+        // Le déclencheur est retrouvé par l'identité du Spark ; la porte du message de sortie n'est plus sur la page : le focus va au titre de la section (§14.3).
+        const declencheur = racine.querySelector(`[data-gestion-recuperer="${CSS.escape(recuperationFermee.spark_id)}"]`)
+          ?? racine.querySelector('#titre-sauvegarde-sparks');
+        declencheur?.focus();
+        // La récupération a pu GARDER une clé de lecture (la coche) : la section Clé la relit, avec l'inventaire — l'écran montre ce que le service dit.
+        if (recuperationFermee.etape !== 'choix') { chargerInventaire(); chargerTravaux({ silencieux: true }); chargerCles(); }
       }
     },
   });
@@ -6101,6 +6117,12 @@ function brancherSauvegardeSpark() {
     etat.sortie = null;
     peindre();
   });
+  // SPK-166 · la deuxième porte : un clic mène à l'onglet Sauvegarde, la modale ouverte sur ce Spark (elle s'ouvre quand l'inventaire est lu : le Spark détruit n'y figure que par lui).
+  racine.querySelector('[data-sortie-recuperer]')?.addEventListener('click', (evenement) => {
+    etat.recuperationEnAttente = { spark_id: evenement.currentTarget.dataset.sortieRecuperer, nom: etat.sortie?.nom ?? null };
+    etat.sortie = null;
+    location.hash = '#/forge/sauvegarde';
+  });
   racine.querySelector('[data-sauvegarde-verifie]')?.addEventListener('click', async () => {
     if (!nom) return;
     etat.sauvegardeSpark = { ...etat.sauvegardeSpark, occupe: true, issue: null, verification: null };
@@ -6139,6 +6161,7 @@ async function chargerSauvegarde() {
                         luA: new Date().toISOString().slice(11, 16),
                         inventaire: { statut: 'loading', donnees: null, erreur: null },
                         travaux: { statut: 'loading', donnees: null, erreur: null },
+                        cles: { statut: 'loading', donnees: null, erreur: null },
                         gestion: { purge: null, verifs: {}, ouverts: {} } };
   } catch (erreur) {
     etat.sauvegarde = { ...SAUVEGARDE_VIDE, status: 'error', error: erreur.message };
@@ -6150,6 +6173,7 @@ async function chargerSauvegarde() {
   if (etat.sauvegarde.status === 'ready' && etat.sauvegarde.cible?.state && etat.sauvegarde.cible.state !== 'non_configuree') {
     chargerInventaire();
     chargerTravaux();
+    chargerCles();
   }
 }
 
@@ -6165,11 +6189,14 @@ function fenetreSauvegarde() {
   return renderSauvegarde(s, {
     sparks: renderSparksSauvegardes(s.inventaire, s.gestion, { actif }),
     travaux: renderTravaux(s.travaux, { actif, issue: s.gestion?.travauxIssue ?? null }),
+    cles: renderClesDeLecture(s.cles, s.gestion?.retraitCle ?? null),
+    // SPK-166 : la modale de récupération et celle des clés de lecture sont composées à part ; il n'y en a jamais deux (§6.27).
+    ...(['recuperer', 'cle-lecture'].includes(s.modale?.type) ? { modale: renderModaleRecuperation(s.modale, s.cible) } : {}),
   });
 }
 
 /** Une relecture silencieuse ne repeint pas pendant qu'une saisie est ouverte (une modale, une confirmation de purge) : elle effacerait le mot de passe tapé. */
-const peutRepeindreLaSauvegarde = () => etat.route === 'sauvegarde' && !etat.sauvegarde.modale && !etat.sauvegarde.gestion?.purge;
+const peutRepeindreLaSauvegarde = () => etat.route === 'sauvegarde' && !etat.sauvegarde.modale && !etat.sauvegarde.gestion?.purge && !etat.sauvegarde.gestion?.retraitCle;
 
 /**
  * Relit le S3 (`POST /v1/backup/inventory`) — ou rend le cache quand la destination est désactivée. Une lecture qui échoue GARDE la dernière lecture
@@ -6197,6 +6224,22 @@ async function chargerInventaire() {
       donnees: (detail.last?.read_at ? detail.last : garde) ?? null,
       erreur: detail.message ?? `La Forge a répondu ${statut} sans donner de raison.` } };
   }
+  if (peutRepeindreLaSauvegarde()) peindre();
+  consommerLaRecuperationEnAttente();
+}
+
+/**
+ * La deuxième porte (le message de sortie d'une destruction) a mené ici : l'inventaire est lu, la modale s'ouvre sur le Spark demandé — ou l'écran DIT qu'il n'y est pas.
+ * Aucune modale ne s'ouvre sur un Spark que le service ne rend pas : l'écran ne devine rien.
+ */
+function consommerLaRecuperationEnAttente() {
+  const attente = etat.recuperationEnAttente;
+  if (!attente || etat.route !== 'sauvegarde' || etat.sauvegarde.inventaire?.statut === 'loading') return;
+  etat.recuperationEnAttente = null;
+  const forge = (etat.sauvegarde.inventaire?.donnees?.forges ?? []).find((f) => f.sparks.some((s) => s.spark_id === attente.spark_id && s.last));
+  if (forge && ouvrirRecuperation(attente.spark_id, forge.uid)) return;
+  etat.sauvegarde = { ...etat.sauvegarde, gestion: { ...etat.sauvegarde.gestion, issue: { ton: 'danger',
+    texte: `« ${attente.nom ?? 'Ce Spark'} » ne figure pas, avec une sauvegarde complète, dans ce que le S3 vient de dire : rien n’est ouvert. Relisez le S3, ou voyez la liste ci-dessous.` } } };
   if (peutRepeindreLaSauvegarde()) peindre();
 }
 
@@ -6241,7 +6284,188 @@ function suivreTravaux() {
 }
 
 /** Ouvre UNE modale (§6.27 : une seule à la fois). Elle part d'une saisie vide : rien n'est repris d'une fois à l'autre. */
+// --- SPK-166 · la récupération d'un Spark, et les clés de lecture (docs/DAT.md §67.11, §67.10 ; SPK-DS-59) ---------------------------------------------
+
+let minuterieRecuperation = null;
+const arreterSuiviRecuperation = () => { clearTimeout(minuterieRecuperation); minuterieRecuperation = null; };
+
+/** Lit les clés de lecture gardées : leur IDENTIFIANT seulement. Une lecture qui échoue garde la dernière lecture, et le dit. */
+async function chargerCles() {
+  const garde = etat.sauvegarde.cles?.donnees ?? null;
+  const { ok, statut, corps } = await appel('GET', '/v1/backup/read-keys');
+  if (etat.route !== 'sauvegarde') return;
+  etat.sauvegarde = { ...etat.sauvegarde, cles: ok ? { statut: 'ready', donnees: corps, erreur: null }
+    : { statut: 'error', donnees: garde, erreur: `Les clés de lecture n’ont pas pu être lues : ${refusDuService(corps, statut)}` } };
+  if (peutRepeindreLaSauvegarde()) peindre();
+}
+
+/** Le Spark et sa Forge, retrouvés dans l'inventaire LU — jamais depuis ce que le bouton affirme. */
+function sparkDeLaForge(sparkId, forgeUid) {
+  const forge = (etat.sauvegarde.inventaire?.donnees?.forges ?? []).find((f) => f.uid === forgeUid);
+  const spark = forge?.sparks.find((s) => s.spark_id === sparkId);
+  return forge && spark ? { forge, spark } : null;
+}
+
+/** Ouvre la modale de récupération sur ce Spark. Pour cette Forge, les contrôles se jouent à l'ouverture (une lecture, rien d'écrit) ; pour une autre, ils attendent la clé. */
+function ouvrirRecuperation(sparkId, forgeUid) {
+  const trouve = sparkDeLaForge(sparkId, forgeUid);
+  if (!trouve) return false;
+  arreterSuiviRecuperation();
+  etat.sauvegarde = { ...etat.sauvegarde, confirmeDesactivation: false, refusGeste: null,
+                      modale: modaleRecuperation({ ...trouve, clesGardees: etat.sauvegarde.cles?.donnees?.keys?.length ?? 0 }) };
+  peindre();
+  if (trouve.forge.own) controlerRecuperation();
+  return true;
+}
+
+/**
+ * La saisie d'un formulaire de récupération. Un nom égal à celui que le service a PROPOSÉ n'est pas « tapé » : il reste vide, et ne périme donc pas l'aperçu — le serveur
+ * propose le même.
+ */
+function lireLaSaisie(m, formulaire) {
+  const lu = saisieRecuperation(new FormData(formulaire));
+  return { lu, saisie: { snapshot: lu.snapshot, name: lu.name === (m.nomPropose ?? '') ? '' : lu.name, cle: lu.cle, garder: lu.garder } };
+}
+
+/** Ce que l'aperçu et l'engagement envoient : les mêmes champs, le serveur rejoue les mêmes contrôles. La clé saisie n'est écrite NULLE PART côté écran au-delà de la modale. */
+const demandeDeRecuperation = (m, extra = {}) => ({
+  spark_id: m.spark_id, ...(m.propre ? {} : { forge_uid: m.forge_uid }),
+  ...(m.saisie.snapshot ? { snapshot: m.saisie.snapshot } : {}), ...(m.saisie.name ? { name: m.saisie.name } : {}),
+  ...(m.saisie.cle ? { read_key: m.saisie.cle } : {}), ...extra });
+
+/**
+ * La saisie change : l'ENGAGEMENT et la zone des contrôles se mettent à jour SUR PLACE — sans repeindre, qui arracherait le champ en cours d'usage (§14.3). Un aperçu
+ * périmé n'offre pas l'engagement : le bouton se désactive à la frappe, sa raison s'écrit, et la zone dit que ses contrôles ne sont plus ceux de cette saisie.
+ */
+function majEngagementRecuperation() {
+  const m = etat.sauvegarde.modale;
+  if (m?.type !== 'recuperer' || m.etape !== 'choix') return;
+  const { desactivee, indication } = corpsRecuperation(m);
+  const bouton = racine.querySelector('dialog#sauvegarde [data-engage="sauvegarde"]');
+  if (bouton) {
+    bouton.disabled = desactivee || m.occupee;
+    if (indication) bouton.setAttribute('aria-describedby', 'sauvegarde-indication'); else bouton.removeAttribute('aria-describedby');
+  }
+  let note = racine.querySelector('#sauvegarde-indication');
+  if (indication && !note) {
+    note = document.createElement('p');
+    note.className = 'note';
+    note.id = 'sauvegarde-indication';
+    racine.querySelector('dialog#sauvegarde .modale__actions')?.before(note);
+  }
+  if (note) { if (indication) note.textContent = indication; else note.remove(); }
+  const zone = racine.querySelector('#recuperation-apercu');
+  if (zone) zone.outerHTML = renderZoneApercuRecuperation(m);
+}
+
+/** Rend le focus à un contrôle de la modale repeinte : `brancherModale` l'a mis sur le premier champ, et une repeinture ne doit pas déplacer ce qu'on était en train de faire (§14.3). */
+function repeindreModale(focus = null) {
+  peindre();
+  if (focus) racine.querySelector(focus)?.focus();
+}
+
+/**
+ * « Contrôler » : joue l'aperçu (`POST /v1/backup/recover/preview`) — une lecture, rien n'est écrit, pas même au journal. L'engagement n'est offert qu'à un aperçu `ok` POUR LA SAISIE COURANTE.
+ *
+ * @spec docs/BACKLOG.md#SPK-166 · docs/DAT.md §67.11 · docs/DESIGN_SYSTEM.md §9.9, §14.3
+ */
+async function controlerRecuperation() {
+  const m = etat.sauvegarde.modale;
+  if (m?.type !== 'recuperer' || m.etape !== 'choix') return;
+  const pour = signatureRecuperation(m);
+  m.apercu = { statut: 'loading', corps: null, erreur: null, pour: null };
+  repeindreModale('[data-recuperation-controler]');
+  const { ok, statut, corps } = await appel('POST', '/v1/backup/recover/preview', demandeDeRecuperation(m));
+  if (etat.sauvegarde.modale !== m || m.etape !== 'choix') return;
+  m.apercu = ok ? { statut: 'ready', corps, erreur: null, pour } : { statut: 'error', corps: null, erreur: refusDuService(corps, statut), pour: null };
+  // Le premier aperçu SANS nom tapé fixe la proposition du service ; les suivants ne la changent pas.
+  if (ok && !m.saisie.name && !m.nomPropose && corps?.plan?.name) m.nomPropose = corps.plan.name;
+  repeindreModale('[data-recuperation-controler]');
+}
+
+/** Relit le déroulé toutes les 1,5 s (`GET /v1/backup/recoveries/{id}`) jusqu'à ce qu'il ne soit plus `en_cours`, puis passe au rapport. Rien n'est deviné : l'étape est celle du service. */
+async function suivreRecuperation(id) {
+  arreterSuiviRecuperation();
+  const m = etat.sauvegarde.modale;
+  if (m?.type !== 'recuperer' || m.recup?.id !== id) return;
+  const { ok, corps } = await appel('GET', `/v1/backup/recoveries/${encodeURIComponent(id)}`);
+  if (etat.sauvegarde.modale !== m || m.recup?.id !== id) return;
+  if (ok && corps) {
+    const change = corps.step !== m.recup.step || corps.state !== m.recup.state;
+    m.recup = corps;
+    if (corps.state !== 'en_cours') {
+      m.etape = 'rapport';
+      repeindreModale('[data-annule-modale]');
+      chargerInventaire();
+      chargerCles();
+      return;
+    }
+    if (change) repeindreModale('[data-annule-modale]');
+  }
+  minuterieRecuperation = setTimeout(() => suivreRecuperation(id), 1500);
+}
+
+/**
+ * L'engagement : si les contrôles ne sont pas à jour (Entrée dans un champ qu'on vient de changer), il les JOUE — il ne récupère pas sur un aperçu d'une autre saisie.
+ * Sinon `POST /v1/backup/recover` : le serveur rejoue les contrôles et refuse ce que l'aperçu a refusé. Le mot de passe de la clé de lecture est lu du champ ici, jamais retenu.
+ */
+async function engagerRecuperation(formulaire) {
+  const m = etat.sauvegarde.modale;
+  const { lu, saisie } = lireLaSaisie(m, formulaire);
+  m.saisie = saisie;
+  const a = m.apercu;
+  if (!(a.statut === 'ready' && a.pour === signatureRecuperation(m) && a.corps?.ok)) return controlerRecuperation();
+  m.occupee = true;
+  m.refus = null;
+  repeindreModale();
+  const { ok, statut, corps } = await appel('POST', '/v1/backup/recover',
+    demandeDeRecuperation(m, lu.garder ? { keep_read_key: true, password: lu.password } : {}));
+  if (etat.sauvegarde.modale !== m) return;
+  m.occupee = false;
+  if (!ok) {
+    // Le refus du serveur, mot pour mot, DANS la modale ; la saisie reste. Un refus de CONTRÔLES (422) rend aussi ses lignes : l'écran montre ce qui a échoué.
+    m.refus = refusDuService(corps, statut);
+    const lignes = corps?.detail?.lines;
+    if (Array.isArray(lignes) && lignes.length) m.apercu = { statut: 'ready', erreur: null, pour: signatureRecuperation(m), corps: { ok: false, lines: lignes, plan: a.corps?.plan ?? {} } };
+    repeindreModale(statut === 403 ? '#recup-mot' : null);
+    return;
+  }
+  // La clé saisie a servi : elle n'est plus retenue (le fil de la Forge l'a, le temps du geste).
+  m.saisie = { ...m.saisie, cle: '' };
+  m.etape = 'deroule';
+  m.recup = { id: corps.id, state: 'en_cours', step: null };
+  repeindreModale('[data-annule-modale]');
+  suivreRecuperation(corps.id);
+}
+
+async function ajouterCleDeLecture(formulaire) {
+  const m = etat.sauvegarde.modale;
+  const donnees = new FormData(formulaire);
+  const cle = String(donnees.get('read_key') ?? '').trim();
+  m.saisie = { cle };
+  m.occupee = true;
+  m.refus = null;
+  repeindreModale();
+  const { ok, statut, corps } = await appel('POST', '/v1/backup/read-keys', { key: cle, password: String(donnees.get('password') ?? '') });
+  if (etat.sauvegarde.modale !== m) return;
+  if (!ok) {
+    m.occupee = false;
+    m.refus = refusDuService(corps, statut);
+    repeindreModale(statut === 403 ? '#cle-lecture-mot' : null);
+    return;
+  }
+  etat.sauvegarde = { ...etat.sauvegarde, modale: null };
+  peindre();
+  racine.querySelector('[data-sauvegarde-ouvre="cle-lecture"]')?.focus();
+  await chargerCles();
+}
+
 function ouvrirModaleSauvegarde(type) {
+  if (type === 'cle-lecture') {
+    etat.sauvegarde = { ...etat.sauvegarde, confirmeDesactivation: false, refusGeste: null, modale: modaleCleDeLecture() };
+    peindre();
+    return;
+  }
   etat.sauvegarde = { ...etat.sauvegarde, confirmeDesactivation: false, refusGeste: null,
                       modale: { type, etape: 'saisie', saisie: null, refus: null, rapport: null, occupee: false,
                                 cle: null, motDePasse: null } };
@@ -6265,6 +6489,9 @@ function refusSauvegarde(corps, statut) {
 async function soumettreSauvegarde(formulaire) {
   const modale = etat.sauvegarde.modale;
   if (!modale) return;
+  // SPK-166 : la récupération et l'ajout d'une clé de lecture ont leurs propres engagements (`forge-recuperation.js`).
+  if (modale.type === 'recuperer') return engagerRecuperation(formulaire);
+  if (modale.type === 'cle-lecture') return ajouterCleDeLecture(formulaire);
   const donnees = new FormData(formulaire);
   const mot = String(donnees.get('password') ?? '') || modale.motDePasse || '';
   const poser = (extra) => { etat.sauvegarde = { ...etat.sauvegarde, modale: { ...modale, ...extra } }; };
@@ -6354,6 +6581,47 @@ const poserVerif = (nom, extra) => poserGestion({ verifs: { ...etat.sauvegarde.g
  */
 function brancherGestionSauvegarde() {
   racine.querySelector('[data-gestion-inventaire]')?.addEventListener('click', () => { chargerInventaire(); });
+  // SPK-166 : « Récupérer » — la première porte ; le bandeau (la troisième) amène au premier Spark absent ; les clés de lecture se retirent dans le flux, avec le mot de passe.
+  for (const bouton of racine.querySelectorAll('[data-gestion-recuperer]')) {
+    bouton.addEventListener('click', () => { ouvrirRecuperation(bouton.dataset.gestionRecuperer, bouton.dataset.forge); });
+  }
+  racine.querySelector('[data-gestion-vers-absents]')?.addEventListener('click', () => {
+    const premier = (etat.sauvegarde.inventaire?.donnees?.forges ?? []).flatMap((f) => f.sparks).find((s) => !s.present && s.last);
+    const bouton = premier ? racine.querySelector(`[data-gestion-recuperer="${CSS.escape(premier.spark_id)}"]`) : null;
+    bouton?.scrollIntoView({ block: 'center' });
+    bouton?.focus();
+  });
+  for (const bouton of racine.querySelectorAll('[data-cle-retirer]')) {
+    bouton.addEventListener('click', () => {
+      poserGestion({ retraitCle: { id: bouton.dataset.cleRetirer, refus: null, occupee: false } });
+      peindre();
+      racine.querySelector('#retrait-mot')?.focus();
+    });
+  }
+  racine.querySelector('[data-cle-retrait-annule]')?.addEventListener('click', () => {
+    const id = etat.sauvegarde.gestion.retraitCle?.id;
+    poserGestion({ retraitCle: null });
+    peindre();
+    racine.querySelector(`[data-cle-retirer="${CSS.escape(id ?? '')}"]`)?.focus();
+  });
+  racine.querySelector('[data-cle-retrait-confirme]')?.addEventListener('click', async () => {
+    const retrait = etat.sauvegarde.gestion.retraitCle;
+    if (!retrait) return;
+    const motDePasse = racine.querySelector('[data-mot-retrait]')?.value ?? '';
+    poserGestion({ retraitCle: { ...retrait, occupee: true, refus: null } });
+    peindre();
+    const { ok, statut, corps } = await appel('DELETE', `/v1/backup/read-keys/${encodeURIComponent(retrait.id)}`, { password: motDePasse });
+    if (etat.route !== 'sauvegarde') return;
+    if (!ok) {
+      poserGestion({ retraitCle: { ...retrait, occupee: false, refus: refusDuService(corps, statut) } });
+      peindre();
+      racine.querySelector('#retrait-mot')?.focus();
+      return;
+    }
+    poserGestion({ retraitCle: null });
+    await chargerCles();
+    racine.querySelector('[data-sauvegarde-ouvre="cle-lecture"]')?.focus();
+  });
   for (const details of racine.querySelectorAll('[data-gestion-details]')) {
     // `toggle` ne remonte pas, et ne repeint pas : on retient l'état pour qu'une repeinture ne referme pas ce qu'on lisait.
     details.addEventListener('toggle', () => {
@@ -6479,6 +6747,23 @@ function brancherSauvegarde() {
     formulaire.addEventListener('input', () => {
       const m = etat.sauvegarde.modale;
       if (m?.type === 'configurer' && m.etape === 'saisie') m.saisie = saisieConfig(new FormData(formulaire));
+      // SPK-166 : la saisie d'une récupération est retenue SANS repeindre (repeindre arracherait le champ en cours d'usage) ; le mot de passe, jamais.
+      if (m?.type === 'recuperer' && m.etape === 'choix') { m.saisie = lireLaSaisie(m, formulaire).saisie; majEngagementRecuperation(); }
+      if (m?.type === 'cle-lecture') m.saisie = { cle: String(new FormData(formulaire).get('read_key') ?? '') };
+    });
+    formulaire.addEventListener('change', (evenement) => {
+      const m = etat.sauvegarde.modale;
+      if (m?.type !== 'recuperer' || m.etape !== 'choix') return;
+      m.saisie = lireLaSaisie(m, formulaire).saisie;
+      // Choisir un instantané relance les contrôles : ils disent ce qu'il laisse sur le S3 — une lecture, rien d'écrit.
+      if (evenement.target?.name === 'snapshot') controlerRecuperation();
+      // La case fait apparaître (ou disparaître) le mot de passe : la modale se repeint, et le focus reste sur la case.
+      else if (evenement.target?.name === 'keep_read_key') repeindreModale('#recup-garder');
+    });
+    racine.querySelector('[data-recuperation-controler]')?.addEventListener('click', () => {
+      const m = etat.sauvegarde.modale;
+      if (m?.type === 'recuperer') m.saisie = lireLaSaisie(m, formulaire).saisie;
+      controlerRecuperation();
     });
     formulaire.addEventListener('submit', (evenement) => {
       evenement.preventDefault();

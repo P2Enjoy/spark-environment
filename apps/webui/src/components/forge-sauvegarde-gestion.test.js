@@ -130,10 +130,45 @@ test('le bandeau compte les Sparks sauvegardés qui ne sont pas sur cette Forge,
   const un = renderSparksSauvegardes(inventaire([crm()], { donnees: { ...inventaire().donnees, missing_here: 1 } }));
   assert.match(un, /1 Spark sauvegardé n’est pas sur cette Forge\./);
   assert.match(un, /role="status"/);
-  assert.match(un, /La console ne sait pas encore les récupérer/);
+  assert.doesNotMatch(un, /ne sait pas encore/, 'le geste existe : le bandeau ne promet plus rien, il offre');
   const trois = renderSparksSauvegardes(inventaire([crm()], { donnees: { ...inventaire().donnees, missing_here: 3 } }));
   assert.match(trois, /3 Sparks sauvegardés ne sont pas sur cette Forge\./);
   assert.doesNotMatch(renderSparksSauvegardes(inventaire()), /ne sont pas sur cette Forge|n’est pas sur cette Forge/);
+});
+
+// --- la récupération : les trois portes ------------------------------------------------------------------------------------------------
+
+test('chaque Spark qui a une sauvegarde complète porte « Récupérer » — et « Récupérer une copie » s\'il est déjà là : le bouton dit ce qui se passe', () => {
+  const absent = crm({ name: 'archive', spark_id: 'S2', present: false });
+  const html = renderSparksSauvegardes(inventaire([crm(), absent]));
+  assert.match(html, /<button[^>]*data-gestion-recuperer="S1"[^>]*data-forge="uid-ici"[^>]*>Récupérer une copie<\/button>/);
+  assert.match(html, /<button[^>]*data-gestion-recuperer="S2"[^>]*data-forge="uid-ici"[^>]*>Récupérer<\/button>/);
+  assert.match(html, /aria-label="Récupérer « archive » depuis sa dernière sauvegarde"/, 'le nom accessible nomme le Spark');
+});
+
+test('un Spark sans sauvegarde COMPLÈTE n\'offre rien à récupérer : jamais une commande morte (§1.4)', () => {
+  const html = renderSparksSauvegardes(inventaire([crm({ last: null, generations: [generation('g1', { complete: false, incomplete_cause: 'manifeste' })] })]));
+  assert.doesNotMatch(html, /data-gestion-recuperer/);
+});
+
+test('une AUTRE Forge offre aussi « Récupérer » : la clé se demande dans la modale — et la phrase qui dit pourquoi on ne purge pas reste', () => {
+  const autre = { uid: 'uid-autre', hostname: 'la-voisine', own: false, sparks: [crm({ name: 'api', spark_id: 'S9', present: false, coverage: null })] };
+  const html = renderSparksSauvegardes({ statut: 'ready', erreur: null, donnees: { read_at: '2026-11-28T11:00:00Z', missing_here: 1, totals: { generations: 2, bytes: 10 * MIO }, forges: [autre] } });
+  assert.match(html, /data-gestion-recuperer="S9"[^>]*data-forge="uid-autre"/);
+  assert.match(html, /une Forge ne purge que ses propres sauvegardes/);
+});
+
+test('le bandeau OFFRE de voir les Sparks absents (le focus ira au premier « Récupérer ») ; sans Spark absent à récupérer, pas de bouton', () => {
+  const absent = crm({ name: 'archive', spark_id: 'S2', present: false });
+  const avec = renderSparksSauvegardes(inventaire([crm(), absent], { donnees: { ...inventaire([crm(), absent]).donnees, missing_here: 1 } }));
+  assert.match(avec, /<button[^>]*data-gestion-vers-absents[^>]*>Voir les Sparks absents<\/button>/);
+  const sans = renderSparksSauvegardes(inventaire([crm()], { donnees: { ...inventaire().donnees, missing_here: 0 } }));
+  assert.doesNotMatch(sans, /data-gestion-vers-absents/);
+});
+
+test('un geste occupé (une purge ou une vérification en cours) désactive « Récupérer » sans le faire disparaître', () => {
+  const html = renderSparksSauvegardes(inventaire(), { ...GESTION_VIDE, purge: { spark_id: 'S1', nom: 'crm', generation: null, frappe: '', refus: null, occupee: true } });
+  assert.match(html, /data-gestion-recuperer="S1"[^>]*disabled/);
 });
 
 test('les noms et les identifiants lus du S3 sont échappés', () => {

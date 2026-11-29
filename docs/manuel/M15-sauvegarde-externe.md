@@ -8,8 +8,8 @@ l'envoi par la Forge : le fournisseur n'en lit rien.
 > du compte, la clé qui chiffre les archives) et **gère les sauvegardes** : il liste ce que le S3 porte, les vérifie, les purge. **Dès que la destination
 > est saine** (clé confirmée), la Forge sauvegarde **d'office** : un instantané — le vôtre, ou celui du SLA — déclenche, après 10 minutes sans nouvel
 > instantané, un export chiffré du Spark ; chaque instantané dit s'il est sauvegardé ([M9](M9-instantanes.md)), et la confirmation de suppression d'un Spark
-> le dit avant de détruire ([M10](M10-supprimer.md)). Une destination configurée mais **non finalisée** n'envoie rien. **Ce que la console ne sait pas encore faire :
-> récupérer un Spark** depuis une sauvegarde — elle les conserve, les compte et les vérifie, elle ne les restaure pas.
+> le dit avant de détruire ([M10](M10-supprimer.md)). Une destination configurée mais **non finalisée** n'envoie rien. **Elle récupère aussi un Spark** depuis une sauvegarde — détruit, ou venu d'une
+> autre Forge du même bucket — : voir « Récupérer un Spark » plus bas. **Ce qu'elle ne fait pas encore** : rétablir les modes CPU à cœurs attribués, et se prouver sur un S3 et une Forge réels.
 
 ## Ce qu'il vous faut
 
@@ -126,8 +126,12 @@ L'onglet relit le S3 **à chaque ouverture** (le bouton « Relire le S3 » le re
 - au dépliant : **chaque génération**, avec les **anciennes générations conservées** — celles qui portent seules un instantané que la dernière n'a plus — et ce qu'elles
   portent seules. Une génération **sans manifeste** est dite *incomplète* et n'est jamais comptée : sans lui, elle n'existe pas.
 
-Un **bandeau** — *« N Sparks sauvegardés ne sont pas sur cette Forge »* — compte ceux qui n'ont plus de Spark ici. Leurs sauvegardes **restent sur la destination** ; la console ne sait
-**pas encore les récupérer**. Les Sparks d'**une autre Forge** se lisent, ils ne se modifient pas depuis celle-ci : **une Forge ne purge que ses propres sauvegardes**.
+Un **bandeau** — *« N Sparks sauvegardés ne sont pas sur cette Forge »* — compte ceux qui n'ont plus de Spark ici. Leurs sauvegardes **restent sur la destination** : *Voir les Sparks absents* amène au premier
+*Récupérer*. Les Sparks d'**une autre Forge** se lisent et se **récupèrent** (avec la clé de cette Forge-là), ils ne se modifient pas depuis celle-ci : **une Forge ne purge que ses propres sauvegardes**.
+
+Les gestes d'un Spark qui a une sauvegarde **complète** :
+
+- **Récupérer** (ou **Récupérer une copie** s'il est déjà là) — voir « Récupérer un Spark » ci-dessous. Un Spark qui n'a **aucune sauvegarde complète** n'offre pas ce geste : il n'y a rien à récupérer.
 
 Les gestes d'un Spark d'ici :
 
@@ -159,6 +163,43 @@ La section se relit toute seule tant qu'un travail court.
 La destination (sans la clé secrète, qui ne s'affiche jamais) et le **plafond de débit** : un nombre de Mbit/s au-delà duquel l'envoi ne va pas (0 : illimité). Il vaut dès la sauvegarde suivante ;
 régler un plafond est journalisé, mais **ne notifie personne** : il ne change ni vers où partent les disques ni leur sécurité.
 
+## Récupérer un Spark
+
+Trois portes mènent à **la même fenêtre** : le bouton **Récupérer** d'un Spark dans *Sparks sauvegardés* ; le **message qui s'affiche après la destruction** d'un Spark (*Récupérer ce Spark*, un clic) ; le **bandeau** (*Voir les Sparks absents*).
+
+![La fenêtre de récupération : le choix, puis les onze contrôles](images/m15-recuperation-controles.jpg)
+
+La fenêtre enchaîne **trois étapes** sans en ouvrir une autre :
+
+1. **Choix et contrôles.** Pour un Spark de cette Forge, les contrôles se jouent **à l'ouverture** : **ils lisent le S3 et ne l'écrivent jamais**, pas même au journal. Onze lignes, chacune avec son verdict en toutes lettres : la destination, **la clé**, le manifeste, les versions,
+   l'instantané choisi, le nom, l'identité, **l'admission** (les ressources de la fiche doivent tenir dans ce qui reste : un Spark trop gros est refusé, jamais écourté), l'adresse, l'espace de travail, et **ce que la fiche rétablira à l'extérieur** — routes, ports, réseaux — avec **chaque conflit nommé**
+   (« le domaine … est déjà routé vers le Spark … »). Vous choisissez **l'état au moment de la sauvegarde** ou **un instantané** : la copie est alors ramenée à lui, et la fenêtre dit **ce qu'il laisse sur le S3** (les plus récents n'y sont pas) avant le geste. Le nom proposé est celui de la sauvegarde s'il est libre, sinon
+   « nom-recupere » ; vous pouvez le changer. **Changer la saisie périme les contrôles** : le bouton *Récupérer* se désactive et dit pourquoi, jusqu'à *Relancer les contrôles*. Un contrôle qui échoue le garde désactivé : **c'est le serveur qui refuse**, l'écran n'est qu'une aide.
+2. **Déroulé.** La récupération court en arrière-plan — un import se compte en Gio. Les étapes se disent en toutes lettres (contrôles, registre, import, instantanés, fiche) ; **aucun pourcentage n'est annoncé** : le disque est importé d'un flux dont la taille n'est pas connue d'avance. **Fermer la fenêtre ne l'arrête pas** ; le Spark apparaît dans la liste quand elle est finie.
+3. **Rapport.** Ligne par ligne : ce qui est **rétabli** (clés SSH, environnement dont les secrets sont **rechiffrés avec le coffre de cette Forge**, notes, projets, sondes, SLA, réseaux privés, routes, ports, protection), ce qui est **en conflit** (nommé, jamais écrasé : un autre Spark garde son domaine ou son port, un réseau absent n'est jamais créé)
+   et ce qui n'a pas pu être appliqué (une route que Caddy refuse reste enregistrée, « non appliquée »). **Le Spark est rendu arrêté** : le démarrer est un geste ordinaire, une fois le rapport lu. Il reprend **son identité d'origine** quand elle est libre — ses sauvegardes redeviennent son historique, ses instantanés retrouvent leurs coches —,
+   sinon c'est une **copie** (identité neuve, sans coche, adresse d'`eth0` du registre). Si la récupération échoue, la cause est dite telle quelle, le Spark à moitié récupéré **reste en erreur** (supprimez-le, puis relancez) et le S3 n'a pas été modifié.
+
+![Le rapport de la récupération](images/m15-recuperation-rapport.jpg)
+
+**Une récupération ne modifie jamais le S3**, et ne se lance pas pendant une sauvegarde ou une vérification en profondeur (le lien et le disque sont tenus). Elle est **journalisée et notifiée** (elle rend les clés SSH de la fiche).
+
+### Depuis une autre Forge : la clé
+
+Une sauvegarde faite par **une autre Forge** du même bucket — le cas d'une Forge perdue, remplacée par une neuve — ne s'ouvre qu'avec **la clé de sauvegarde de cette Forge-là**, celle que vous avez gardée **ailleurs** (§ « La clé de sauvegarde »). La fenêtre la demande dans un champ à chasse fixe, sur plusieurs lignes pour qu'on puisse la relire entière.
+
+![Récupérer depuis une autre Forge : la clé, la case « Garder comme clé de lecture », les contrôles](images/m15-recuperation-autre-forge.jpg)
+
+- **La clé est vérifiée avant toute lecture** : la Forge la compare à ce que le bucket porte, et refuse **sans rien télécharger d'autre** une clé mal formée, une clé qui n'est celle d'aucune archive du bucket, ou une clé (la vôtre, par exemple) qui n'ouvre pas ce manifeste. Le message **ne cite jamais ce que vous avez tapé**.
+- **La clé saisie n'est écrite nulle part** : ni au registre, ni au journal, ni dans le rapport. Elle vit le temps du geste.
+- **La garder** (*Garder comme clé de lecture*) est une **coche explicite** qui demande **le mot de passe de la sauvegarde** : chiffrée avec le coffre de la Forge, elle ouvre ensuite les archives de l'autre Forge **sans être retapée**. Cette coche est **journalisée et notifiée** : qui détient cette clé lit tout ce que l'autre Forge a sauvegardé. Rien n'est gardé si la clé ne passe pas les contrôles.
+  Les clés gardées se lisent dans la section *Clé de sauvegarde* — **par leur identifiant, jamais la clé** — avec **Retirer** (confirmation dans la page, mot de passe) et **Ajouter une clé de lecture** (sans récupérer).
+
+![Les clés de lecture, dans la section Clé de sauvegarde](images/m15-cles-de-lecture.jpg)
+
+**Ce que la récupération ne rétablit pas, et ce qu'elle ne prouve pas.** Les Sparks en mode CPU à **cœurs attribués** (`dedicated`, `shared-pinned`) sont refusés. L'état applicatif est celui d'un arrêt brutal. Un Spark récupéré depuis une autre Forge est **non sauvegardé** dans cette Forge jusqu'à sa première sauvegarde ici. **Elle n'a pas été éprouvée sur un Incus réel** : le retrait de la MAC d'une copie,
+l'import d'un export de plusieurs Gio et le retour au bout du compte d'un fichier écrit avant l'instantané restent à prouver sur la Forge.
+
 ## Les gestes
 
 Chacun demande le mot de passe de la sauvegarde.
@@ -171,6 +212,9 @@ Chacun demande le mot de passe de la sauvegarde.
   ressaisit.
 - **Désactiver** — une confirmation dans la page nomme la conséquence, puis le mot de passe. Journalisé et **notifié**.
 - **Réactiver** — la destination est **revérifiée** avant d'être rétablie.
+- **Garder / Ajouter / Retirer une clé de lecture** — le mot de passe est demandé (voir « Depuis une autre Forge : la clé »).
+
+Récupérer, lui, **n'en demande pas** : il n'écrit jamais sur le S3 et ne montre aucune clé ; seule la coche *Garder comme clé de lecture* en exige un.
 
 ## Ce qui est garanti, et ce qui ne l'est pas
 

@@ -64,7 +64,9 @@ def test_le_seed_montre_chaque_marque_par_les_vrais_chemins_et_garde_la_sauvegar
     minio = s3.demarrer("spk164-pytest-seed")
     try:
         assert s3.vivant(minio)
-        compte = seed_module.run(config, s3_url=minio.url, s3_acces=s3.ADMIN[0], s3_secret=s3.ADMIN[1])
+        autre: dict = {}
+        compte = seed_module.run(config, s3_url=minio.url, s3_acces=s3.ADMIN[0], s3_secret=s3.ADMIN[1], autre_forge=autre)
+        assert compte["autre_forge"] == 1 and autre["spark"] == "heritage" and autre["cle"], "SPK-166 : la seconde Forge de démonstration vit, et rend sa clé jetable"
         assert compte["sauvegardes"] >= 5, "crm-production (trois générations), un autre Spark que la finalisation a fait sauvegarder, et archive-ete"
         client = TestClient(create_app(config))
 
@@ -87,7 +89,9 @@ def test_le_seed_montre_chaque_marque_par_les_vrais_chemins_et_garde_la_sauvegar
         inv = client.post("/v1/backup/inventory")
         assert inv.status_code == 200, inv.text
         inventaire = inv.json()
-        assert inventaire["missing_here"] == 1, "archive-ete : détruit, mais sauvegardé"
+        assert inventaire["missing_here"] == 2, "archive-ete : détruit, mais sauvegardé — et « heritage », sauvegardé par une AUTRE Forge (SPK-166)"
+        voisine = next(f for f in inventaire["forges"] if not f["own"])
+        assert voisine["hostname"] == "forge-voisine" and [s["name"] for s in voisine["sparks"]] == ["heritage"] and voisine["uid"] == autre["forge_uid"]
         crm_inv = next(s for f in inventaire["forges"] if f["own"] for s in f["sparks"] if s["name"] == "crm-production")
         conservees = [g for g in crm_inv["generations"] if g["kept"]]
         assert len(conservees) == 1 and conservees[0]["carries_alone"] == ["point-intermediaire"], "l'ancienne génération est seule à porter l'instantané détruit"

@@ -453,6 +453,50 @@
         "tags": [
           "sauvegarde externe"
         ]
+      },
+      "post": {
+        "description": "Garde une clé de lecture sans récupérer (SPK-166, §67.10, section *Clé*). Gardé par le mot de passe de la sauvegarde (`403` d'abord) ; la clé doit être bien formée et\npasser `cles/<id>.verif` (`422`) ; `409` si la destination n'est pas active. `backup.read_key` : journalisé et notifié. La réponse ne porte que l'identifiant — jamais la clé.",
+        "operationId": "add_backup_read_key_v1_backup_read_keys_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Add Backup Read Key V1 Backup Read Keys Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Backup Read Key",
+        "tags": [
+          "sauvegarde externe"
+        ]
       }
     },
     "/v1/backup/read-keys/{ident}": {
