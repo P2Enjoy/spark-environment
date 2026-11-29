@@ -5777,7 +5777,7 @@ précis où l'on prépare.
   Consigné en OP-15 et au §40.6 du DAT. Tant qu'elle n'est pas appliquée, le dossier des
   Sparks déjà amorcés dira « système non relevé » jusqu'à leur amorçage suivant.
 
-### [~] SPK-82 · L'amorçage rend la cellule JOIGNABLE, pas seulement équipée
+### [x] SPK-82 · L'amorçage rend la cellule JOIGNABLE, pas seulement équipée
 
 Demandé par le responsable le 2026-09-02, après l'amorçage réel de `ubuntu-demo`
 (SPK-76) : « l'amorçage devrait aussi pousser la clef publique courante de la
@@ -5812,8 +5812,8 @@ l'écran le confirme sur une cellule que nul n'atteint.
 - Cas à traiter, et à ne pas deviner : la console peut n'avoir **aucune** clé —
   un serveur local n'en emploie pas, un agent muet n'en déclare pas. L'écran le
   DIT alors, au lieu de laisser croire que la cellule sera joignable.
-**Livrée et ÉPROUVÉE SUR FORGE RÉELLE le 2026-09-02. Reste `[~]` pour un seul
-point, nommé plus bas.**
+**Livrée et ÉPROUVÉE SUR FORGE RÉELLE le 2026-09-02 ; gardée par une épreuve
+automatique sur la machine virtuelle du banc depuis le 2026-11-29 : `[x]`.**
 
 - Cycle complet mesuré sur `ubuntu-demo` : après amorçage, `ssh -J` **aboutit**
   (Ubuntu 24.04.4, Docker 29.7.2) ; la révocation depuis l'onglet Clés rend
@@ -5824,12 +5824,16 @@ point, nommé plus bas.**
   amorçage rejoué après révocation n'accordait donc rien. La console cherche
   désormais la clé par son **empreinte** avant d'écrire — se fier au code ou au
   texte d'un refus aurait répété le défaut corrigé au §42.9.9 le même jour.
-- **Ce qui manque pour `[x]`** : l'octroi vit dans le SPA, que le harnais de
-  preuves n'atteint pas. Il est prouvé sur matériel réel, deux fois, et **non
-  gardé par un test automatique**. La pile de développement ne peut pas
-  l'éprouver telle quelle : son serveur `local` n'emploie aucune clé SSH, donc le
-  chemin heureux n'y existe pas. Une instrumentation de test — au sens du §15 —
-  est à prévoir.
+- **Garde automatique faite le 2026-11-29** (épreuve `spk82-amorcage-joignable`, console branchée sur la machine virtuelle du
+  banc — la vraie clé du poste identifiée par le tunnel, sans le doublon de la pile —, Incus réel, `sshd` réel de la cellule) :
+  avant d'engager, l'écran dit QUELLE clé sera accordée, qu'elle entre au registre et qu'elle restera révocable ; le compte rendu
+  dit « Clé console-… accordée à ce Spark » ; **la commande SSH affichée par la console, jouée depuis le poste par le rebond de
+  l'inventaire, ABOUTIT** (`JOIGNABLE`, code 0) ; la clé est visible et révocable dans l'onglet Clés (donc passée par le
+  REGISTRE : une clé posée directement dans la cellule ne s'y verrait pas) ; une fois révoquée, la MÊME commande est refusée
+  (`Permission denied (publickey)`) ; le relevé dit « aucune clé n'est accordée à ce Spark : personne ne peut s'y connecter » —
+  la cellule sans clé n'est plus dite « en place » ; **un nouvel amorçage rétablit l'accès** (la clé est retrouvée par son
+  empreinte, puis réaccordée). Captures `spk82-vm-*` observées. Tout le DoD est tenu, et le dernier point nommé — la garde
+  automatique du chemin heureux — l'est par la machine, pas par un doublon.
 
 - DoD : après un amorçage sur une Forge réelle, `ssh <spark>` par rebond
   **aboutit** depuis le poste qui a lancé l'amorçage — prouvé par une connexion

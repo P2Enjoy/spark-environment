@@ -41,7 +41,7 @@ export default async function jouer({ console: url, verdict, ssh, api, jusqua })
     // --- 1. Les trois notes, vides : l'état qui doit appeler à écrire ---------------------------------------------------------------------------------------
     await onglet('Notes');
     await page.waitForSelector('[data-note-carte]', { timeout: 30000 });
-    await page.waitForFunction(() => !document.body.innerText.includes('Lecture des notes'), { timeout: 30000 });
+    await page.waitForFunction(() => !document.body.innerText.includes('Lecture des notes'), undefined, { timeout: 30000 });
     verdict('SPK-104 : les trois notes se présentent, chacune avec son chemin dans la cellule', await page.locator('[data-note-carte]').count() === 3
       && (await page.textContent('body')).includes('/etc/spark/notes/README.md'), `${await page.locator('[data-note-carte]').count()} cartes`);
     await capturer(page, 'spk136-vm-notes-vides', { hauteur: 1600 });
@@ -71,7 +71,7 @@ export default async function jouer({ console: url, verdict, ssh, api, jusqua })
     verdict('à 390 px la proposition ne déborde pas de la page', !(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1)), '390 px');
     await page.setViewportSize({ width: 1440, height: 1600 });
     await page.click('[data-note-accepter="readme"]');
-    await page.waitForFunction(() => !document.querySelector('[data-proposition="readme"]'), { timeout: 30000 });
+    await page.waitForFunction(() => !document.querySelector('[data-proposition="readme"]'), undefined, { timeout: 30000 });
     const apres = lire(NOTE);
     const registre = JSON.stringify(api('GET', `/v1/sparks/${SPARK}/notes`));
     verdict('SPK-105 : accepter écrit la version proposée dans la note (cellule et registre)', apres.includes('surtout pas la production') && registre.includes('canal #astreinte'),
@@ -104,9 +104,9 @@ export default async function jouer({ console: url, verdict, ssh, api, jusqua })
 
     await page.click('[data-sugg-valeur="variables"][data-ligne="5"]');
     await page.keyboard.type(VALEUR_DEMANDEE);
-    await page.waitForFunction(() => !document.querySelector('[data-sugg-appliquer="variables"]').disabled, { timeout: 15000 });
+    await page.waitForFunction(() => !document.querySelector('[data-sugg-appliquer="variables"]').disabled, undefined, { timeout: 15000 });
     await page.click('[data-sugg-appliquer="variables"]');
-    await page.waitForFunction(() => !document.querySelector('[data-sugg-appliquer]') && /Proposition appliquée/.test(document.body.innerText), { timeout: 30000 });
+    await page.waitForFunction(() => !document.querySelector('[data-sugg-appliquer]') && /Proposition appliquée/.test(document.body.innerText), undefined, { timeout: 30000 });
     await capturer(page, 'spk136-vm-proposition-appliquee', { hauteur: 1500 });
 
     const env = api('GET', `/v1/sparks/${SPARK}/env`).env ?? [];

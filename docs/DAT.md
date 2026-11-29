@@ -9814,7 +9814,8 @@ six captures `e2e/captures/spk1{35,39,40,41}-vm-*.jpg` sont observées.
 
 **Les épreuves du banc** (`e2e/forge-vm/epreuves/`), chacune jouée contre la console
 branchée sur la machine : `spk135-debit`, `spk139-141-routes`, `spk140-alertes`,
-`spk142-reseau`, `spk146-memoire`, `spk152-plafond`, `spk136-notes-propositions` (les notes et
+`spk142-reseau`, `spk146-memoire`, `spk152-plafond`, `spk82-amorcage-joignable` (la commande SSH affichée aboutit, la
+révocation la refuse, un nouvel amorçage la rétablit), `spk136-notes-propositions` (les notes et
 les propositions `.?` posées par un « agent » dans une vraie cellule), `spk160-export` (mesures et
 séquence d'export), `spk166-recuperation` (le parcours du §67.15 sur un Incus réel), et,
 depuis le 2026-11-29, `spk173-179-liste-routes` (la liste, ses anneaux et son total face
@@ -14194,6 +14195,12 @@ dérobée :
   la preuve mesurerait alors le doublon au lieu du produit ;
 - **elle n'écrit rien** au registre elle-même. L'octroi reste celui du produit,
   par le même chemin qu'en exploitation — c'est précisément ce qu'on veut garder.
+
+**La chaîne complète est aussi jouée sans doublon, depuis le 2026-11-29** : l'épreuve `spk82-amorcage-joignable` du banc (§51.6) branche la console
+sur la machine virtuelle, qui identifie la **vraie** clé du poste par le tunnel (`SPARK_EPREUVE` n'y est pas posée), amorce une cellule réelle,
+joue la commande SSH que la console affiche — par son rebond — et constate qu'elle aboutit, que la révocation depuis l'onglet Clés la fait
+refuser (`Permission denied (publickey)`), que le relevé dit « personne ne peut s'y connecter », et qu'un nouvel amorçage rétablit l'accès.
+Le doublon reste ce qui garde le chemin heureux sur la pile de développement, qui n'a pas de clé.
 
 ### 53.4 Les deux réglages d'installation deviennent des arguments
 
