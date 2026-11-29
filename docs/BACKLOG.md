@@ -10959,7 +10959,7 @@ qu'un export optimisé ZFS ne répète pas les blocs partagés avec les instanta
   s'affichait « sans manifeste » (cause propre `export`) ; un registre qui tient pour valide ce que le S3 n'a plus n'était pas contredit en texte ; le message « Purge faite » vivait sous le bloc du Spark purgé, qui disparaît (désormais en haut de la section).
   **Ce que `[x]` ne couvre pas** : « Récupérer » (SPK-166) ; la lecture d'un gros bucket et le coût d'une vérification en profondeur sur un S3 réel (non mesurés) ; « Réessayer maintenant » est prouvé par l'API et le composant, pas par le parcours.
 
-### [ ] SPK-166 · Récupérer un Spark depuis la sauvegarde externe
+### [~] SPK-166 · Récupérer un Spark depuis la sauvegarde externe
 
 - Spécification : `docs/DAT.md` §67.11, §67.4 (clés de lecture), §14.2 · `docs/DAT.md`
   §35 (protection) · `docs/CONTINGENCE.md` (à étendre).
@@ -10986,6 +10986,11 @@ qu'un export optimisé ZFS ne répète pas les blocs partagés avec les instanta
   SPK-160, action humaine, feu vert écrit) ; `CONTINGENCE.md`, manuel, README, changelog ;
   **le lot clos** : `[x]` seulement après la preuve contre le S3 réel du propriétaire
   (action humaine).
+- **Découpage décidé le 2026-11-29** (décisions écrites au DAT §67.11, « Décisions d'écriture ») : **A** — le noyau : les contrôles sans rien écrire (`POST /v1/backup/recover/preview`), puis la récupération d'un Spark de CETTE Forge
+  (`POST /v1/backup/recover`) — le registre d'abord, l'import en flux avec l'empreinte comparée AVANT de déclarer quoi que ce soit, les instantanés rattachés, le retour à un instantané choisi, la ligne `spark` et ce que le registre porte
+  seul (clés SSH, environnement et secrets rechiffrés, sélections, notes, projets, sondes, SLA), le Spark rendu **arrêté**, le rapport, `backup.recover` notifié ; migration 030 (`backup_recovery`) ; **B** — ce qui touche à l'extérieur, **appliqué
+  seulement sans conflit et chaque conflit nommé** : routes, ports publiés, réseaux privés, la protection ; **C** — une autre Forge du même bucket : le sélecteur, la clé de sauvegarde demandée et vérifiée contre `cles/<id>.verif` AVANT tout
+  téléchargement, la clé de lecture gardée sur coche ; **D** — l'écran (les trois portes : la fenêtre, le message de sortie d'une destruction, le bandeau) et le parcours canonique du §67.15 en E2E ; **E** — `docs/CONTINGENCE.md`, le manuel, le README.
 
 ### [x] SPK-167 · L'identité SSH d'un Spark rootless appartient au compte rootless
 

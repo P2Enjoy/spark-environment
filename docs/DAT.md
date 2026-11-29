@@ -17722,6 +17722,25 @@ neuve, un S3, une clé gardée ailleurs.
 ports en conflit ne sont pas appliqués. Un Spark dont le quota dépasse la capacité
 restante est refusé, pas écourté.
 
+**Décisions d'écriture (SPK-166, 2026-11-29)** — ce que le texte ci-dessus laissait ouvert :
+
+- **Deux temps, deux routes.** `POST /v1/backup/recover/preview` `{spark_id, generation?, snapshot?, name?}` rend les **contrôles** — rien n'est écrit, nulle part : destination utilisable, clé disponible, manifeste lisible, versions (avertissement), nom, admission,
+  adresse, instantané choisi et ce qu'il laisse sur le S3 — chacun avec son verdict ; `POST /v1/backup/recover` rejoue les mêmes contrôles puis agit. Le second refuse ce que le premier refuse : l'écran n'est qu'une aide.
+- **Un travail en arrière-plan, pas une requête qui dure.** Un import se compte en Gio et en minutes. `POST /v1/backup/recover` rend `202` et une **récupération** (`backup_recovery`, migration 030 : le Spark, la génération, l'état — `en_cours`, `terminee`, `echouee` —, l'étape, le rapport en JSON
+  borné, les dates) ; un fil la déroule ; `GET /v1/backup/recoveries/{id}` la lit. Une seule à la fois, et **jamais en même temps qu'une génération ou qu'une vérification en profondeur** (le lien et le disque sont tenus : `409`) ; la file de sauvegarde, de son côté, ne
+  sert rien tant qu'une récupération court. Un redémarrage de `sparkd` pendant une récupération laisse le Spark en `error` (les états transitoires ne survivent pas au démarrage, §14.3) avec sa cause : elle se **relance**, elle ne se reprend pas à mi-chemin.
+- **L'identité.** Le Spark **reprend son `spark_id` d'origine quand aucun Spark du registre ne le porte** — après une destruction — ; ses générations redeviennent son historique, donc ses coches. Sinon (la copie à côté de l'original) il reçoit un identifiant neuf et repart sans coche ; **le nom
+  est alors `<nom>-recupere`**, modifiable, validé comme à la création, refusé s'il est pris. Une copie **efface `volatile.eth0.hwaddr`** avant tout démarrage (Incus 7.6 : la MAC conservée par l'import est refusée) ; ce remède n'est **pas éprouvé sur un Incus réel** (action humaine).
+- **L'adresse** d'origine est reprise si elle est libre et gérée par le registre, sinon une nouvelle est attribuée — et le rapport le dit. **L'admission** est celle de la création, par la même fonction, avec le même refus motivé : un Spark dont le quota dépasse la capacité restante est refusé, pas écourté.
+- **Rien d'écrit au S3, jamais** : récupérer lit. Chaque étape **défait ce qu'elle a fait** quand elle échoue : l'instance importée est supprimée, le Spark reste en `error` avec la cause (étape 3), ou la ligne est retirée (étape 2) ; le rapport dit où.
+- **L'empreinte** SHA-256 du clair, recalculée pendant l'import, est comparée à celle du **manifeste** AVANT de déclarer quoi que ce soit : une différence défait l'instance importée.
+- **Le choix d'un instantané** ramène la copie à cet instantané par la voie du volume (SPK-168, `restore_snapshot(force=True)`) : les plus récents, absents de la copie, **restent sur le S3**, et l'écran le dit avant le geste.
+- **La fiche se rattache ligne par ligne, chaque ligne rapportée** (`rétabli`, `rapporté`, `conflit`, `non appliqué`). Livraison A : la ligne `spark` et tout ce que le registre porte **seul** — clés SSH (réinscrites par empreinte si la clé publique manque), environnement (**secrets rechiffrés avec le coffre de CETTE Forge**), sélections
+  (**rapportées** si l'entrée du catalogue manque), notes, projets (rattachés s'ils existent, **sinon créés et dit**), sondes (définition seule), SLA. Livraison B : routes, ports, réseaux privés — **appliqués seulement sans conflit, chaque conflit nommé** (« domaine déjà routé par <Spark> », « port déjà publié
+  par <Spark> », « réseau absent ») —, protection **restituée telle quelle** (*proposé*, §67.12).
+- **Le Spark est rendu arrêté.** Démarrer est un geste ordinaire. `backup.recover` journalisé et **notifié** (§67.9), l'acteur est celui qui a demandé.
+- **Aucun mot de passe de garde** : récupérer ne modifie pas la destination ni ne montre une clé ; comme `sshkey.grant`, c'est un geste qui rend des accès — il est notifié, pas gardé. La clé de sauvegarde de CETTE Forge est celle du coffre ; celle d'une autre Forge se demande (livraison C).
+
 ### 67.12 Ce qui est proposé et pas encore arbitré
 
 Tout ce qui est marqué *proposé* ci-dessus, en une liste que le responsable peut
