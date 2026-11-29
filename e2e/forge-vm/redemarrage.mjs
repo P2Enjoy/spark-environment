@@ -55,6 +55,9 @@
  *                                          # branchée sur elle, attend Ctrl-C
  *   make forge-vm ARGS="--epreuve <a,b>"   # SPK-137 : joue e2e/forge-vm/epreuves/<a>.mjs,
  *                                          # puis <b>.mjs, contre cette console, puis démonte
+ *   make forge-vm ARGS="--nue --epreuve <a>" # SPK-68 : une machine NUE — SSH et deux disques vierges,
+ *                                          # aucune Forge. La console y joue l'assistant « Installer cette
+ *                                          # Forge » (l'épreuve <a> le pilote) ; sparkd vient de main PUBLIÉ
  *   make forge-vm ARGS="--compresser"      # SPK-158 · §66.5 : le cloud-init embarqué ET
  *                                          # compressé (gz+b64). Son texte ne se modifie
  *                                          # pas : sparkd vient de `main` PUBLIÉ, et le banc
@@ -117,6 +120,8 @@ const carte = iCarte >= 0 ? args[iCarte + 1] : 'e1000e';
 if (!['e1000e', 'virtio'].includes(carte)) throw new Error('--carte attend e1000e ou virtio');
 // SPK-137 · docs/DAT.md §51.6 : garder la machine, et brancher une console dessus.
 const garder = args.includes('--garder');
+// SPK-68 · docs/DAT.md §51.6 : une machine NUE — SSH et deux disques vierges, aucune Forge —, pour jouer l'assistant « Installer cette Forge » de la console.
+const nue = args.includes('--nue');
 // SPK-158 · docs/DAT.md §66.5 : le mode compressé, joué de bout en bout.
 const compresser = args.includes('--compresser');
 const iEpreuve = args.indexOf('--epreuve');
@@ -148,8 +153,10 @@ if (iTravail >= 0) {
 }
 const valeurs = new Set([iRoue + 1, iCarte + 1, iEpreuve + 1, iPortSsh + 1, iTravail + 1].filter((i) => i > 0));
 const inconnus = args.filter((a, i) => a.startsWith('--')
-  && !['--roue', '--carte', '--garder', '--epreuve', '--port-ssh', '--travail', '--compresser'].includes(a)
+  && !['--roue', '--carte', '--garder', '--epreuve', '--port-ssh', '--travail', '--compresser', '--nue'].includes(a)
   && !valeurs.has(i));
+if (nue && !(garder || iEpreuve >= 0)) throw new Error('--nue n’a de sens qu’avec --garder ou --epreuve : sans console, rien ne peut installer la Forge');
+if (nue && roueDonnee) throw new Error('--nue : l’assistant installe sparkd depuis main PUBLIÉ, --roue n’a pas de sens avec lui');
 if (compresser && roueDonnee) throw new Error('--compresser installe sparkd depuis main publié : --roue n’a pas de sens avec lui');
 if (inconnus.length) throw new Error(`arguments inconnus : ${inconnus.join(' ')} (voir --help)`);
 
@@ -199,7 +206,9 @@ if (!existsSync(IMAGE)) {
   executer('mv', [`${IMAGE}.part`, IMAGE]);
 }
 let roue;
-if (roueDonnee) {
+if (nue) {
+  roue = null; // l'assistant installe sparkd depuis main publié : aucune roue locale
+} else if (roueDonnee) {
   roue = join(travail, basename(roueDonnee));
   copyFileSync(roueDonnee, roue);
 } else {
@@ -208,7 +217,7 @@ if (roueDonnee) {
                     join(RACINE, 'services', 'sparkd')]);
   roue = join(travail, readdirSync(travail).find((f) => f.endsWith('.whl')));
 }
-dire(`roue éprouvée : ${basename(roue)}`);
+if (roue) dire(`roue éprouvée : ${basename(roue)}`);
 executer('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-f', join(travail, 'cle')]);
 const clePublique = readFileSync(join(travail, 'cle.pub'), 'utf8').trim();
 
@@ -262,42 +271,53 @@ function remplacer(texte, avant, apres, ecart) {
   console.log(`  écart du banc — ${ecart}`);
   return texte.replace(avant, apres);
 }
-// Le pool est créé PAR L'AMORCE sur les deux disques vierges du banc (`vdb`, `vdc`) :
-// `--pool-source` donné, comme le donne la commande depuis le schéma de l'hébergeur.
-// --embarquer : le banc remplace sparkd par une roue locale DANS le texte de l'amorce, ce que le
-// mode leger (qui la telecharge de GitHub) ne permet pas (DAT §66.9).
-const argsCommande = ['cloud-init', '--embarquer', ...(compresser ? ['--compresser'] : []),
-                      '--pool-source', '/dev/vdb,/dev/vdc', '--arc-gib', '1',
-                      ...(carte === 'virtio' ? ['--net-mbit', '1000'] : [])];
-const produit = spawnSync('python3', [join(RACINE, 'scripts', 'preparer-forge.py'), ...argsCommande],
-                          { encoding: 'utf8' });
-if (produit.status !== 0) {
-  throw new Error(`preparer-forge.py ${argsCommande.join(' ')} → ${produit.status}\n${produit.stderr}`);
+let userData;
+if (nue) {
+  // SPK-68 : aucun cloud-init de Forge. La machine ne reçoit que de quoi y entrer — la clé jetable, celles du poste, la clé d'hôte fixe —, et ses deux disques vierges
+  // (`vdb`, `vdc`) attendent l'assistant. Ce que la console installe, elle l'installe par SSH, comme sur n'importe quelle machine Ubuntu accessible.
+  console.log('Machine NUE (--nue) : aucun cloud-init de Forge — SSH seulement ; l’assistant « Installer cette Forge » de la console fait le reste (SPK-68).');
+  console.log('  écart du banc — clé jetable, clés du poste et clé d’hôte fixe de banc déposées (SPK-137) ; sparkd viendra de main PUBLIÉ, par l’assistant');
+  userData = `#cloud-config\nssh_authorized_keys:\n${[clePublique, ...clesDuPoste].map((c) => `  - ${c}`).join('\n')}\n`
+    + `${hote ? `\nssh_keys:\n  ed25519_private: |\n${hote.privee.trimEnd().split('\n').map((l) => `    ${l}`).join('\n')}\n  ed25519_public: ${hote.publique}\n` : ''}`;
+} else {
+  // Le pool est créé PAR L'AMORCE sur les deux disques vierges du banc (`vdb`, `vdc`) :
+  // `--pool-source` donné, comme le donne la commande depuis le schéma de l'hébergeur.
+  // --embarquer : le banc remplace sparkd par une roue locale DANS le texte de l'amorce, ce que le
+  // mode leger (qui la telecharge de GitHub) ne permet pas (DAT §66.9).
+  const argsCommande = ['cloud-init', '--embarquer', ...(compresser ? ['--compresser'] : []),
+                        '--pool-source', '/dev/vdb,/dev/vdc', '--arc-gib', '1',
+                        ...(carte === 'virtio' ? ['--net-mbit', '1000'] : [])];
+  const produit = spawnSync('python3', [join(RACINE, 'scripts', 'preparer-forge.py'), ...argsCommande],
+                            { encoding: 'utf8' });
+  if (produit.status !== 0) {
+    throw new Error(`preparer-forge.py ${argsCommande.join(' ')} → ${produit.status}\n${produit.stderr}`);
+  }
+  console.log(`Le cloud-init est celui de « preparer-forge.py ${argsCommande.join(' ')} »`);
+  console.log('Écarts du banc à ce cloud-init (docs/DAT.md §51.5, §66.5) :');
+  if (dossierTravail) console.log(`  écart du banc — disques et répertoire jetable dans ${dossierTravail} (--travail), pas dans ${tmpdir()} ; disques en cache=unsafe : la machine est jetable`);
+  // Compressé, le texte de l'amorce n'est plus lisible ici : rien n'y est remplacé, et
+  // sparkd vient de `main` publié — c'est l'écart, et il est dit.
+  if (compresser && !produit.stdout.includes('encoding: gz+b64')) {
+    throw new Error('--compresser : le cloud-init produit ne porte pas gz+b64');
+  }
+  userData = compresser
+    ? (console.log('  écart du banc — sparkd installé depuis main PUBLIÉ : un texte compressé ne se modifie pas (--compresser)'),
+       produit.stdout)
+    : remplacer(produit.stdout,
+      '"git+https://github.com/P2Enjoy/spark-environment.git@main#subdirectory=services/sparkd"',
+      `"http://10.0.2.2:${portSeed}/${basename(roue)}"`,
+      `sparkd installé depuis ${basename(roue)}, pas depuis main`);
+  console.log('  écart du banc — ARC à 1 Gio (--arc-gib 1) : la machine en a 6'
+    + (carte === 'virtio' ? ' ; carte virtio, qui n’annonce aucun débit : 1000 Mbit/s déclarés (--net-mbit 1000, SPK-135)' : ''));
+  userData = remplacer(userData, '\nwrite_files:',
+    `\nssh_authorized_keys:\n${[clePublique, ...clesDuPoste].map((c) => `  - ${c}`).join('\n')}`
+    + `${hote ? `\n\nssh_keys:\n  ed25519_private: |\n${hote.privee.trimEnd().split('\n')
+        .map((l) => `    ${l}`).join('\n')}\n  ed25519_public: ${hote.publique}` : ''}`
+    + '\n\nwrite_files:',
+    brancher ? 'clé jetable, clés du poste et clé d’hôte fixe de banc déposées (SPK-137)'
+             : 'clé SSH jetable déposée');
+
 }
-console.log(`Le cloud-init est celui de « preparer-forge.py ${argsCommande.join(' ')} »`);
-console.log('Écarts du banc à ce cloud-init (docs/DAT.md §51.5, §66.5) :');
-if (dossierTravail) console.log(`  écart du banc — disques et répertoire jetable dans ${dossierTravail} (--travail), pas dans ${tmpdir()} ; disques en cache=unsafe : la machine est jetable`);
-// Compressé, le texte de l'amorce n'est plus lisible ici : rien n'y est remplacé, et
-// sparkd vient de `main` publié — c'est l'écart, et il est dit.
-if (compresser && !produit.stdout.includes('encoding: gz+b64')) {
-  throw new Error('--compresser : le cloud-init produit ne porte pas gz+b64');
-}
-let userData = compresser
-  ? (console.log('  écart du banc — sparkd installé depuis main PUBLIÉ : un texte compressé ne se modifie pas (--compresser)'),
-     produit.stdout)
-  : remplacer(produit.stdout,
-    '"git+https://github.com/P2Enjoy/spark-environment.git@main#subdirectory=services/sparkd"',
-    `"http://10.0.2.2:${portSeed}/${basename(roue)}"`,
-    `sparkd installé depuis ${basename(roue)}, pas depuis main`);
-console.log('  écart du banc — ARC à 1 Gio (--arc-gib 1) : la machine en a 6'
-  + (carte === 'virtio' ? ' ; carte virtio, qui n’annonce aucun débit : 1000 Mbit/s déclarés (--net-mbit 1000, SPK-135)' : ''));
-userData = remplacer(userData, '\nwrite_files:',
-  `\nssh_authorized_keys:\n${[clePublique, ...clesDuPoste].map((c) => `  - ${c}`).join('\n')}`
-  + `${hote ? `\n\nssh_keys:\n  ed25519_private: |\n${hote.privee.trimEnd().split('\n')
-      .map((l) => `    ${l}`).join('\n')}\n  ed25519_public: ${hote.publique}` : ''}`
-  + '\n\nwrite_files:',
-  brancher ? 'clé jetable, clés du poste et clé d’hôte fixe de banc déposées (SPK-137)'
-           : 'clé SSH jetable déposée');
 
 // --- 3. la source NoCloud, servie au poste --------------------------------------
 // Par un PROCESSUS à part : les attentes du banc passent par `spawnSync`, qui
@@ -310,7 +330,7 @@ writeFileSync(join(seed, 'user-data'), userData);
 writeFileSync(join(seed, 'meta-data'),
               `instance-id: forge-vm-${Date.now()}\nlocal-hostname: forge-vm\n`);
 writeFileSync(join(seed, 'vendor-data'), '');
-copyFileSync(roue, join(seed, basename(roue)));
+if (roue) copyFileSync(roue, join(seed, basename(roue)));
 serveur = spawn('python3', ['-m', 'http.server', String(portSeed), '--bind', '127.0.0.1',
                             '--directory', seed], { stdio: 'ignore' });
 
@@ -393,143 +413,151 @@ try {
     throw new Error(`le cloud-init n'a pas abouti :\n${init.sortie}\n--- cloud-init-output.log\n${journal}`
       + `\n--- journalctl -u sparkd\n${sparkd}\n--- POST /v1/forge/sync, rejoué\n${sync}`);
   }
-  verdict('le cloud-init du dépôt monte la Forge', true, 'status: done');
-  // SPK-135 · §5.3 bis : sur carte virtio, la capacité retenue est la DÉCLARÉE.
-  // Relevé seulement dans ce mode : une roue d'avant SPK-135 ne rend pas la
-  // source, et la preuve rouge d'une autre unité ne doit rougir que pour elle.
-  if (carte === 'virtio') {
-    const reseau = api('GET', '/v1/forge').network ?? {};
-    verdict('la capacité réseau est déclarée, faute de débit annoncé',
-            reseau.source === 'declared' && reseau.total_bps === 1_000_000_000,
-            `${reseau.total_bps ?? '?'} bit/s, ${reseau.source ?? 'source non rendue'}`);
-  }
+  if (nue) {
+    // SPK-68 : la machine est NUE. Aucun verdict de Forge n'a de sens — il n'y a ni `sparkd`, ni Incus, ni pool —, et le banc le DIT en constatant l'absence.
+    const sparkd = ssh('systemctl is-active sparkd; command -v incus; command -v zpool; true', { tolerer: true }).sortie.replace(/\s+/g, ' ');
+    verdict('la machine est NUE : SSH répond, aucune Forge n’y est installée (ni sparkd, ni Incus, ni zpool)',
+            !/^active/.test(sparkd) && !/incus|zpool/.test(sparkd), sparkd || 'rien d’installé');
+    reussi = verdicts.every((v) => v.ok);
+  } else {
+    verdict('le cloud-init du dépôt monte la Forge', true, 'status: done');
+    // SPK-135 · §5.3 bis : sur carte virtio, la capacité retenue est la DÉCLARÉE.
+    // Relevé seulement dans ce mode : une roue d'avant SPK-135 ne rend pas la
+    // source, et la preuve rouge d'une autre unité ne doit rougir que pour elle.
+    if (carte === 'virtio') {
+      const reseau = api('GET', '/v1/forge').network ?? {};
+      verdict('la capacité réseau est déclarée, faute de débit annoncé',
+              reseau.source === 'declared' && reseau.total_bps === 1_000_000_000,
+              `${reseau.total_bps ?? '?'} bit/s, ${reseau.source ?? 'source non rendue'}`);
+    }
 
-  // --- 5. un Spark et une route, par l'API ------------------------------------
-  // Une Forge neuve n'a jamais relevé son catalogue, et refuse — à raison —
-  // une image « unknown » (docs/DAT.md §33.3). Le geste de l'exploitant d'abord.
-  const catalogue = api('POST', '/v1/images/verify');
-  if (catalogue.detail) throw new Error(`relevé du catalogue refusé : ${JSON.stringify(catalogue)}`);
-  const cree = api('POST', '/v1/sparks', {
-    name: 'temoin', image: 'images:ubuntu/24.04', cpu_mode: 'shared', cpu_reservation: 0.5,
-    memory_bytes: 512 * 1024 ** 2, network_bps: 50_000_000, storage_bytes: 4 * 1024 ** 3 });
-  if (cree.name !== 'temoin') throw new Error(`création refusée : ${JSON.stringify(cree)}`);
-  for (const action of ['apply', 'start']) {
-    const r = api('POST', `/v1/sparks/temoin/${action}`);
-    if (r.detail) throw new Error(`${action} refusé : ${JSON.stringify(r)}`);
-  }
-  dire('Spark « temoin » créé et démarré par l’API ; pose de sa pile (un serveur HTTP)');
-  // Ce que le locataire ferait : une pile qui redémarre avec sa cellule.
-  ssh(`sudo incus exec temoin -- sh -c 'command -v python3 >/dev/null || (apt-get update -q && apt-get install -y -q python3-minimal); mkdir -p /srv/temoin && echo ${PAGE} > /srv/temoin/index.html && printf "[Unit]\\nDescription=pile temoin\\n[Service]\\nExecStart=/usr/bin/python3 -m http.server 8080 --directory /srv/temoin\\n[Install]\\nWantedBy=multi-user.target\\n" > /etc/systemd/system/temoin.service && systemctl enable --now temoin'`,
-      { delai: 900 });
-  const route = api('POST', '/v1/ingress', { spark: 'temoin', domain: DOMAINE, port: 8080, tls: false });
-  if (route.domain !== DOMAINE) throw new Error(`route refusée : ${JSON.stringify(route)}`);
+    // --- 5. un Spark et une route, par l'API ------------------------------------
+    // Une Forge neuve n'a jamais relevé son catalogue, et refuse — à raison —
+    // une image « unknown » (docs/DAT.md §33.3). Le geste de l'exploitant d'abord.
+    const catalogue = api('POST', '/v1/images/verify');
+    if (catalogue.detail) throw new Error(`relevé du catalogue refusé : ${JSON.stringify(catalogue)}`);
+    const cree = api('POST', '/v1/sparks', {
+      name: 'temoin', image: 'images:ubuntu/24.04', cpu_mode: 'shared', cpu_reservation: 0.5,
+      memory_bytes: 512 * 1024 ** 2, network_bps: 50_000_000, storage_bytes: 4 * 1024 ** 3 });
+    if (cree.name !== 'temoin') throw new Error(`création refusée : ${JSON.stringify(cree)}`);
+    for (const action of ['apply', 'start']) {
+      const r = api('POST', `/v1/sparks/temoin/${action}`);
+      if (r.detail) throw new Error(`${action} refusé : ${JSON.stringify(r)}`);
+    }
+    dire('Spark « temoin » créé et démarré par l’API ; pose de sa pile (un serveur HTTP)');
+    // Ce que le locataire ferait : une pile qui redémarre avec sa cellule.
+    ssh(`sudo incus exec temoin -- sh -c 'command -v python3 >/dev/null || (apt-get update -q && apt-get install -y -q python3-minimal); mkdir -p /srv/temoin && echo ${PAGE} > /srv/temoin/index.html && printf "[Unit]\\nDescription=pile temoin\\n[Service]\\nExecStart=/usr/bin/python3 -m http.server 8080 --directory /srv/temoin\\n[Install]\\nWantedBy=multi-user.target\\n" > /etc/systemd/system/temoin.service && systemctl enable --now temoin'`,
+        { delai: 900 });
+    const route = api('POST', '/v1/ingress', { spark: 'temoin', domain: DOMAINE, port: 8080, tls: false });
+    if (route.domain !== DOMAINE) throw new Error(`route refusée : ${JSON.stringify(route)}`);
 
-  // --- 5 bis. SPK-133 : le fichier des secrets, à chaque démarrage -------------
-  // `/run` est un tmpfs dans la cellule (docs/DAT.md §43.5.2) : chaque démarrage
-  // l'efface, et quelque chose doit le reposer. On n'en lit que la PRÉSENCE.
-  const pose = api('PUT', `/v1/sparks/temoin/env/${SECRET}`,
-                   { value: `banc-${Date.now()}`, secret: true });
-  if (pose.detail) throw new Error(`secret refusé : ${JSON.stringify(pose)}`);
-  const secretsPresents = () => ssh(
-    `sudo incus exec temoin -- grep -c '^${SECRET}=' /run/spark/secrets`,
-    { tolerer: true }).sortie === '1';
-  const pidInit = () => {
-    const { sortie } = ssh('sudo incus query /1.0/instances/temoin/state', { tolerer: true });
-    try { return JSON.parse(sortie).pid; } catch { return null; }
-  };
-  verdict('le fichier des secrets est posé', secretsPresents(), '/run/spark/secrets');
-  const relance = api('POST', '/v1/sparks/temoin/restart');
-  if (relance.detail) throw new Error(`restart refusé : ${JSON.stringify(relance)}`);
-  verdict('après Redémarrer : le fichier des secrets est reposé', secretsPresents(),
-          secretsPresents() ? 'présent' : 'absent');
-  // Un `reboot` tapé DANS la cellule : `sparkd` ne l'a pas commandé. Le veilleur
-  // passe toutes les 15 s ; on lui en laisse 60 avant de conclure.
-  const pidAvant = pidInit();
-  ssh('sudo incus exec temoin -- systemctl reboot', { tolerer: true, delai: 30 });
-  await jusqua('la cellule redémarrée', () => {
-    const pid = pidInit();
-    return pid && pid !== pidAvant ? pid : null;
-  }, { delai: 180, pas: 2 });
-  let repose = false;
-  try { repose = await jusqua('le fichier des secrets reposé', secretsPresents, { delai: 60, pas: 3 }); }
-  catch { repose = false; }
-  verdict('après un reboot dans la cellule : le fichier des secrets revient seul', repose,
-          repose ? 'présent' : 'absent après 60 s');
-  // Ce démarrage, `sparkd` ne l'a pas commandé : le journal doit le dire, une fois.
-  const demarrages = () => (api('GET', '/v1/audit?action=spark.cell_started').entries ?? [])
-    .filter((e) => e.actor_class === 'runtime');
-  const horsProduit = demarrages().length;
-  verdict('après un reboot dans la cellule : le journal le dit, en ligne automatique',
-          horsProduit === 1, `${horsProduit} ligne(s) spark.cell_started`);
+    // --- 5 bis. SPK-133 : le fichier des secrets, à chaque démarrage -------------
+    // `/run` est un tmpfs dans la cellule (docs/DAT.md §43.5.2) : chaque démarrage
+    // l'efface, et quelque chose doit le reposer. On n'en lit que la PRÉSENCE.
+    const pose = api('PUT', `/v1/sparks/temoin/env/${SECRET}`,
+                     { value: `banc-${Date.now()}`, secret: true });
+    if (pose.detail) throw new Error(`secret refusé : ${JSON.stringify(pose)}`);
+    const secretsPresents = () => ssh(
+      `sudo incus exec temoin -- grep -c '^${SECRET}=' /run/spark/secrets`,
+      { tolerer: true }).sortie === '1';
+    const pidInit = () => {
+      const { sortie } = ssh('sudo incus query /1.0/instances/temoin/state', { tolerer: true });
+      try { return JSON.parse(sortie).pid; } catch { return null; }
+    };
+    verdict('le fichier des secrets est posé', secretsPresents(), '/run/spark/secrets');
+    const relance = api('POST', '/v1/sparks/temoin/restart');
+    if (relance.detail) throw new Error(`restart refusé : ${JSON.stringify(relance)}`);
+    verdict('après Redémarrer : le fichier des secrets est reposé', secretsPresents(),
+            secretsPresents() ? 'présent' : 'absent');
+    // Un `reboot` tapé DANS la cellule : `sparkd` ne l'a pas commandé. Le veilleur
+    // passe toutes les 15 s ; on lui en laisse 60 avant de conclure.
+    const pidAvant = pidInit();
+    ssh('sudo incus exec temoin -- systemctl reboot', { tolerer: true, delai: 30 });
+    await jusqua('la cellule redémarrée', () => {
+      const pid = pidInit();
+      return pid && pid !== pidAvant ? pid : null;
+    }, { delai: 180, pas: 2 });
+    let repose = false;
+    try { repose = await jusqua('le fichier des secrets reposé', secretsPresents, { delai: 60, pas: 3 }); }
+    catch { repose = false; }
+    verdict('après un reboot dans la cellule : le fichier des secrets revient seul', repose,
+            repose ? 'présent' : 'absent après 60 s');
+    // Ce démarrage, `sparkd` ne l'a pas commandé : le journal doit le dire, une fois.
+    const demarrages = () => (api('GET', '/v1/audit?action=spark.cell_started').entries ?? [])
+      .filter((e) => e.actor_class === 'runtime');
+    const horsProduit = demarrages().length;
+    verdict('après un reboot dans la cellule : le journal le dit, en ligne automatique',
+            horsProduit === 1, `${horsProduit} ligne(s) spark.cell_started`);
 
-  // --- 6. avant le redémarrage ---------------------------------------------------
-  const avant = await jusqua('la route sert la pile',
-    () => (page().includes(PAGE) ? page() : null), { delai: 120 });
-  verdict('avant : la route sert la pile', true, avant.split('\r\n')[0]);
+    // --- 6. avant le redémarrage ---------------------------------------------------
+    const avant = await jusqua('la route sert la pile',
+      () => (page().includes(PAGE) ? page() : null), { delai: 120 });
+    verdict('avant : la route sert la pile', true, avant.split('\r\n')[0]);
 
-  // --- 7. le redémarrage, puis AUCUN geste -----------------------------------------
-  dire('redémarrage de la machine — à partir d’ici, le banc ne fait que LIRE');
-  ssh('sudo systemctl reboot', { tolerer: true, delai: 15 });
-  await jusqua('arrêt de la machine', () => ssh('true', { tolerer: true, delai: 5 }).code !== 0,
-               { delai: 180, pas: 2 });
-  await jusqua('SSH après redémarrage', () => ssh('true', { tolerer: true, delai: 10 }).code === 0,
-               { delai: 600 });
-  const sante = await jusqua('sparkd prêt', () => {
-    const r = api('GET', '/healthz');
-    return r.status === 'ok' ? r : null;
-  }, { delai: 300 });
-  verdict('après : sparkd prêt', true, sante.version);
+    // --- 7. le redémarrage, puis AUCUN geste -----------------------------------------
+    dire('redémarrage de la machine — à partir d’ici, le banc ne fait que LIRE');
+    ssh('sudo systemctl reboot', { tolerer: true, delai: 15 });
+    await jusqua('arrêt de la machine', () => ssh('true', { tolerer: true, delai: 5 }).code !== 0,
+                 { delai: 180, pas: 2 });
+    await jusqua('SSH après redémarrage', () => ssh('true', { tolerer: true, delai: 10 }).code === 0,
+                 { delai: 600 });
+    const sante = await jusqua('sparkd prêt', () => {
+      const r = api('GET', '/healthz');
+      return r.status === 'ok' ? r : null;
+    }, { delai: 300 });
+    verdict('après : sparkd prêt', true, sante.version);
 
-  // Une route que Caddy porte répond dès que la pile a démarré dans sa cellule.
-  // On laisse à la cellule le temps de démarrer ; au-delà, c'est un échec.
-  let apres = '';
-  try {
-    apres = await jusqua('la route sert la pile', () => {
-      const p = page();
-      return p.includes(PAGE) ? p : null;
-    }, { delai: 180 });
-  } catch { apres = page(); }
-  verdict('après : la route sert la pile, sans aucun geste', apres.includes(PAGE),
-          apres.split('\r\n')[0] || 'aucune réponse');
-  const spark = api('GET', '/v1/sparks/temoin');
-  verdict('après : le Spark est en marche', spark.state === 'running', spark.state);
-  let reposeForge = false;
-  try { reposeForge = await jusqua('le fichier des secrets reposé', secretsPresents, { delai: 60, pas: 3 }); }
-  catch { reposeForge = false; }
-  verdict('après : le fichier des secrets est reposé, sans aucun geste', reposeForge,
-          reposeForge ? 'présent' : 'absent après 60 s');
-  // `sparkd` a redémarré avec la Forge : il ne sait pas qui a relancé la
-  // cellule, et ne l'écrit pas (docs/DAT.md §43.5.3).
-  const apresForge = demarrages().length;
-  verdict('après : aucune ligne hors du produit inventée', apresForge === horsProduit,
-          `${apresForge} ligne(s) spark.cell_started`);
-  // `systemctl show` sépare deux unités par une ligne VIDE : on relit mot à mot.
-  const unites = ssh('systemctl show -p UnitFileState --value caddy.service caddy-api.service'
-    + ' ; systemctl is-active caddy-api.service', { tolerer: true }).sortie
-    .split(/\s+/).filter(Boolean).join(' ');
-  verdict('après : Caddy porté par caddy-api.service, caddy.service masqué',
-          unites === 'masked enabled active', unites);
-  const pareFeu = ssh('sudo nft list table inet spark_filter >/dev/null && echo posé',
-                      { tolerer: true }).sortie;
-  verdict('après : le pare-feu du bridge est posé', pareFeu === 'posé', pareFeu || 'absent');
-  const pool = ssh('sudo zpool list -H -o health spark', { tolerer: true }).sortie;
-  verdict('après : le pool est en ligne', pool === 'ONLINE', pool || 'absent');
-  // SPK-159 · docs/DAT.md §66.2 point 6 : ce pool a été CRÉÉ par l'amorce, par
-  // creer-pool.sh, avec `source=mirror=/dev/vdb,/dev/vdc` — la forme que décrit Incus.
-  // « En ligne » ne dit pas la topologie, et c'est elle que la correction vise : un
-  // miroir NATIF est ce que le produit promet, pas deux disques en bande.
-  const topologie = ssh('sudo zpool status -P spark', { tolerer: true }).sortie;
-  const miroir = /^\s+mirror-0\s+ONLINE/m.test(topologie)
-    && /\/dev\/vdb\S*\s+ONLINE/.test(topologie) && /\/dev\/vdc\S*\s+ONLINE/.test(topologie);
-  verdict('après : le pool est un MIROIR natif sur vdb et vdc, créé par l’amorce', miroir,
-    miroir ? 'mirror-0 : vdb et vdc, ONLINE'
-           : (topologie || 'absent').split('\n').slice(0, 14).join(' | '));
-  const pf = ssh('sudo /opt/sparkd/venv/bin/python -m sparkd.preflight', { tolerer: true, delai: 120 });
-  const rouges = (pf.sortie.match(/^\[ECHEC \] \S+/gm) || []).map((l) => l.split(/\s+/).pop());
-  verdict('après : le préflight est vert', pf.code === 0,
-          rouges.length ? `bloquants : ${rouges.join(', ')}` : pf.sortie.split('\n').pop());
+    // Une route que Caddy porte répond dès que la pile a démarré dans sa cellule.
+    // On laisse à la cellule le temps de démarrer ; au-delà, c'est un échec.
+    let apres = '';
+    try {
+      apres = await jusqua('la route sert la pile', () => {
+        const p = page();
+        return p.includes(PAGE) ? p : null;
+      }, { delai: 180 });
+    } catch { apres = page(); }
+    verdict('après : la route sert la pile, sans aucun geste', apres.includes(PAGE),
+            apres.split('\r\n')[0] || 'aucune réponse');
+    const spark = api('GET', '/v1/sparks/temoin');
+    verdict('après : le Spark est en marche', spark.state === 'running', spark.state);
+    let reposeForge = false;
+    try { reposeForge = await jusqua('le fichier des secrets reposé', secretsPresents, { delai: 60, pas: 3 }); }
+    catch { reposeForge = false; }
+    verdict('après : le fichier des secrets est reposé, sans aucun geste', reposeForge,
+            reposeForge ? 'présent' : 'absent après 60 s');
+    // `sparkd` a redémarré avec la Forge : il ne sait pas qui a relancé la
+    // cellule, et ne l'écrit pas (docs/DAT.md §43.5.3).
+    const apresForge = demarrages().length;
+    verdict('après : aucune ligne hors du produit inventée', apresForge === horsProduit,
+            `${apresForge} ligne(s) spark.cell_started`);
+    // `systemctl show` sépare deux unités par une ligne VIDE : on relit mot à mot.
+    const unites = ssh('systemctl show -p UnitFileState --value caddy.service caddy-api.service'
+      + ' ; systemctl is-active caddy-api.service', { tolerer: true }).sortie
+      .split(/\s+/).filter(Boolean).join(' ');
+    verdict('après : Caddy porté par caddy-api.service, caddy.service masqué',
+            unites === 'masked enabled active', unites);
+    const pareFeu = ssh('sudo nft list table inet spark_filter >/dev/null && echo posé',
+                        { tolerer: true }).sortie;
+    verdict('après : le pare-feu du bridge est posé', pareFeu === 'posé', pareFeu || 'absent');
+    const pool = ssh('sudo zpool list -H -o health spark', { tolerer: true }).sortie;
+    verdict('après : le pool est en ligne', pool === 'ONLINE', pool || 'absent');
+    // SPK-159 · docs/DAT.md §66.2 point 6 : ce pool a été CRÉÉ par l'amorce, par
+    // creer-pool.sh, avec `source=mirror=/dev/vdb,/dev/vdc` — la forme que décrit Incus.
+    // « En ligne » ne dit pas la topologie, et c'est elle que la correction vise : un
+    // miroir NATIF est ce que le produit promet, pas deux disques en bande.
+    const topologie = ssh('sudo zpool status -P spark', { tolerer: true }).sortie;
+    const miroir = /^\s+mirror-0\s+ONLINE/m.test(topologie)
+      && /\/dev\/vdb\S*\s+ONLINE/.test(topologie) && /\/dev\/vdc\S*\s+ONLINE/.test(topologie);
+    verdict('après : le pool est un MIROIR natif sur vdb et vdc, créé par l’amorce', miroir,
+      miroir ? 'mirror-0 : vdb et vdc, ONLINE'
+             : (topologie || 'absent').split('\n').slice(0, 14).join(' | '));
+    const pf = ssh('sudo /opt/sparkd/venv/bin/python -m sparkd.preflight', { tolerer: true, delai: 120 });
+    const rouges = (pf.sortie.match(/^\[ECHEC \] \S+/gm) || []).map((l) => l.split(/\s+/).pop());
+    verdict('après : le préflight est vert', pf.code === 0,
+            rouges.length ? `bloquants : ${rouges.join(', ')}` : pf.sortie.split('\n').pop());
 
   reussi = verdicts.every((v) => v.ok);
+  }
 } catch (erreur) {
   verdict('le banc est allé au bout', false, erreur.message);
 } finally {
@@ -540,7 +568,8 @@ try {
   }
 }
 console.log(reussi
-  ? `VERT en ${t().trim()} : la Forge du cloud-init reprend seule après un redémarrage.`
+  ? (nue ? `VERT en ${t().trim()} : la machine est nue, prête pour l’assistant d’installation.`
+         : `VERT en ${t().trim()} : la Forge du cloud-init reprend seule après un redémarrage.`)
   : `ROUGE en ${t().trim()} : ${verdicts.filter((v) => !v.ok).length} écart(s).`);
 
 // --- 8. SPK-137 · §51.6 : la console branchée sur la machine --------------------
@@ -579,7 +608,7 @@ if (brancher && (reussi || garder)) {
       dire(`épreuve « ${nom} »`);
       const { default: jouer } = await import(`./epreuves/${nom}.mjs`);
       try {
-        await jouer({ console: url, carte, verdict, dire, ssh, api, jusqua, attendre });
+        await jouer({ console: url, carte, nue, verdict, dire, ssh, api, jusqua, attendre });
       } catch (erreur) {
         verdict(`l’épreuve « ${nom} » est allée au bout`, false, erreur.message);
       }

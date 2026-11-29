@@ -9812,6 +9812,17 @@ six captures `e2e/captures/spk1{35,39,40,41}-vm-*.jpg` sont observées.
 `--garder` éprouvé à part : la console répond pendant la garde, et après
 `Ctrl-C` il ne reste ni machine, ni console, ni verrou, ni répertoire jetable.
 
+**Une machine NUE (`--nue`, SPK-68)** : SSH et deux disques vierges, aucun cloud-init de Forge — la machine reçoit
+seulement la clé jetable, les clés du poste et la clé d'hôte fixe. La console y trouve « SSH établi · sparkd sans
+réponse » et offre l'assistant « Installer cette Forge » (§50), que les épreuves `spk68-*` pilotent depuis l'accueil :
+`spk68-installation` (le miroir natif créé sur `vdb` et `vdc` après la frappe exacte de `EFFACER /dev/vdb /dev/vdc`,
+Incus, ZFS, bridge, Caddy, `sparkd` depuis `main` **publié**, préflight vert, puis un second diagnostic qui ne trouve plus
+rien à faire et un pool inchangé), `spk68-ineligible` (un disque occupé : un seul support libre, refus nommé, rien
+d'écrit), `spk68-adoption-vide` et `spk68-adoption` (un zpool exporté, vide ou avec des données — ce dernier **rougit**, voir
+§50.3), `spk68-reprise` (une vraie panne en cours d'installation — le port 9876 occupé —, la tentative nommée, puis la reprise
+qui ne refait rien de conforme et garde le même pool). L'assistant installe `sparkd` depuis `main` publié : ces épreuves
+exigent le dépôt poussé et un accès à GitHub depuis la machine, et le banc le dit.
+
 **Les épreuves du banc** (`e2e/forge-vm/epreuves/`), chacune jouée contre la console
 branchée sur la machine : `spk135-debit`, `spk139-141-routes`, `spk140-alertes`,
 `spk142-reseau`, `spk146-memoire`, `spk152-plafond`, `spk82-amorcage-joignable` (la commande SSH affichée aboutit, la
@@ -13644,6 +13655,19 @@ le système.
    réinstallé en conservant les disques de données — la reprise la plus probable
    en exploitation. Les traiter comme « aucun pool » aurait conduit à proposer
    d'écrire sur des supports qui portent déjà le pool.
+
+   **Mesuré sur une machine nue le 2026-11-29 (SPK-68), et c'est une LIMITE** : les
+   deux derniers gestes passent par `incus storage create <pool> zfs source=<zpool>`,
+   et **Incus refuse cette source quand le zpool n'est pas vide** (`Provided ZFS pool
+   (or dataset) isn't empty`). Sur un zpool **vide**, exporté ou importé, l'adoption
+   **aboutit** (Forge prête, même identifiant de zpool, préflight vert) ; sur un zpool
+   qui **porte des données** — ce que laisse une Forge réinstallée —, la phase échoue
+   proprement (rien n'est effacé, l'erreur est nommée) mais **le plan promettait ce que
+   l'exécution ne tient pas**. Le remède change ce que le produit fait d'un zpool
+   existant (`incus admin recover`, un dataset enfant vide, ou le retrait de la
+   branche) : il attend l'arbitrage du responsable, consigné dans
+   `docs/INCONSISTENCY_REPORT.md`. Le tableau ci-dessus dit donc l'intention, pas un
+   comportement acquis pour un zpool non vide.
 
 2. **À défaut, deux supports libres portés par deux disques physiques
    distincts** forment le miroir natif. Deux supports du même disque ne le

@@ -4504,13 +4504,35 @@ pool sur fichier au lieu d'un vert. Sur `spark-experiment`, le relevé rend
 le plan conserve le pool sans rien écrire ; les vues 1440 et 390 px ont été
 observées, sans débordement ni erreur navigateur.
 
-**Reste avant `[x]`** : les deux créations réelles de la DoD n'ont pas été
-jouées. Le parcours miroir demande une machine dont les partitions dédiées sont
-encore vierges — sur `spark-experiment` le pool existe déjà et est réutilisé,
-donc `sda5`/`sdb5` portent leur signature `zfs_member`. Le parcours d'adoption
-demande une machine dont le zpool survit à une réinstallation d'OS, et n'est
-donc prouvé que par les tests. La panne médiane/reprise et ses illustrations
-restent à produire ; l'unité demeure honnêtement `[~]`.
+**Joué sur une machine NUE le 2026-11-29** (`make forge-vm ARGS="--nue --epreuve …"`, DAT §51.6 : SSH et deux
+disques vierges, aucune Forge ; l'assistant est piloté depuis l'accueil de la console, `sparkd` vient de `main`
+publié) :
+
+- **Le miroir natif** (`spk68-installation`, VERT en 176 s) : « SSH établi · sparkd sans réponse », le diagnostic
+  en lecture seule (rien d'écrit sur la machine), deux supports libres sur deux disques distincts proposés sans
+  en choisir un, **la case relue ne suffit pas, une frappe partielle non plus, la frappe exacte de `EFFACER
+  /dev/vdb /dev/vdc` ouvre l'engagement**, l'installation réelle jusqu'à « Forge prête — recette finale mesurée »
+  (pool miroir sur `vdb1` et `vdc1`, `sparkd` actif, `/healthz` et `/readyz`, préflight 20 contrôles verts, le dépôt
+  jamais copié sur la Forge), puis **un second diagnostic qui ne trouve plus rien à faire, sans support à
+  effacer, et un pool au même identifiant**.
+- **La machine inéligible** (`spk68-ineligible`, VERT) : `/dev/vdc` porte un système de fichiers monté, il reste un
+  seul support libre — « Cette machine n'est pas une Forge installable », aucune confirmation destructive, aucun repli,
+  aucun plan vérifié, rien d'installé, les données de `/dev/vdc` intactes.
+- **La reprise après une vraie panne** (`spk68-reprise`, VERT en 205 s) : le port 9876 pris par un autre service pendant
+  l'installation, la phase « Paquet sparkd et unités systemd » échoue (« sparkd ne répond pas sur
+  127.0.0.1:9876/healthz »), la tentative est « arrêtée sur un échec » avec sa cause et « Reprendre le diagnostic » ;
+  le port libéré, le plan conserve le pool (aucune confirmation destructive redemandée), la reprise rend « Forge
+  prête » avec « aucun écart appliqué » sur **chaque** phase et **le même pool** (même identifiant de zpool).
+- **L'adoption d'un zpool VIDE** (`spk68-adoption-vide`, VERT) : exporté, il est importé puis déclaré à Incus, même
+  identifiant, préflight vert.
+- **Défaut mesuré : l'adoption d'un zpool qui PORTE des données échoue** (`spk68-adoption`, ROUGE, à dessein) — Incus
+  refuse `storage create … source=<zpool>` quand la source n'est pas vide. L'échec est sûr (rien d'effacé, cause nommée)
+  mais le plan promettait l'adoption. **Attend l'arbitrage du responsable** : `docs/INCONSISTENCY_REPORT.md`, DAT §50.3.
+
+**Reste avant `[x]`** : l'arbitrage ci-dessus et son remède, qui tient le troisième parcours de la DoD (« le zpool est là
+mais qu'Incus l'ignore ») ; les refus d'autorisation (`sudo` interactif, clé SSH refusée), l'absence d'Internet et un
+périphérique occupé en cours de route, que le banc ne joue pas encore ; les illustrations des manuels M2/M3 depuis cette
+machine. Les deux Forges réelles du 2026-08-22 restent la preuve de la réutilisation d'un pool déjà déclaré.
 
 - **Décision complétée le 2026-08-21** : le remède n'est pas un bouton qui pose
   seulement le paquet Python. C'est un **assistant de bout en bout** qui part
