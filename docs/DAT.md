@@ -2834,6 +2834,13 @@ zfs.remove_snapshots=true`, remise ensuite) lève la garde : `s1 s2` restent, av
 d'avant la réécriture. Si la Forge accepte l'ancien appel (elle est documentée en Incus 7.4),
 cela n'a pas été vérifié ici. Défaut SPK-168.
 
+**Corrigé dans le code (SPK-168, 2026-11-29) — pas encore éprouvé sur un Incus réel.** `UnixSocketIncus.restore_snapshot(force=True)` ne touche plus au périphérique `root` :
+il relit le pool et le type du volume racine (`GET /1.0/instances/<nom>`), puis, par l'API du volume — lecture-modification-écriture, comme `incus storage volume set` —, **pose**
+`zfs.remove_snapshots=true`, restaure, et **RETIRE** l'option (un `PATCH` ne sait pas retirer une clé, et `false` n'est pas retirer ; les autres options du volume sont conservées). La garde est
+reposée **même si la restauration échoue** (l'erreur d'origine est rendue) ; si la restauration a eu lieu mais que la garde ne peut pas être reposée, c'est **dit** — une option restée posée
+ferait perdre des instantanés à la prochaine restauration sans que personne l'ait accepté. Sans acceptation de la perte, aucune garde n'est levée. **Prouvé** par la FORME des requêtes, contre
+un transport simulé (9 preuves) ; **non prouvé** : qu'Incus 7.6 accepte cette séquence — deux verdicts de `make forge-vm ARGS="--epreuve spk160-export"` la rejouent (action humaine).
+
 ### 19.2 Un instantané ne suspend pas le Spark
 
 Mesuré : la création d'un instantané sur un Spark en marche n'interrompt pas son

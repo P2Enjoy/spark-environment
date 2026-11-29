@@ -16,6 +16,10 @@
  * du périphérique `root`) est rejeté (SPK-168). Ce sont les faits MESURÉS, pas des défauts du
  * banc : ils sont à rejouer avec SPK-166 (le remède de la MAC) et SPK-168 (la restauration).
  *
+ * SPK-168 : deux verdicts de plus rejouent la SÉQUENCE API que `sparkd` envoie maintenant (l'option
+ * du volume par `incus query` : lecture, écriture, restauration, retrait). **Ils n'ont pas encore été
+ * joués sur un Incus réel** — c'est l'action humaine qui clôt l'unité.
+ *
  * Ce n'est pas une épreuve du PRODUIT : c'est une mesure des primitives d'Incus, sur des
  * cellules jetables lancées directement par `incus`, hors du registre — comme
  * `mesures-quotas.mjs` (SPK-143). Elle ne juge que les deux seuils écrits à l'avance ; le
@@ -282,6 +286,16 @@ echo "--- RESTAURATION de s2 sur m160-neuf (DAT §19.1 : Incus refuse de détrui
 echo "RESTAURATION sans drapeau: [$(incus snapshot restore m160-neuf s2 2>&1 | tail -2 | tr '\n' ' ')]"
 echo "RESTAURATION PATCH sparkd littéral: [$(incus query -X PATCH /1.0/instances/m160-neuf -d '{"devices":{"root":{"type":"disk","path":"/","zfs.remove_snapshots":"true"}}}' 2>&1 | tail -2 | tr '\n' ' ')]"
 echo "RESTAURATION après le PATCH: [$(incus snapshot restore m160-neuf s2 2>&1 | tail -2 | tr '\n' ' ')] instantanés=[$(incus snapshot list m160-neuf -f csv -c n | tr '\n' ' ')]"
+# SPK-168 : la SÉQUENCE que sparkd envoie désormais - l'option du VOLUME par l'API, lecture-modification-écriture, restauration, puis option RETIREE.
+if incus snapshot list m160-neuf -f csv -c n | grep -q s5; then
+  POOL=$(incus query /1.0/instances/m160-neuf | python3 -c 'import sys,json; print(json.load(sys.stdin)["expanded_devices"]["root"]["pool"])')
+  VOL=/1.0/storage-pools/$POOL/volumes/container/m160-neuf
+  CORPS_POSE=$(incus query $VOL | python3 -c 'import sys,json; v=json.load(sys.stdin); c=dict(v.get("config") or {}); c["zfs.remove_snapshots"]="true"; print(json.dumps({"config":c,"description":v.get("description","")}))')
+  echo "RESTAURATION API sparkd pose: [$(incus query -X PUT $VOL -d "$CORPS_POSE" 2>&1 | tail -2 | tr '\n' ' ')]"
+  echo "RESTAURATION API sparkd restore: [$(incus query -X PUT --wait /1.0/instances/m160-neuf -d '{"restore":"s2"}' 2>&1 | tail -2 | tr '\n' ' ')]"
+  CORPS_RETRAIT=$(incus query $VOL | python3 -c 'import sys,json; v=json.load(sys.stdin); c=dict(v.get("config") or {}); c.pop("zfs.remove_snapshots",None); print(json.dumps({"config":c,"description":v.get("description","")}))')
+  echo "RESTAURATION API sparkd retrait: [$(incus query -X PUT $VOL -d "$CORPS_RETRAIT" 2>&1 | tail -2 | tr '\n' ' ')] option_restante=[$(incus storage volume get spark container/m160-neuf zfs.remove_snapshots 2>&1 | tr '\n' ' ')]"
+fi
 if incus snapshot list m160-neuf -f csv -c n | grep -q s5; then
   echo "RESTAURATION voie volume set: [$(incus storage volume set spark container/m160-neuf zfs.remove_snapshots=true 2>&1 | tail -2 | tr '\n' ' ')]"
   echo "RESTAURATION voie volume restore: [$(incus snapshot restore m160-neuf s2 2>&1 | tail -2 | tr '\n' ' ')]"
@@ -325,8 +339,16 @@ echo "RESTAURATION finale base: $(incus exec m160-neuf -- sh -c 'cd /data && sha
     const patch = ligne(sinistre.sortie, 'RESTAURATION PATCH sparkd littéral:');
     verdict('(b) l’appel LITTÉRAL de sparkd (PATCH du périphérique root) est accepté par cet Incus',
       patch.length > 0 && !/Error|Invalid/i.test(patch), patch.trim() || 'absent');
+    // SPK-168 : la séquence API que sparkd envoie désormais (l'option du volume : lecture, écriture, restauration, retrait).
+    const api = ligne(sinistre.sortie, 'RESTAURATION API sparkd pose:') + ligne(sinistre.sortie, 'RESTAURATION API sparkd restore:');
+    verdict('(b, SPK-168) la SÉQUENCE API de sparkd (l’option du volume) est acceptée par cet Incus',
+      api.length > 0 && !/Error|Invalid/i.test(api), api.trim() || 'absent (les instantanés avaient déjà été détruits par une autre voie)');
+    verdict('(b, SPK-168) la garde est RETIRÉE du volume après la restauration',
+      !/Error/i.test(ligne(sinistre.sortie, 'RESTAURATION API sparkd retrait:')) && !/true/i.test(ligne(sinistre.sortie, 'RESTAURATION API sparkd retrait:').split('option_restante=')[1] ?? ''),
+      ligne(sinistre.sortie, 'RESTAURATION API sparkd retrait:').trim() || 'absent');
     const finale = ligne(sinistre.sortie, 'RESTAURATION finale instantanés:').trim();
-    const voie = !/Error|Invalid/i.test(patch) && patch.length ? 'PATCH du périphérique root (sparkd)'
+    const voie = !/Error|Invalid/i.test(patch) && patch.length ? 'PATCH du périphérique root (sparkd, avant SPK-168)'
+      : ligne(sinistre.sortie, 'RESTAURATION API sparkd restore:').trim() ? 'séquence API de sparkd (option du volume, SPK-168)'
       : ligne(sinistre.sortie, 'RESTAURATION voie volume restore:').trim() ? 'volume (storage volume set zfs.remove_snapshots)' : 'aucune';
     verdict('(b) la restauration de s2 en acceptant la perte de s3 à s5 aboutit par au moins une voie',
       finale === 's1 s2' && /OK/.test(ligne(sinistre.sortie, 'RESTAURATION finale base:')) && !/FAILED/.test(ligne(sinistre.sortie, 'RESTAURATION finale base:')),

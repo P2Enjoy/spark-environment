@@ -2,6 +2,11 @@
 
 ## [Non publié]
 
+### Corrigé
+- **SPK-168 — « Restaurer en perdant ces instantanés » lève la garde par le VOLUME, plus par le périphérique `root`.** Incus 7.6 rejette `zfs.remove_snapshots` sur le périphérique `root` (`Invalid device option`, mesuré par SPK-160) : cette restauration
+  échouait donc sur une Forge en 7.6, et le retour à un instantané choisi de la future récupération en dépend. `sparkd` pose maintenant l'option sur le volume de stockage (lecture-modification-écriture par l'API), restaure, puis la **retire** — même
+  si la restauration échoue, et le dit s'il ne peut pas la reposer. Prouvé par la forme des requêtes ; **pas encore sur un Incus réel** (action humaine : `make forge-vm`). OP-61.
+
 ### Ajouté
 - **SPK-165 (livraison D) — la fenêtre de gestion de la sauvegarde externe.** L'onglet **Forge → Sauvegarde** porte **cinq sections** — *État*, *Sparks sauvegardés*, *Travaux*, *Réglages*, *Clé* —, chacune avec ses états chargement / vide / erreur et sa dernière lecture datée gardée.
   *Sparks sauvegardés* relit le S3 à chaque ouverture : par Forge puis par Spark, présent ou absent d'ici, couverture, dernière sauvegarde, anciennes générations conservées et ce qu'elles portent seules, octets retenus, générations

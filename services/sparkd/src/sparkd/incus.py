@@ -567,31 +567,63 @@ class UnixSocketIncus:
             {"name": snapshot, "stateful": False},
         )
 
+    def _volume_racine(self, name: str) -> tuple[str, str]:
+        """Le pool et le type du volume racine d'une instance, RELUS d'Incus — jamais devinés (SPK-168).
+
+        Le type est `container` ou `virtual-machine` ; le pool est celui du périphérique `root`, tel que l'instance l'expose (profils compris).
+        """
+        instance = self._get(f"/1.0/instances/{name}")
+        racine = (instance.get("expanded_devices") or {}).get("root") or (instance.get("devices") or {}).get("root") or {}
+        pool = racine.get("pool")
+        if not pool:
+            raise IncusError(f"L'instance « {name} » n'a pas de pool racine lisible : l'option de son volume ne peut pas être posée.")
+        return pool, ("virtual-machine" if instance.get("type") == "virtual-machine" else "container")
+
+    def _option_du_volume(self, name: str, option: str, valeur: str | None) -> None:
+        """Pose (`valeur`) ou RETIRE (`None`) une option du volume racine : `incus storage volume set` / `unset`, par l'API.
+
+        Lecture-modification-écriture, comme la commande : un `PATCH` ne sait pas RETIRER une clé, et poser `false` n'est pas retirer.
+        Les autres options du volume sont conservées telles quelles.
+        """
+        pool, type_volume = self._volume_racine(name)
+        chemin = f"/1.0/storage-pools/{pool}/volumes/{type_volume}/{name}"
+        volume = self._get(chemin)
+        config = dict(volume.get("config") or {})
+        if valeur is None:
+            config.pop(option, None)
+        else:
+            config[option] = valeur
+        self._request("PUT", chemin, {"config": config, "description": volume.get("description", "")})
+
     def restore_snapshot(self, name: str, snapshot: str, force: bool = False) -> None:
         """Restaure. `force` autorise la destruction des instantanés plus récents.
 
-        ZFS rembobine le jeu de données : Incus refuse tant que
-        `zfs.remove_snapshots` n'est pas posé sur le volume. Ce refus est le
-        défaut voulu (docs/DAT.md §19.1) ; on ne lève la garde que le temps de
-        l'opération, et on la repose ensuite.
+        @spec docs/BACKLOG.md#SPK-168 · docs/DAT.md §19.1, §26.5, §67.11
+
+        ZFS rembobine le jeu de données : Incus refuse tant que `zfs.remove_snapshots` n'est pas posé. Ce refus est le défaut voulu (§19.1) ;
+        on ne lève la garde que le temps de l'opération, et on la RETIRE ensuite — sur le VOLUME de stockage, pas sur le périphérique `root`
+        : Incus 7.6 rejette ce dernier (`Invalid device option "zfs.remove_snapshots"`, mesuré par SPK-160), c'était l'appel de `sparkd`.
+        Si la garde ne peut pas être reposée alors que la restauration a eu lieu, c'est DIT : une option restée posée ferait perdre des
+        instantanés à la prochaine restauration, sans que personne l'ait accepté.
         """
         if not force:
             self._request("PUT", f"/1.0/instances/{name}", {"restore": snapshot})
             return
         self.update_instance_config(name, {"volatile.spark.restoring": "true"})
+        self._option_du_volume(name, "zfs.remove_snapshots", "true")
+        erreur: Exception | None = None
         try:
-            self._request(
-                "PATCH", f"/1.0/instances/{name}",
-                {"devices": {"root": {"type": "disk", "path": "/",
-                                      "zfs.remove_snapshots": "true"}}},
-            )
             self._request("PUT", f"/1.0/instances/{name}", {"restore": snapshot})
+        except Exception as e:  # noqa: BLE001 — l'erreur d'origine est celle qu'on rend, après avoir reposé la garde
+            erreur = e
+            raise
         finally:
-            self._request(
-                "PATCH", f"/1.0/instances/{name}",
-                {"devices": {"root": {"type": "disk", "path": "/",
-                                      "zfs.remove_snapshots": "false"}}},
-            )
+            try:
+                self._option_du_volume(name, "zfs.remove_snapshots", None)
+            except IncusError as reste:
+                if erreur is None:
+                    raise IncusError(f"La restauration de « {name} » a eu lieu, mais la garde n'a pas pu être reposée : l'option "
+                                     f"`zfs.remove_snapshots` reste posée sur son volume et doit être retirée à la main ({reste}).") from reste
 
     def delete_snapshot(self, name: str, snapshot: str) -> None:
         self._request("DELETE", f"/1.0/instances/{name}/snapshots/{snapshot}", None)

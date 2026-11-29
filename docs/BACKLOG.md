@@ -11048,7 +11048,7 @@ que rien n'indique pourquoi.
   terminal, et l'usage de la clé *dans la cellule de `crm`* (relue par `sparkd`, pas exercée).
 
 
-### [ ] SPK-168 · La restauration qui accepte la perte d'instantanés plus récents lève la garde par le volume
+### [~] SPK-168 · La restauration qui accepte la perte d'instantanés plus récents lève la garde par le volume
 
 **Défaut trouvé par la mesure de SPK-160, le 2026-11-10** (journal), sur Incus 7.6.0 — hors
 du périmètre de cette unité, consigné ici et **non corrigé**.
@@ -11072,6 +11072,10 @@ puis le retrait de l'option — il reste `s1 s2`, avec les données d'avant la r
 - Non établi : le comportement d'Incus 7.4.
 - DoD : preuve rouge puis verte sur Incus réel ; unitaires ; DAT §19.1 ; changelog ;
   `@spec` / `@verifies`.
+- **Code fait le 2026-11-29** : `UnixSocketIncus.restore_snapshot(force=True)` pose puis RETIRE `zfs.remove_snapshots` sur le **volume** (pool et type relus d'Incus, lecture-modification-écriture), reposé même après un échec, dit
+  quand il ne peut pas l'être ; 9 preuves de la FORME des requêtes (aucun appel au périphérique `root`, les autres options du volume conservées, une machine virtuelle, une instance sans pool refusée) ; DAT §19.1 ; OP-61 ;
+  la mesure `spk160-export` de `make forge-vm` gagne deux verdicts qui rejouent la séquence. **Reste, et ne peut pas être fait ici** : la preuve rouge puis verte sur un Incus RÉEL — **nécessite une action humaine** (`make forge-vm
+  ARGS="--epreuve spk160-export"`, épreuve lourde). L'unité reste `[~]` tant qu'elle n'a pas eu lieu ; SPK-166 en dépend pour « le retour à un instantané choisi ».
 
 ---
 

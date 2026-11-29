@@ -124,6 +124,20 @@ ce qui n'a pas encore été reversé (`docs/CONTINGENCE.md` §2.2).
 
 ## 3. Opérations en attente
 
+### OP-61 · La restauration avec perte lève la garde par le volume (SPK-168)
+
+```
+État          : EN ATTENTE — à jouer sur instruction du responsable. Éprouvée par la FORME des requêtes ; PAS sur un Incus réel.
+Quoi          : « Restaurer en perdant ces instantanés » (SPK-13, DAT §26.5) pose `zfs.remove_snapshots` sur le VOLUME de l'instance, plus sur son périphérique `root` ; l'option est retirée ensuite.
+Migration     : AUCUNE. Retour arrière : redéployer le code précédent (la restauration avec perte échouera alors de nouveau sur Incus 7.6).
+À redéployer  : sparkd.
+Variables     : AUCUNE.
+Effet à connaître : la restauration SANS acceptation de la perte ne change pas. Si la garde ne peut pas être reposée après une restauration réussie, `sparkd` le dit (`zfs.remove_snapshots` reste posée sur le volume :
+                la retirer à la main par `incus storage volume unset <pool> container/<nom> zfs.remove_snapshots`).
+Vérifier      : sur un Spark de TEST à plusieurs instantanés, « Restaurer en perdant ces instantanés » aboutit ; `incus storage volume get <pool> container/<nom> zfs.remove_snapshots` ne rend rien ensuite.
+Risques       : non éprouvé sur Incus 7.6 : si l'API refuse la séquence, la restauration avec perte échoue comme avant (le refus par défaut, lui, reste intact).
+```
+
 ### OP-60 · La vérification en profondeur et les travaux de la sauvegarde externe : migration 029 (SPK-165, livraison C)
 
 ```
