@@ -4116,6 +4116,47 @@ capture qui change sans que le produit change ne prouve plus rien.
 Les noms des Sparks sont **stables** et choisis une fois : les tests et les
 captures s'y réfèrent.
 
+### 28.8 La pile de développement sans pilote factice, par phases (SPK-138)
+
+**Décision du responsable, le 2026-09-30** — « oui » à « veux-tu aussi retirer complètement le pilote factice de la pile de
+développement ? » —, **plan par phases validé le 2026-10-06**. Cette section est la spécification que le plan attendait ; elle
+est écrite le 2026-11-29, avant tout code de l'unité (`CLAUDE.md` §5).
+
+**Pourquoi.** Le §28.7 le dit : ce qui tourne sur le pilote factice — la pile, le seed, `make e2e`, `make captures`, `make gestes`,
+`make manuel` — est un **diagnostic** qui ne conclut jamais. Le banc `make forge-vm` (§51) monte depuis SPK-137 une Forge réelle
+dans une machine virtuelle, avec Incus, ZFS et Caddy réels, et y branche la console (§51.6) ; il a déjà trouvé ce que le
+doublon ne pouvait pas voir (SPK-166 : clés de configuration refusées par Incus, cgroups du `raw.lxc` ; SPK-68 : l'adoption
+d'un zpool non vide). Tant que la pile de développement reste factice, chaque écran est éprouvé deux fois — contre un
+doublon qui accepte tout, puis contre la machine — et la première preuve peut mentir.
+
+**Les cinq phases** (chacune se livre, se prouve et se committe seule ; aucune n'en suppose une autre achevée) :
+
+| Phase | Livrable | Preuve attendue |
+|---|---|---|
+| **1. `make runDev` sur la machine** | `make runDev` monte la Forge de la machine virtuelle du banc (cloud-init du dépôt, roue de l'arbre de travail), **sans** Spark témoin ni redémarrage de vérification (`--rapide`), branche la console **à part** sur elle et attend `Ctrl-C` | la commande rend l'adresse de la console ; la Forge y est prête (`/healthz`, `/readyz`) ; l'arrêt ne laisse ni machine, ni console, ni verrou |
+| **2. Le seed, client de l'API de la machine** | le seed appelle les routes HTTP de **la `sparkd` de la machine** (§28.3 le disait déjà du doublon) ; ses « événements » — une cellule disparue, un démarrage hors du produit — deviennent des gestes `incus` sur la machine | `make seed` rend les fixtures du §28.5 sur une Forge réelle ; rejoué deux fois, les mêmes noms et les mêmes états |
+| **3. Les parcours migrent par lots** | chaque parcours de `e2e/parcours.test.mjs` devient une épreuve de `e2e/forge-vm/epreuves/`, retiré de la pile factice **quand son épreuve est verte** ; les parcours instables absorbés par SPK-138 (« les trois degrés s'atteignent au clavier », « révoquer une clé malgré le gel », « un conteneur arrêté montre son code de sortie », « un geste sensible envoie une alerte hors bande ») sont rejoués ici, et leurs entrées sortent du rapport d'incohérences | chaque lot : les épreuves vertes sur la machine, les parcours factices retirés dans le même commit |
+| **4. Captures et manuel depuis la machine** | `make captures`, `make manuel`, `make gestes` produisent leurs images et leurs preuves contre la machine | les 45 illustrations du manuel renouvelées depuis la machine, observées |
+| **5. Le pilote factice ne reste qu'aux preuves unitaires** | `FakeIncus` et `FakeCaddy` ne servent plus que les tests `pytest` en processus ; `SPARKD_DRIVER=fake` **sort de la configuration du runtime** (et de `.env.example`, avec sa documentation) ; `scripts/dev.sh` et la pile factice sont retirés | `make sparkd-test` vert ; aucun chemin du dépôt hors des tests ne mentionne le pilote factice |
+
+**Séquencement, décidé ici et à valider** : la pile factice **n'est retirée qu'à la phase 5**, quand son dernier usage — le
+seed, les parcours, les captures — a migré. Le plan du 2026-10-06 la disait retirée dès la phase 1 ; mais `make seed`,
+`make captures` et `make manuel` en dépendent jusqu'aux phases 2 à 4, et la retirer plus tôt supprimerait la démonstration
+de chaque écran avant que la machine sache la rendre. Jusque-là, l'ancienne commande reste disponible sous un nom qui dit ce
+qu'elle est — `make runDevFactice` —, et la documentation la dit **diagnostic seulement** (§28.7) et **destinée à disparaître**.
+
+**Ce que la machine coûte, et qu'on accepte** : une machine à monter avant toute session — environ 4 minutes de cloud-init —, 6 Gio
+de mémoire et KVM ; **une seule épreuve lourde à la fois** (verrou `e2e/verrou.mjs`, `CLAUDE.md` §15 bis) ; un accès à Internet
+pour les images et pour `sparkd`, installé depuis la roue de l'arbre de travail. La machine est **jetable** : rien de ce qu'on y fait
+ne survit à `Ctrl-C`, et c'est le but d'un état reproductible (§28.6).
+
+**Ce que la machine ne remplace pas** : les preuves `pytest` sur `FakeIncus` (rapides, déterministes, sans machine) — elles
+restent, et elles ne valident toujours aucune unité (§28.7). L'unité ne dit rien de la production.
+
+**Limites écrites d'avance** : le seed de la seconde Forge (SPK-166, une « autre Forge » réelle partageant un S3) est aujourd'hui un
+`create_app` de plus en processus ; en phase 2 il devient une seconde machine, ou reste explicitement un doublon dit tel — à
+trancher alors, avec ce qu'une seconde machine coûte en mémoire (12 Gio pour deux).
+
 ### 28.7 Ce que cette pile ne prouve pas
 
 Le pilote est factice. Aucun quota n'est appliqué, aucun conteneur ne tourne,

@@ -8562,12 +8562,13 @@ valide que dans la console branchée sur une VM à installation fraîche.
 retirer complètement le pilote factice de la pile de développement ? »,
 réponse : « oui ».
 
-- Spécification : **à écrire et à faire valider avant le code**. Elle doit
-  dire ce que deviennent `make runDev`, `make seed`, `make e2e`,
-  `make captures`, `make gestes` et `make manuel`, qui tournent aujourd'hui sur
-  le pilote factice (DAT §28), et si les doublons des preuves unitaires
-  (`FakeIncus`, `FakeCaddy`) sont dans le périmètre — la question posée ne
-  visait que la pile de développement.
+- Spécification : **`docs/DAT.md` §28.8, écrite le 2026-11-29** (les cinq phases, leur preuve, le séquencement, ce que la
+  machine coûte et ne remplace pas). Elle dit que `make runDev`, `make seed`, `make e2e`, `make captures`, `make gestes` et
+  `make manuel` migrent phase par phase, et que les doublons des preuves unitaires (`FakeIncus`, `FakeCaddy`) restent hors
+  périmètre. **Séquencement à valider par le responsable** : la pile factice n'est retirée qu'à la phase 5 (le plan du 2026-10-06
+  la disait retirée dès la phase 1), `make runDevFactice` en tenant lieu jusque-là.
+- **Phases** : `[ ]` 1 `make runDev` sur la machine · `[ ]` 2 le seed client de l'API de la machine · `[ ]` 3 les parcours par
+  lots · `[ ]` 4 captures et manuel · `[ ]` 5 le pilote factice retiré de la configuration du runtime.
 - Dépend de : SPK-137 (la VM qui remplace la pile factice).
 - **Arbitré le 2026-10-06** : « oui, la spécifier » — la spécification est
   écrite et soumise au responsable avant tout code. Proposition soumise le même
