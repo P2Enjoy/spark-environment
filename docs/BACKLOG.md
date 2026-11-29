@@ -8437,7 +8437,7 @@ avec un débit déclaré ; OP-32.
   le pool Réseau ; capture observée. **Reste `[~]`** : la vérification d'OP-32
   sur la Forge.
 
-### [~] SPK-136 · Toute classe qu'écrit un composant peint quelque chose
+### [x] SPK-136 · Toute classe qu'écrit un composant peint quelque chose
 
 **Constaté le 2026-09-18** (rapport d'incohérences) et rouge depuis : quatre
 classes écrites sans règle de style — `erreur` (`forge-alertes.js`),
@@ -8471,9 +8471,16 @@ existent pour cela.
   voir les trois écrans — refus des alertes, notes, propositions — dans la
   console branchée sur une machine virtuelle à installation fraîche.
 - **Le refus des alertes vu sur VM le 2026-10-01** (épreuve `spk140-alertes`) :
-  il a la forme `.refus`. Restent les notes et les propositions — une
-  proposition s'écrit dans la cellule, par son terminal, que le premier
-  incrément de SPK-137 n'ouvre pas.
+  il a la forme `.refus`. Restaient les notes et les propositions.
+- **Les notes et les propositions vues sur VM le 2026-11-29** (épreuve `spk136-notes-propositions`, console branchée sur
+  la machine, depuis l'accueil, avec de VRAIS fichiers `.?` posés dans une VRAIE cellule par `incus exec` — ce que
+  l'« agent » fait ; le terminal de la cellule n'est pas nécessaire) : les trois notes, la frappe touche à touche, la
+  note enregistrée arrivée dans la cellule sous l'en-tête du produit ; une proposition de note lue **comparée** au texte
+  qu'elle remplacerait (deux colonnes, ligne retirée, lignes ajoutées, mot changé souligné), acceptée, puis le fichier `.?`
+  vidé ; des variables proposées dont une **demande** vide (geste refusé, l'écran nomme `BILLING_API_KEY`), acceptation
+  partielle, valeur saisie touche à touche, ligne retenue et demande au registre, ligne écartée **restée dans le fichier de la
+  cellule**, fichier réel `/etc/spark/env` reposé par le produit, valeurs citées ; aucun débordement à 390 px ; console vierge.
+  Captures `spk136-vm-*` observées. Les trois écrans de l'unité sont vus sur une machine à installation fraîche : `[x]`.
 
 ### [x] SPK-137 · La console se vérifie sur une Forge de machine virtuelle à installation fraîche
 

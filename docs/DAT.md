@@ -9814,7 +9814,8 @@ six captures `e2e/captures/spk1{35,39,40,41}-vm-*.jpg` sont observées.
 
 **Les épreuves du banc** (`e2e/forge-vm/epreuves/`), chacune jouée contre la console
 branchée sur la machine : `spk135-debit`, `spk139-141-routes`, `spk140-alertes`,
-`spk142-reseau`, `spk146-memoire`, `spk152-plafond`, `spk160-export` (mesures et
+`spk142-reseau`, `spk146-memoire`, `spk152-plafond`, `spk136-notes-propositions` (les notes et
+les propositions `.?` posées par un « agent » dans une vraie cellule), `spk160-export` (mesures et
 séquence d'export), `spk166-recuperation` (le parcours du §67.15 sur un Incus réel), et,
 depuis le 2026-11-29, `spk173-179-liste-routes` (la liste, ses anneaux et son total face
 à `/v1/forge` ; le domaine d'une route en lien) et `spk150-154-dossier-acces` (une cellule
