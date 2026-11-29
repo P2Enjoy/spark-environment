@@ -8459,6 +8459,9 @@ async function prendreUnInstantane(nom) {
 }
 
 test('la sauvegarde externe : de l’état vide à une destination finalisée, contre un vrai S3, depuis l’accueil', async () => {
+  // @verifies docs/BACKLOG.md#SPK-165 · docs/DAT.md §67.10 (les cinq sections ; le bandeau « N Sparks sauvegardés ne sont pas sur cette Forge » ; le plafond de débit ;
+  //           « Vérifier » et « Vérifier en profondeur » ; la purge : la confirmation nomme ce qui disparaît, la frappe du nom, le mot de passe, les refus par requête
+  //           directe) · docs/DESIGN_SYSTEM_APP.md SPK-DS-58 · CLAUDE.md §10
   // @verifies docs/BACKLOG.md#SPK-164 · docs/DAT.md §67.8 (la marque de chaque instantané : en panne, planifié, en cours — un S3 réellement gelé —,
   //           sauvegardé ; « Vérifier » et son écart ; le geste n'est pas par instantané ; le focus revient à la marque) ·
   //           docs/DESIGN_SYSTEM_APP.md SPK-DS-57 · docs/DESIGN_SYSTEM.md §1.5 (la couleur ne porte pas seule), §14.3
@@ -8901,6 +8904,134 @@ test('la sauvegarde externe : de l’état vide à une destination finalisée, c
       await page.click('nav a[href="#/sparks"]');
       await page.waitForSelector('tbody a', { timeout: 20000 });
       assert.equal(await page.locator('[data-sortie-suppression]').count(), 0);
+
+      // --- 11 septies. SPK-165 · docs/DAT.md §67.10 : la fenêtre de gestion — l'inventaire du S3, les réglages, les vérifications, la purge ---
+      // `alpine-demo` vient d'être détruit (11 sexies) : sa sauvegarde reste sur le S3, et c'est ce que le bandeau doit compter.
+      await page.click('nav a[href="#/forge"]');
+      await page.click('.onglets a[href="#/forge/sauvegarde"]');
+      await page.waitForSelector('#titre-sauvegarde-sparks', { timeout: 20000 });
+      await page.waitForSelector('[data-sauvegarde-spark] .technique', { timeout: 30000 });
+      assert.deepEqual(await page.locator('.principal h2').allInnerTexts(),
+        ['État', 'Sparks sauvegardés', 'Travaux', 'Réglages', 'Clé de sauvegarde'], 'cinq sections, dans l\'ordre de la spécification');
+      const sparks = await page.locator('#titre-sauvegarde-sparks').locator('xpath=..').innerText();
+      assert.match(sparks, /1 Spark sauvegardé n’est pas sur cette Forge\./, 'le bandeau compte alpine-demo, détruit mais sauvegardé');
+      assert.match(sparks, /La console ne sait pas encore les récupérer/);
+      assert.match(sparks, /Lu sur le S3 le 2026-/);
+      const bloc = (n) => page.locator(`[data-sauvegarde-spark]:has(strong:text-is("${n}"))`);
+      assert.match(await bloc('alpine-demo').innerText(), /Absent d’ici/);
+      assert.match(await bloc('crm-production').innerText(), /Présent ici[\s\S]*(À jour|En retard)/);
+      // Son export a été effacé du S3 (11 quinquies) : l'inventaire le lit, dit POURQUOI la génération est incomplète, et contredit le registre en texte.
+      assert.match(await bloc('crm-production').innerText(), /Aucune sauvegarde complète/);
+      assert.match(await bloc('crm-production').innerText(), /Le registre de la Forge tient une sauvegarde pour valide, mais le S3 n’en porte aucune complète/);
+      await bloc('crm-production').locator('summary').click();
+      assert.match(await bloc('crm-production').innerText(), /Incomplète : export disparu du S3/);
+      await bloc('crm-production').locator('summary').click();
+      assert.equal(await bloc('alpine-demo').locator('[data-gestion-verifier]').count(), 0, 'un Spark détruit ne se vérifie pas par son nom');
+      assert.equal(await page.locator('[data-sauvegarde-spark]:has(strong:text-is("busybox-demo"))').count(), 0, 'détruit sans sauvegarde : rien sur le S3');
+      await capturer('spk165-fenetre-sauvegarde', { hauteur: 2200 });
+      await capturer('spk165-fenetre-sauvegarde-mobile', { largeur: 390, hauteur: 5200 });
+
+      // Le plafond de débit : une modale, le mot de passe, la valeur relue du service.
+      assert.match(await page.locator('#titre-sauvegarde-reglages').locator('xpath=..').innerText(), /Plafond de débit\s+Illimité/);
+      await page.click('[data-sauvegarde-ouvre="plafond"]');
+      await modale.waitFor({ timeout: 10000 });
+      assert.equal(await focusId(), 'sauv-plafond', 'le focus entre dans le premier champ');
+      await page.fill('#sauv-plafond', '40');
+      await page.fill('#sauv-mot', 'pas-le-bon');
+      await engager.click();
+      await page.waitForSelector('dialog#sauvegarde .refus[role="alert"]', { timeout: 15000 });
+      assert.equal((await pile.lireSparkd('/v1/backup/target')).corps.bandwidth_limit_mbit, 0, 'refusé : rien n\'est réglé');
+      await page.fill('#sauv-mot', MOT);
+      await engager.click();
+      await modale.waitFor({ state: 'detached', timeout: 15000 });
+      await page.waitForFunction(() => /40 Mbit\/s/.test(document.querySelector('#titre-sauvegarde-reglages')?.parentElement?.textContent ?? ''), null, { timeout: 15000 });
+      assert.equal((await pile.lireSparkd('/v1/backup/target')).corps.bandwidth_limit_mbit, 40);
+
+      // « Vérifier » (le manifeste et la taille) : cinq lignes, en texte. L'export de crm-production a été EFFACÉ du S3 à l'étape 11 quinquies : la
+      // vérification le dit ici aussi, avec sa cause — puis une nouvelle sauvegarde le répare, et la vérification redevient conforme.
+      await bloc('crm-production').locator('[data-gestion-verifier]').click();
+      await page.waitForSelector('[data-sauvegarde-spark] .sauvegarde-spark__verif', { timeout: 30000 });
+      const ecartIci = await bloc('crm-production').locator('.sauvegarde-spark__verif').innerText();
+      assert.match(ecartIci, /Écart constaté/);
+      assert.match(ecartIci, /G4[\s\S]*Export[\s\S]*Échec[\s\S]*export_absent/);
+      await capturer('spk165-verification-ecart', { hauteur: 2400 });
+      const ancienne = (await pile.lireSparkd('/v1/sparks/crm-production/backup')).corps.coverage.last_generation;
+      assert.equal((await pile.ecrireSparkd('/v1/sparks/crm-production/backup')).status, 202);       // « Sauvegarder maintenant » (arrangement : la réparation)
+      for (let i = 0; i < 90; i += 1) {
+        const c = (await pile.lireSparkd('/v1/sparks/crm-production/backup')).corps.coverage;
+        if (c.last_generation !== ancienne && !c.current) break;
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+      await page.click('[data-gestion-inventaire]');
+      await bloc('crm-production').locator('[data-gestion-verifier]').click();
+      await page.waitForFunction(() => /Conforme/.test(document.querySelector('[data-sauvegarde-spark] .sauvegarde-spark__verif')?.textContent ?? ''), null, { timeout: 30000 });
+      const verif = await bloc('crm-production').locator('.sauvegarde-spark__verif').innerText();
+      for (const g of ['G1', 'G2', 'G3', 'G4', 'G5']) assert.match(verif, new RegExp(g));
+
+      // « Vérifier en profondeur » : un travail de la file, suivi dans « Travaux », puis son résultat sur la génération.
+      await bloc('crm-production').locator('[data-gestion-profonde]').click();
+      await page.waitForFunction(() => /Vérification en profondeur demandée/.test(document.querySelector('[data-sauvegarde-spark]')?.parentElement?.textContent ?? ''), null, { timeout: 15000 });
+      await page.waitForFunction(() => /Vérification en profondeur de « crm-production »[\s\S]*Réussie/.test(
+        document.querySelector('#titre-sauvegarde-travaux')?.parentElement?.textContent ?? ''), null, { timeout: 60000 });
+      await page.click('[data-gestion-inventaire]');
+      await page.waitForFunction(() => /Vérifiée en profondeur : conforme/.test(document.querySelector('[data-sauvegarde-spark]')?.parentElement?.textContent ?? ''), null, { timeout: 30000 });
+      await bloc('crm-production').locator('summary').click();
+      assert.match(await bloc('crm-production').innerText(), /Vérifiée en profondeur le 2026-/);
+      await capturer('spk165-verifications', { hauteur: 2400 });
+
+      // Les refus du serveur, PAR REQUÊTE DIRECTE (CLAUDE.md §10) : ni mot de passe, ni nom — et le bucket reste intact.
+      const avantPurge = jouerMc(port, "mc find l/archives-e2e --name 'export.enc' --path '*crm-production*'").trim();
+      assert.ok(avantPurge.length > 0, 'crm-production est sauvegardé');
+      const idCrm = (await pile.lireSparkd('/v1/sparks/crm-production')).corps.id;
+      const sansMot = await pile.ecrireSparkd('/v1/backup/purge', { spark_id: idCrm, confirm_name: 'crm-production' });
+      assert.equal(sansMot.status, 403);
+      const mauvaisNom = await pile.ecrireSparkd('/v1/backup/purge', { password: MOT, spark_id: idCrm, confirm_name: 'crm' });
+      assert.equal(mauvaisNom.status, 422);
+      assert.equal(mauvaisNom.corps.detail.error, 'backup_purge_name');
+      assert.equal(jouerMc(port, "mc find l/archives-e2e --name 'export.enc' --path '*crm-production*'").trim(), avantPurge, 'rien n\'a été supprimé');
+
+      // La PURGE, à l'écran : la confirmation nomme ce qui disparaît, le nom se frappe, le mot de passe se donne, le refus reste dans le flux.
+      await bloc('alpine-demo').locator('[data-gestion-purger]:not([data-generation])').click();
+      await page.waitForSelector('[data-frappe-purge]', { timeout: 10000 });
+      assert.equal(await page.evaluate(() => document.activeElement?.dataset?.frappePurge !== undefined), true, 'le focus entre dans le champ du nom (§6.22)');
+      const conf = await page.locator('.confirmation[aria-label^="Confirmer la purge"]').innerText();
+      assert.match(conf, /Purger TOUTES les sauvegardes de « alpine-demo » \?/);
+      assert.match(conf, /Détruit définitivement 1 génération sur le S3 — le manifeste, puis l’export/);
+      assert.match(conf, /Ces instantanés ne seront plus sauvegardés nulle part :[\s\S]*avant-depart/);
+      assert.match(conf, /journalisée et notifiée/);
+      assert.ok(await page.locator('[data-gestion-purge-confirme]').isDisabled());
+      await capturer('spk165-purge-confirmation', { hauteur: 2400 });
+      await page.keyboard.type('alpine');                                     // un nom INCOMPLET : toujours désactivé
+      assert.ok(await page.locator('[data-gestion-purge-confirme]').isDisabled());
+      await page.keyboard.type('-demo');
+      assert.ok(await page.locator('[data-gestion-purge-confirme]').isEnabled());
+      await page.fill('[data-mot-purge]', 'pas-le-bon');
+      await page.click('[data-gestion-purge-confirme]');
+      await page.waitForSelector('.confirmation[aria-label^="Confirmer la purge"] .refus[role="alert"]', { timeout: 15000 });
+      assert.match(await page.locator('.confirmation[aria-label^="Confirmer la purge"] .refus').innerText(), /Mot de passe refusé/);
+      assert.equal(await page.inputValue('[data-frappe-purge]'), 'alpine-demo', 'la frappe reste');
+      assert.equal(await page.inputValue('[data-mot-purge]'), '', 'le mot de passe ne revient jamais dans la page');
+      assert.ok(jouerMc(port, "mc find l/archives-e2e --name 'export.enc' --path '*alpine-demo*'").trim().length > 0, 'refusée : rien n\'est supprimé');
+      await page.fill('[data-mot-purge]', MOT);
+      await page.click('[data-gestion-purge-confirme]');
+      await page.waitForFunction(() => /Purge faite : 1 génération de « alpine-demo » supprimée du S3\./.test(document.body.innerText), null, { timeout: 30000 });
+      await page.waitForFunction(() => !/Sparks? sauvegardés? ne sont? pas sur cette Forge|Spark sauvegardé n’est pas sur cette Forge/.test(document.body.innerText), null, { timeout: 30000 });
+      assert.equal(jouerMc(port, "mc find l/archives-e2e --name '*' --path '*alpine-demo*'").trim(), '', 'plus rien au S3 sous alpine-demo');
+      assert.equal(await page.locator('[data-sauvegarde-spark]:has(strong:text-is("alpine-demo"))').count(), 0);
+      assert.match(await page.locator('.sauvegarde-issue[role="status"]').innerText(), /Purge faite : 1 génération de « alpine-demo » supprimée du S3\./,
+        'l\'issue reste lisible APRÈS la relecture, en haut de la section : le bloc du Spark purgé n\'existe plus');
+      const journalPurge = (await pile.lireSparkd('/v1/audit?action=backup.purge&limit=5')).corps;
+      assert.ok((journalPurge.entries ?? journalPurge).some((l) => l.action === 'backup.purge' && l.result === 'ok'), 'la purge est au journal');
+      await capturer('spk165-apres-purge', { hauteur: 2200 });
+
+      // Le plafond est rendu à l'état du seed (§29.2).
+      await page.click('[data-sauvegarde-ouvre="plafond"]');
+      await modale.waitFor({ timeout: 10000 });
+      await page.fill('#sauv-plafond', '0');
+      await page.fill('#sauv-mot', MOT);
+      await engager.click();
+      await modale.waitFor({ state: 'detached', timeout: 15000 });
+      assert.equal((await pile.lireSparkd('/v1/backup/target')).corps.bandwidth_limit_mbit, 0);
 
       // --- 12. Le journal dit les gestes, sans clé ni secret ni mot de passe ---
       const journal = (await pile.lireSparkd('/v1/audit?limit=100')).corps;

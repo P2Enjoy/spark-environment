@@ -23,7 +23,7 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import Any
 
-from . import cible_sauvegarde as cible, destination_s3 as s3, sauvegarde_fiche as fiche
+from . import cible_sauvegarde as cible, destination_s3 as s3, sauvegarde_fiche as fiche, sauvegarde_generation as gen
 
 
 class InventaireError(RuntimeError):
@@ -100,6 +100,11 @@ def lire(connection: sqlite3.Connection, cle_forge: bytes, *, client_factory: Ca
     presents = {r["id"] for r in connection.execute("SELECT id FROM spark")}
     connus = {r["id"]: r["rowid"] for r in connection.execute(
         "SELECT rowid, id FROM backup_generation WHERE forge_uid = ? AND state = 'validee'", (uid,))}
+    # Le résultat de la dernière vérification EN PROFONDEUR de chaque génération de cette Forge (SPK-165 : un fait de la génération, §67.10).
+    profondes: dict[str, dict] = {}
+    for r in connection.execute("SELECT id, deep_verified_at, deep_result FROM backup_generation WHERE forge_uid = ? AND deep_verified_at IS NOT NULL", (uid,)):
+        resultat = json.loads(r["deep_result"] or "{}")
+        profondes[r["id"]] = {"at": r["deep_verified_at"], "ok": bool(resultat.get("ok")), "cause": resultat.get("cause")}
     instantanes: dict[str, list[dict]] = {}
     for r in connection.execute("SELECT generation_id, snapshot_id, name, size_bytes FROM backup_generation_snapshot"):
         instantanes.setdefault(r["generation_id"], []).append({"id": r["snapshot_id"], "name": r["name"], "size_bytes": r["size_bytes"]})
@@ -112,7 +117,10 @@ def lire(connection: sqlite3.Connection, cle_forge: bytes, *, client_factory: Ca
         sparks_f = []
         for (nom, spark_id), gens in sorted(forges[uid_f].items()):
             lignes = [{"id": gid, "complete": bool(f["manifest"] and f["export"] is not None), "export_size": f["export"],
-                       "committed_at": f["manifest"], "kept": False, "snapshots": None, "carries_alone": None, "retained_bytes": None}
+                       # POURQUOI une génération n'est pas complète : sans manifeste, elle n'existe pas (§67.2) ; sans export, son manifeste promet ce que le S3 n'a plus.
+                       "incomplete_cause": None if (f["manifest"] and f["export"] is not None) else ("manifeste" if not f["manifest"] else "export"),
+                       "committed_at": f["manifest"], "kept": False, "snapshots": None, "carries_alone": None, "retained_bytes": None,
+                       "deep": profondes.get(gid) if uid_f == uid else None}
                       for gid, f in sorted(gens.items())]
             completes = [g for g in lignes if g["complete"]]
             derniere = None
@@ -133,9 +141,14 @@ def lire(connection: sqlite3.Connection, cle_forge: bytes, *, client_factory: Ca
                         g["retained_bytes"] = fiche.octets_retenus(instantanes.get(g["id"], []), nouvelle)
                         retenus.update({i["id"]: int(i["size_bytes"] or 0) for i in seuls})
             octets = sum(int(g["export_size"] or 0) for g in completes)
+            # La couverture (à jour · en retard · jamais) n'a de sens que pour un Spark de CETTE Forge qui y est encore : ses instantanés sont au registre.
+            couverture = None
+            if uid_f == uid and spark_id in presents:
+                c = gen.couverture(connection, spark_id)
+                couverture = {"status": c["status"], "late_snapshots": c["late_snapshots"]}
             sparks_f.append({"name": nom, "spark_id": spark_id, "present": spark_id in presents, "generations": lignes,
                              "last": derniere["id"] if derniere else None, "bytes": octets,
-                             "retained_bytes": sum(retenus.values()) if uid_f == uid else None})
+                             "retained_bytes": sum(retenus.values()) if uid_f == uid else None, "coverage": couverture})
             totaux["generations"] += len(completes)
             totaux["bytes"] += octets
             if completes and spark_id not in presents:

@@ -10881,7 +10881,7 @@ qu'un export optimisé ZFS ne répète pas les blocs partagés avec les instanta
   exception nommée du runtime ; la liste fermée comparée entière), une destination dégradée qui continue de recevoir et se rétablit par l'envoi qui aboutit, l'écran qui dit « trois
   envois de suite ont échoué » ; 17 preuves (registre seul, puis contre un vrai MinIO arrêté et relancé avec un vrai webhook : UN message de panne, UN de rétablissement, la panne
   des canaux ne bloque rien), E2E avec capture observée. **Restent** : la preuve sur une Forge RÉELLE (OP-56, **nécessite une action humaine**) ; le réglage du plafond de débit
-  par le propriétaire (SPK-165) ; le vocabulaire du journal n'est pas traduit par décision (§21.5 bis).
+  par le propriétaire (fait par SPK-165) ; le vocabulaire du journal n'est pas traduit par décision (§21.5 bis).
 
 ### [x] SPK-164 · La coche « Sauvegarde externe » de chaque instantané, et la destruction qui la lit
 
@@ -10921,7 +10921,7 @@ qu'un export optimisé ZFS ne répète pas les blocs partagés avec les instanta
   la frappe du nom survit à une repeinture ; 22 preuves de composant, de fiche et de liste ; le parcours E2E au clavier détruit deux Sparks du seed à l'écran, avec un nom d'instantané de 62 caractères
   à 390 px ; M10, SPK-DS-57. **Ce que `[x]` ne couvre pas** : l'export sur un Incus réel et le S3 réel (SPK-162, SPK-161 : `make forge-vm`, action humaine) ; la récupération (SPK-166).
 
-### [~] SPK-165 · La fenêtre de gestion complète : inventaire, vérification, réglages, purge
+### [x] SPK-165 · La fenêtre de gestion complète : inventaire, vérification, réglages, purge
 
 - Spécification : `docs/DAT.md` §67.10 · DESIGN_SYSTEM §6.27, §6.13, §6.23 ;
   DESIGN_SYSTEM_APP SPK-DS-17, SPK-DS-26.
@@ -10952,7 +10952,12 @@ qu'un export optimisé ZFS ne répète pas les blocs partagés avec les instanta
   les anciennes générations conservées, ce qu'elles portent seules, les octets retenus, le compte des Sparks qui ne sont pas sur cette Forge ; la purge d'un export sans manifeste ; 14 preuves contre un vrai MinIO
   dont l'identité et les objets d'une autre Forge écrits sous le produit ; OP-59.
 - **Livraison C faite le 2026-11-29** : la migration 029 ; `POST /v1/sparks/{nom}/backup/verify-deep` (un travail de la file, jamais concurrent d'une génération, à la demande) et `GET /v1/backup/jobs` (ce qui court, attend, issues récentes) ; 12 preuves contre un vrai MinIO,
-  dont **un bit changé dans un objet de même taille** que « Vérifier » déclare conforme et que la vérification en profondeur rougit ; briefing, runbook, OP-60. **Restent** : D (l'onglet), E (manuel, SPK-DS).
+  dont **un bit changé dans un objet de même taille** que « Vérifier » déclare conforme et que la vérification en profondeur rougit ; briefing, runbook, OP-60.
+- **Livraison D faite le 2026-11-29 — l'unité est complète** : les cinq sections de l'onglet (*État*, *Sparks sauvegardés*, *Travaux*, *Réglages*, *Clé*), le bandeau, Vérifier / Vérifier en profondeur / Purger dans le flux (frappe du nom, mot de passe jamais
+  retenu), le plafond de débit en modale, le suivi des travaux ; le seed (ancienne génération conservée, vérification en profondeur, Spark détruit au bandeau) ; 33 preuves du composant ; le parcours E2E depuis la liste des Sparks contre un vrai MinIO, **dont
+  les refus du serveur par requête directe (bucket relu intact) et une purge réelle relue au S3** ; captures observées à 1440 et 390 px ; manuel M15 (« La fenêtre de gestion »), SPK-DS-58. **Trois défauts vus aux captures et corrigés** : une génération dont l'export a disparu
+  s'affichait « sans manifeste » (cause propre `export`) ; un registre qui tient pour valide ce que le S3 n'a plus n'était pas contredit en texte ; le message « Purge faite » vivait sous le bloc du Spark purgé, qui disparaît (désormais en haut de la section).
+  **Ce que `[x]` ne couvre pas** : « Récupérer » (SPK-166) ; la lecture d'un gros bucket et le coût d'une vérification en profondeur sur un S3 réel (non mesurés) ; « Réessayer maintenant » est prouvé par l'API et le composant, pas par le parcours.
 
 ### [ ] SPK-166 · Récupérer un Spark depuis la sauvegarde externe
 

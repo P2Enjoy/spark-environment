@@ -17,7 +17,7 @@
 
 import { renderModale } from './modale.js';
 
-const echapper = (v) =>
+export const echapper = (v) =>
   String(v ?? '').replace(/[&<>"']/g, (c) =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -33,6 +33,10 @@ export const SAUVEGARDE_VIDE = {
   luA: null,
   modale: null,
   refusGeste: null,   // le refus d'un geste de section, dit à côté de ses commandes
+  // SPK-165 · §67.10 : la fenêtre de gestion — chaque section lit et se dit SEULE (chargement, vide, erreur), et garde sa dernière lecture datée.
+  inventaire: { statut: 'idle', donnees: null, erreur: null },   // `POST /v1/backup/inventory` : ce que le S3 porte
+  travaux: { statut: 'idle', donnees: null, erreur: null },      // `GET /v1/backup/jobs` : ce qui court, attend, les issues récentes
+  gestion: { purge: null, verifs: {}, ouverts: {} },             // la confirmation de purge ouverte, les vérifications rendues, les listes dépliées
 };
 
 /** Cinq états, jamais confondus (§14.6). La couleur dit la nature ; le libellé, lui, ne change jamais. */
@@ -59,7 +63,7 @@ const ADRESSAGES = [
   { valeur: 'virtual', libelle: 'Dans le nom d’hôte (virtual)' },
 ];
 
-function badge(couleur, libelle, { point = true } = {}) {
+export function badge(couleur, libelle, { point = true } = {}) {
   return `<span class="badge badge--${couleur}">${point ? '<span class="badge__point" aria-hidden="true"></span>' : ''}${echapper(libelle)}</span>`;
 }
 
@@ -69,7 +73,7 @@ export const badgeEtat = (etat) => {
 };
 
 /** Une date UTC ISO, en clair et en chiffres tabulaires (§3.1), ou l'absence NOMMÉE (§14.5). */
-function date(iso, absence) {
+export function date(iso, absence) {
   if (!iso) return echapper(absence);
   return `<time class="technique" datetime="${echapper(iso)}">${echapper(String(iso).replace('T', ' ').replace(/:\d\dZ$/, '').replace('Z', ''))} UTC</time>`;
 }
@@ -120,7 +124,7 @@ export function renderRapport(rapport, { anomaliesSeulement = false, libelle = '
 // --- les avertissements de coquille ------------------------------------------------------------------------------------
 
 /** Un avertissement qui dure tant que sa cause dure : accent, jamais rouge, `role="status"` (SPK-DS-10). */
-function avertissement(titre, texte, commande = '') {
+export function avertissement(titre, texte, commande = '') {
   return `<div class="avertissement" role="status">
     <p><strong>${echapper(titre)}</strong></p>
     <p>${texte}</p>
@@ -226,7 +230,7 @@ function renderSectionReglages(cible, confirmeDesactivation) {
     : '';
   return `
 <section class="carte bloc" aria-labelledby="titre-sauvegarde-reglages">
-  <h2 id="titre-sauvegarde-reglages">Destination</h2>
+  <h2 id="titre-sauvegarde-reglages">Réglages</h2>
   <dl class="definitions">
     <div class="def"><dt>Point d’accès</dt><dd><span class="technique">${echapper(cible.endpoint_url)}</span></dd></div>
     <div class="def"><dt>Région</dt><dd><span class="technique">${echapper(cible.region)}</span></dd></div>
@@ -235,9 +239,13 @@ function renderSectionReglages(cible, confirmeDesactivation) {
     <div class="def"><dt>Adressage</dt><dd>${echapper(ADRESSAGES.find((a) => a.valeur === cible.addressing)?.libelle ?? cible.addressing)}</dd></div>
     <div class="def"><dt>Identifiant d’accès</dt><dd><span class="technique">${echapper(cible.access_key_id ?? '')}</span></dd></div>
     <div class="def"><dt>Clé secrète</dt><dd>${cible.secret_set ? 'Enregistrée — elle ne s’affiche jamais.' : 'Absente.'}</dd></div>
+    <div class="def"><dt>Plafond de débit</dt><dd>${Number(cible.bandwidth_limit_mbit) > 0
+      ? `<span class="technique">${echapper(cible.bandwidth_limit_mbit)} Mbit/s</span> — tenu dans l’envoi, dès la génération suivante`
+      : 'Illimité — l’envoi prend tout le lien qu’il trouve.'}</dd></div>
   </dl>
   <p class="actions-section">
     <button type="button" class="bouton bouton--compact" data-sauvegarde-ouvre="configurer">Modifier la destination</button>
+    <button type="button" class="bouton bouton--compact" data-sauvegarde-ouvre="plafond">Modifier le plafond de débit</button>
     ${actif
       ? '<button type="button" class="bouton bouton--compact" data-sauvegarde-desactiver>Désactiver</button>'
       : '<button type="button" class="bouton bouton--compact" data-sauvegarde-ouvre="reactiver">Réactiver</button>'}
@@ -266,7 +274,12 @@ function renderSectionCle(cible) {
 </section>`;
 }
 
-export function renderSauvegarde(etat = SAUVEGARDE_VIDE) {
+/**
+ * La fenêtre de gestion (§67.10, §6.27) : cinq sections — *État*, *Sparks sauvegardés*, *Travaux*, *Réglages*, *Clé* —, chacune titrée et seule dans
+ * ses états. Les deux sections qui lisent le S3 sont composées à part (`forge-sauvegarde-gestion.js`) et passées en `insertions` : ce fichier ne dépend pas
+ * d'elles, elles dépendent de lui.
+ */
+export function renderSauvegarde(etat = SAUVEGARDE_VIDE, insertions = {}) {
   if (etat.status === 'loading') {
     return `<section class="carte bloc" aria-labelledby="titre-sauvegarde" aria-busy="true">
   <h1 id="titre-sauvegarde">Sauvegarde externe</h1><p class="sr-only" role="status">Chargement…</p></section>`;
@@ -279,6 +292,7 @@ export function renderSauvegarde(etat = SAUVEGARDE_VIDE) {
   const corps = cible.state === 'non_configuree' || !cible.state
     ? renderVide()
     : renderSectionEtat(cible, etat.alertes, etat.refusGeste)
+      + (insertions.sparks ?? '') + (insertions.travaux ?? '')
       + renderSectionReglages(cible, Boolean(etat.confirmeDesactivation))
       + renderSectionCle(cible);
   return `${corps}${renderModaleSauvegarde(etat.modale, cible)}`;
@@ -408,7 +422,14 @@ const MODALES = {
   verifier: { titre: 'Vérifier la destination', engagement: 'Vérifier maintenant' },
   desactiver: { titre: 'Désactiver la sauvegarde externe', engagement: 'Désactiver la sauvegarde' },
   reactiver: { titre: 'Réactiver la sauvegarde externe', engagement: 'Réactiver' },
+  plafond: { titre: 'Plafond de débit', engagement: 'Régler le plafond' },
 };
+
+/** La valeur du plafond saisie, en entier — `null` si le champ est vide ou n'est pas un entier : le serveur refuse de toute façon (`422`). */
+export function saisiePlafond(donnees) {
+  const brut = String(donnees.get('bandwidth_limit_mbit') ?? '').trim();
+  return /^[0-9]+$/.test(brut) ? Number(brut) : null;
+}
 
 export function renderModaleSauvegarde(modale, cible) {
   if (!modale?.type) return '';
@@ -434,6 +455,12 @@ export function renderModaleSauvegarde(modale, cible) {
   } else if (modale.type === 'verifier') {
     corps = `<p class="note">La batterie entière est rejouée, <strong>y compris l’envoi d’une part de 5 Mio</strong>
     (une écriture de sonde, aussitôt supprimée).</p>${champMotDePasse(cible, 'sauv-mot')}`;
+  } else if (modale.type === 'plafond') {
+    const actuel = Number(cible?.bandwidth_limit_mbit) || 0;
+    corps = `<p class="note">Le plafond limite le débit de l’<strong>envoi</strong> d’une sauvegarde, pour ne pas saturer le lien de la Forge.
+    Il vaut dès la génération suivante ; une génération en cours garde le sien. Le réglage est journalisé, mais ne notifie personne : il ne change ni vers où partent les disques ni leur sécurité.</p>
+    ${champ('sauv-plafond', 'bandwidth_limit_mbit', 'Plafond (Mbit/s)', String(modale.saisie?.plafond ?? actuel), {
+      type: 'number', aide: '0 = illimité. Un entier de 0 à 100 000.' })}${champMotDePasse(cible, 'sauv-mot')}`;
   } else if (modale.type === 'desactiver') {
     corps = `<p class="note">Plus aucune génération ne partira et la sonde s’arrête. Les réglages sont gardés.
     <strong>Cette désactivation est journalisée et notifiée</strong> hors bande.</p>${champMotDePasse(cible, 'sauv-mot')}`;

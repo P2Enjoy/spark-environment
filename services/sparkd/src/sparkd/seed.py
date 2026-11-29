@@ -1211,7 +1211,10 @@ def _declarer_marques_de_sauvegarde(app, client: TestClient) -> dict[str, int]:
       génération validée, le troisième, pris ensuite, attend les dix minutes de calme ;
     - **✗ échec** sur `boutique` : l'export a échoué (cause `export`), la reprise est à 5 minutes — le fil du serveur de
       développement la rejouera, et la croix deviendra ✓ : c'est le comportement réel, pas une simulation figée ;
-    - un **Spark détruit, récupérable** : `archive-ete`, dont la dernière sauvegarde survit à sa destruction (§67.5).
+    - un **Spark détruit, récupérable** : `archive-ete`, dont la dernière sauvegarde survit à sa destruction (§67.5) — l'inventaire le compte au bandeau
+      « 1 Spark sauvegardé n'est pas sur cette Forge » ;
+    - **une ancienne génération conservée** sur `crm-production` (un instantané sauvegardé puis détruit en local : elle est seule à le porter) et **une
+      vérification en profondeur** conforme de sa dernière génération (SPK-165) ; un travail en attente pour `boutique` (la reprise de son échec).
 
     **Ce que le seed ne montre PAS** : « sauvegarde en cours ». Un export simulé dure des millisecondes, et rien ne le
     retiendrait jusqu'à l'ouverture de l'écran sans fabriquer un état ; le parcours E2E le montre en ralentissant réellement
@@ -1246,6 +1249,18 @@ def _declarer_marques_de_sauvegarde(app, client: TestClient) -> dict[str, int]:
         validees += sum(1 for r in premiers if r.get("etat") == "validee")
         if validees < 1:
             raise SeedError(f"sauvegarde : la finalisation devait faire sauvegarder « crm-production » : {premiers}")
+        # Une ANCIENNE GÉNÉRATION CONSERVÉE (§67.2, SPK-165) : un instantané pris, sauvegardé, puis détruit en local — la génération suivante ne le porte
+        # plus, l'ancienne n'est pas supprimée (elle est seule à le porter). C'est ce que l'inventaire montre avec « Porte seule » et les octets retenus.
+        _attendu(client.post("/v1/sparks/crm-production/snapshots", json={"name": "point-intermediaire"}), 201,
+                 quoi="sauvegarde : l'instantané qui sera détruit")
+        validees += 1 if produire("crm-production").get("etat") == "validee" else 0
+        _attendu(client.delete("/v1/sparks/crm-production/snapshots/point-intermediaire"), 200, quoi="sauvegarde : la destruction locale de l'instantané")
+        validees += 1 if produire("crm-production").get("etat") == "validee" else 0
+        # Une VÉRIFICATION EN PROFONDEUR de la dernière génération, par le même fil : un résultat daté, lu sur la génération.
+        _attendu(client.post("/v1/sparks/crm-production/backup/verify-deep", json={}), 202, quoi="sauvegarde : la vérification en profondeur")
+        profonde = servir()
+        if len(profonde) != 1 or profonde[0].get("etat") != "verifiee" or not profonde[0].get("ok"):
+            raise SeedError(f"sauvegarde : la vérification en profondeur de « crm-production » devait être conforme : {profonde}")
         # ✗ planifié : un instantané PRIS APRÈS, que le calme de dix minutes retient.
         _attendu(client.post("/v1/sparks/crm-production/snapshots", json={"name": "apres-mise-a-jour"}), 201,
                  quoi="sauvegarde : l'instantané pris après la sauvegarde")

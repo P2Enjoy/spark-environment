@@ -2380,6 +2380,44 @@ déplié ne se voyait que par la présence du bloc ; dans la confirmation, `.con
 
 Preuves observées : `e2e/captures/spk164-instantane-destination-en-panne.jpg`, `-planifie`, `-en-cours`, `-verifie`, `-verifie-mobile`, `-ecart`, `-nom-long-mobile`, `spk164-suppression-manque` (et `-mobile`), `-sauvegarde`, `spk164-sortie-suppression` (et `-mobile`), `-sortie-sans-sauvegarde`.
 
+### SPK-DS-58 · La fenêtre de gestion de la sauvegarde externe : cinq sections qui se disent seules, une liste de blocs, une purge dans le flux
+
+**Date** : 2026-11-29 · **Règles communes appliquées** : §1.2 (l'écran n'est pas l'autorité), §1.3 (pas de succès simulé), §1.5 (la couleur ne porte pas seule), §6.13 (états d'une vue),
+§6.19 (liste administrable), §6.22 et §6.23 (confirmation dans le flux, frappe du nom), §6.27 (une fenêtre, des sections, une modale par commande de section), §8.1 (aucun contenu essentiel masqué),
+§14.3 (le focus ne se perd pas) · SPK-DS-10 (l'avertissement dure tant que sa cause dure), SPK-DS-17 (le message du S3, replié), SPK-DS-26 (un texte que le produit ne vérifie pas le dit), SPK-DS-56,
+SPK-DS-57 · `docs/DAT.md` §67.10 · `docs/manuel/M15-sauvegarde-externe.md`
+
+**Les cinq sections**, des cartes titrées (`h2`) sur la page de l'onglet, dans l'ordre de la spécification : *État*, *Sparks sauvegardés*, *Travaux*, *Réglages* (l'ancienne *Destination*, qui gagne le **plafond de
+débit**), *Clé de sauvegarde*. **Chacune se charge, se vide et tombe en erreur SEULE** (§6.13) : les deux qui lisent le S3 se chargent après la peinture, l'une qui échoue n'efface pas l'autre, et **une
+erreur de relecture garde la dernière lecture datée** et la montre sous l'alerte — jamais une section vide à la place d'une lecture qu'on avait.
+
+**Sparks sauvegardés : une LISTE de blocs, pas un tableau.** Un tableau (Spark, présence, couverture, dernière génération, générations, retenus, gestes) rejetait hors de l'écran, à 390 px, le détail — la
+seule colonne qui explique. Chaque Forge est un `h3` (« Cette Forge : … », « Une autre Forge : … », son identifiant en police technique) ; chaque Spark un bloc séparé par un filet : son nom, **présent ici** (neutre) ou
+**absent d'ici** (accent — un fait à connaître, pas une panne), sa **couverture en texte** (*À jour* en succès, *En retard : N instantanés* et *Jamais sauvegardé* en accent), ses paires terme / valeur (dernière
+sauvegarde, générations, octets retenus), puis ses générations dans un `details` (replié par défaut, son état retenu à travers une repeinture) : la **dernière**, l'**ancienne conservée** avec « Porte seule : … — retient … »,
+l'**incomplète** « sans manifeste » (danger, jamais comptée), le résultat d'une vérification en profondeur (conforme en succès, écart en danger, daté). **Le bandeau** « N Sparks sauvegardés ne sont pas sur cette Forge »
+est un avertissement d'accent (`role="status"`, SPK-DS-10) qui **dit que la console ne sait pas encore les récupérer** — il ne promet pas un geste qui n'existe pas. Les Sparks d'**une autre Forge** se lisent sans geste, et
+l'écran dit pourquoi (« une Forge ne purge que ses propres sauvegardes »).
+
+**La purge se confirme DANS LE FLUX, sous le Spark visé** (§6.22 : ni voile ni piège de focus) : un bloc `confirmation` qui **nomme ce qui disparaît** — le nombre de générations, « le manifeste, puis l'export », « il n'y a pas
+de corbeille », et **les instantanés qui ne seront plus sauvegardés nulle part** (ceux qu'aucune génération restante ne porte ; ou « rien ne devient introuvable ») —, dit qu'**aucune autre sauvegarde n'est redemandée**,
+puis **la frappe du nom** (§6.23 : irréversible, objet confondable, nom court — le bouton reste désactivé, présent, et l'aide dit pourquoi, annoncée en `role="status"`) **et le mot de passe** de la sauvegarde. **L'écran n'est
+qu'une aide** : le serveur refuse l'un et l'autre (`403`, `422`). Un refus reste DANS la confirmation, mot pour mot, en `role="alert"` ; la **frappe survit** à une repeinture, **le mot de passe n'est jamais retenu ni
+rendu** (le champ revient vide). Pendant une confirmation de purge, **aucune relecture silencieuse ne repeint** la page : elle effacerait le mot de passe en cours de frappe. Le focus entre dans le champ du nom, et
+revient au geste à l'annulation.
+
+**Travaux** : trois listes sous `h3` — *En cours* (étape et octets **envoyés** ou **lus**, `aria-live="polite"`, **jamais un pourcentage**), *En attente* (heure, essais, dernière cause en clair ET typée, **« Réessayer maintenant »**
+pour une sauvegarde seulement — une vérification se redemande, elle ne se réessaie pas), *Issues récentes* (réussie ou échec en pastille ET en texte, cause, message du serveur tel quel, prochaine tentative). Un geste dit son issue
+à côté de lui. La section se relit toute seule (3 s tant qu'un travail court ou est dû dans la minute, 15 s sinon) et ne repeint que si quelque chose a changé.
+
+**Réglages** : « Plafond de débit » dit *Illimité — l'envoi prend tout le lien qu'il trouve* ou *N Mbit/s — tenu dans l'envoi, dès la génération suivante* ; « Modifier le plafond de débit » ouvre une **modale limitée à cette
+section** (§6.27 : le premier champ reçoit le focus, le mot de passe est demandé, le refus reste dans la modale), qui dit ce que le réglage ne fait pas : **ne notifie personne**.
+
+**Accessibilité.** Tout se fait au clavier ; les boutons de génération portent un nom accessible qui nomme la génération et le Spark ; l'état des vérifications et des travaux est annoncé poliment ; l'icône n'est jamais seule.
+**Responsive** : les blocs passent à la ligne, sans défilement horizontal de la page (les identifiants de génération se coupent, `overflow-wrap: anywhere`).
+
+Preuves observées : `e2e/captures/spk165-fenetre-sauvegarde.jpg` (et `-mobile`), `spk165-verifications.jpg`, `spk165-purge-confirmation.jpg`, `spk165-apres-purge.jpg`.
+
 ### SPK-DS-E01 · Pas de Tailwind
 
 **Date** : 2026-08-19

@@ -189,10 +189,24 @@ def test_une_generation_sans_manifeste_est_dite_incomplete_et_jamais_comptee(cli
     inv = lire(client)
     crm = spark_de(la_notre(inv), "crm")
     orpheline = next(g for g in crm["generations"] if g["id"] == "g29990101T000000Z-zzzzzz")
-    assert orpheline["complete"] is False and orpheline["committed_at"] is None
+    assert orpheline["complete"] is False and orpheline["committed_at"] is None and orpheline["incomplete_cause"] == "manifeste"
     assert crm["last"] != orpheline["id"], "sans manifeste, la plus grande n'est pas la dernière : elle n'existe pas (§67.3)"
     assert crm["bytes"] == next(g for g in crm["generations"] if g["complete"])["export_size"], "un orphelin n'est pas compté"
     assert inv["totals"]["generations"] == 1
+
+
+def test_un_manifeste_dont_l_export_a_disparu_est_incomplete_avec_sa_cause_propre(client, minio):
+    destination(client, minio, f"inv-{os.getpid()}-j")
+    creer_spark(client, "crm")
+    sauvegarder(client, "crm")
+    with connect(client.chemin) as db:
+        export = db.execute("SELECT export_key FROM backup_generation WHERE state = 'validee'").fetchone()[0]
+    s3c(minio).delete_object(Bucket=s3.BUCKET, Key=export)
+    inv = lire(client)
+    g = spark_de(la_notre(inv), "crm")["generations"][0]
+    assert g["complete"] is False and g["incomplete_cause"] == "export" and g["committed_at"], "le manifeste est là : il promet ce que le S3 n'a plus"
+    assert spark_de(la_notre(inv), "crm")["last"] is None and inv["totals"]["generations"] == 0
+    assert spark_de(la_notre(inv), "crm")["coverage"]["status"] == "a_jour", "le registre, lui, le tient toujours pour valide : l'écart se lit, il ne se devine pas"
 
 
 def spark_id(c):
@@ -255,6 +269,23 @@ def test_aucun_secret_dans_l_inventaire(client, minio):
     with connect(client.chemin) as db:
         cle_de_sauvegarde = client.post("/v1/backup/target/key/reveal", json={"password": MOT}).json()["cle"]
     assert cle_de_sauvegarde.replace("-", "") not in brut.replace("-", "") and cle_de_sauvegarde not in cache, "ni la clé de sauvegarde"
+
+
+def test_la_couverture_des_sparks_d_ici_et_le_resultat_de_la_verification_en_profondeur_se_lisent_dans_l_inventaire(client, minio):
+    destination(client, minio, f"inv-{os.getpid()}-i")
+    creer_spark(client, "crm")
+    sauvegarder(client, "crm")
+    assert client.post("/v1/sparks/crm/snapshots", json={"name": "apres"}).status_code == 201      # un instantané de plus : en retard
+    crm = spark_de(la_notre(lire(client)), "crm")
+    assert crm["coverage"] == {"status": "en_retard", "late_snapshots": 1}
+    assert crm["generations"][0]["deep"] is None, "jamais vérifiée en profondeur : dit, pas deviné"
+    assert client.post("/v1/sparks/crm/backup/verify-deep", json={}).status_code == 202
+    client.app.state.generateur.un_pas()
+    g = spark_de(la_notre(lire(client)), "crm")["generations"][0]
+    assert g["deep"]["ok"] is True and g["deep"]["cause"] is None and g["deep"]["at"]
+    # Un Spark détruit : plus de couverture (ses instantanés ne sont plus au registre), et c'est dit par `null`.
+    assert client.post("/v1/sparks/crm/delete").status_code == 200
+    assert spark_de(la_notre(lire(client)), "crm")["coverage"] is None
 
 
 # --- la migration 028 --------------------------------------------------------------------------------------------------------------------

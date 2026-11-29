@@ -65,7 +65,7 @@ def test_le_seed_montre_chaque_marque_par_les_vrais_chemins_et_garde_la_sauvegar
     try:
         assert s3.vivant(minio)
         compte = seed_module.run(config, s3_url=minio.url, s3_acces=s3.ADMIN[0], s3_secret=s3.ADMIN[1])
-        assert compte["sauvegardes"] >= 3, "crm-production, un autre Spark que la finalisation a fait sauvegarder, et archive-ete"
+        assert compte["sauvegardes"] >= 5, "crm-production (trois générations), un autre Spark que la finalisation a fait sauvegarder, et archive-ete"
         client = TestClient(create_app(config))
 
         crm = client.get("/v1/sparks/crm-production/backup").json()["coverage"]
@@ -82,6 +82,19 @@ def test_le_seed_montre_chaque_marque_par_les_vrais_chemins_et_garde_la_sauvegar
         assert marque["mark"] == "non_sauvegarde" and marque["detail"]["raison"] == "echec" and marque["detail"]["cause"] == "export"
         assert marque["detail"]["next_attempt_at"], "la reprise est annoncée : la croix n'est pas définitive"
         assert boutique["generations"][0]["state"] == "echouee" and boutique["generations"][0]["attempts"] == 1
+
+        # SPK-165 : l'inventaire montre le Spark détruit (bandeau), l'ancienne génération conservée et sa vérification en profondeur.
+        inv = client.post("/v1/backup/inventory")
+        assert inv.status_code == 200, inv.text
+        inventaire = inv.json()
+        assert inventaire["missing_here"] == 1, "archive-ete : détruit, mais sauvegardé"
+        crm_inv = next(s for f in inventaire["forges"] if f["own"] for s in f["sparks"] if s["name"] == "crm-production")
+        conservees = [g for g in crm_inv["generations"] if g["kept"]]
+        assert len(conservees) == 1 and conservees[0]["carries_alone"] == ["point-intermediaire"], "l'ancienne génération est seule à porter l'instantané détruit"
+        derniere = next(g for g in crm_inv["generations"] if g["id"] == crm_inv["last"])
+        assert derniere["deep"] and derniere["deep"]["ok"] is True, "la dernière génération a été vérifiée en profondeur"
+        travaux = client.get("/v1/backup/jobs").json()
+        assert any(q["kind"] == "generation" and q["spark"] == "boutique" and q["last_error"] == "export" for q in travaux["queued"]), "la reprise de l'échec attend"
 
         with connect(config.database) as db:
             # Un Spark détruit dont la sauvegarde reste (§67.5) : récupérable. La destruction n'a pas laissé de Spark.

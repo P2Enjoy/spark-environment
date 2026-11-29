@@ -3,6 +3,11 @@
 ## [Non publié]
 
 ### Ajouté
+- **SPK-165 (livraison D) — la fenêtre de gestion de la sauvegarde externe.** L'onglet **Forge → Sauvegarde** porte **cinq sections** — *État*, *Sparks sauvegardés*, *Travaux*, *Réglages*, *Clé* —, chacune avec ses états chargement / vide / erreur et sa dernière lecture datée gardée.
+  *Sparks sauvegardés* relit le S3 à chaque ouverture : par Forge puis par Spark, présent ou absent d'ici, couverture, dernière sauvegarde, anciennes générations conservées et ce qu'elles portent seules, octets retenus, générations
+  incomplètes avec leur cause, le résultat de la vérification en profondeur ; le **bandeau « N Sparks sauvegardés ne sont pas sur cette Forge »** ; **Vérifier**, **Vérifier en profondeur**, et la **purge** — confirmation dans le flux qui
+  nomme ce qui disparaît, **frappe du nom** et **mot de passe** (jamais retenu ni rendu), refus du serveur dits dans la confirmation. *Travaux* : ce qui court, attend (**Réessayer maintenant**), les issues récentes. *Réglages* : le **plafond de
+  débit** et sa modale. Le seed montre une ancienne génération conservée, une vérification en profondeur, le Spark détruit au bandeau. Manuel M15, SPK-DS-58. **SPK-165 est complète.**
 - **SPK-165 (livraison C) — « Vérifier en profondeur », et les travaux.** Migration 029 ; `POST /v1/sparks/{nom}/backup/verify-deep` met en file un travail qui **télécharge l'export en flux, le déchiffre, recalcule le SHA-256 et le compare à celui du manifeste** —
   ce que « Vérifier » (le manifeste et la taille) ne voit pas : un bit changé dans un objet de même taille. Un travail à la fois, **jamais en même temps qu'une génération**, à la demande seulement ; cinq causes distinctes ; le résultat est gardé sur la génération.
   `GET /v1/backup/jobs` rend ce qui court, ce qui attend et les issues récentes. Nommée au briefing et au runbook ; OP-60. **Change ce que la Forge peut faire** : une lecture complète d'un export, sur demande.

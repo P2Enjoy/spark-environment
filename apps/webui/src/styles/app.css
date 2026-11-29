@@ -1704,3 +1704,28 @@ textarea.controle { resize: vertical; }
 
 .sortie-suppression { display: grid; gap: var(--space-2); padding: var(--space-4); justify-items: start; }
 .sortie-suppression p { margin: 0; }
+
+/* --- SPK-165 · SPK-DS-58 : la fenêtre de gestion de la sauvegarde externe — Sparks sauvegardés, Travaux (docs/DESIGN_SYSTEM.md §6.19, §6.23, §6.27) ---
+   Une LISTE de blocs, pas un tableau : le détail d'un Spark (générations, ce qu'elles portent seules, vérifications) est ce qui compte, et un tableau le
+   rejetterait hors de l'écran à 390 px (§8.1). Chaque Spark est un bloc séparé par un filet ; la confirmation de purge vit DANS son bloc (§6.22). */
+.sauvegarde-forge + .sauvegarde-forge { margin-top: var(--space-5); }
+.sauvegarde-forge h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); margin: var(--space-4) 0 var(--space-2); }
+.sauvegarde-sparks, .sauvegarde-generations, .sauvegarde-travaux { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.sauvegarde-spark { padding: var(--space-3) 0; border-top: 1px solid var(--color-border); }
+.sauvegarde-spark:first-child { border-top: 0; }
+.sauvegarde-spark > * + * { margin-top: var(--space-2); }
+.sauvegarde-spark p { margin: 0; }
+.sauvegarde-spark__titre { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.sauvegarde-spark .technique, .sauvegarde-generation .technique { overflow-wrap: anywhere; }
+.sauvegarde-generations { padding: var(--space-2) 0 0 var(--space-3); border-left: 2px solid var(--color-border); }
+.sauvegarde-generation { display: grid; gap: var(--space-1); justify-items: start; }
+.sauvegarde-generation p { margin: 0; }
+.sauvegarde-spark__verif { padding: var(--space-3); border-radius: var(--radius-sm); background: var(--color-hover); }
+.sauvegarde-spark__verif > * + * { margin-top: var(--space-2); }
+.sauvegarde-travaux > li { padding: var(--space-2) 0; border-bottom: 1px solid var(--color-border); }
+.sauvegarde-travaux > li:last-child { border-bottom: 0; }
+.sauvegarde-travaux p { margin: 0; }
+.sauvegarde-travaux p + p, .sauvegarde-travaux p + button { margin-top: var(--space-1); }
+
+/* SPK-165 : l'issue d'un geste de section (une purge faite) — un statut, jamais un succès rouge ni une couleur seule : le texte dit « Purge faite ». */
+.sauvegarde-issue { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--color-success-soft); color: var(--color-success-on-soft); font-weight: 600; }

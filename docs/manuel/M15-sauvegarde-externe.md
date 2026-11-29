@@ -4,11 +4,12 @@ Un instantané (voir [M9](M9-instantanes.md)) vit **sur la même machine** que l
 Forge. La **sauvegarde externe** envoie des archives sur un **S3** — chez un fournisseur ou le vôtre —, chiffrées **avant**
 l'envoi par la Forge : le fournisseur n'en lit rien.
 
-> **Ce que cette section fait aujourd'hui, et ne fait pas encore.** L'onglet *Sauvegarde* règle et surveille **la
-> destination** : l'adresse, les droits du compte, la clé qui chiffre les archives. **Dès que la destination est saine** (clé
-> confirmée), la Forge sauvegarde **d'office** : un instantané — le vôtre, ou celui du SLA — déclenche, après 10 minutes sans nouvel
-> instantané, un export chiffré du Spark. Une destination configurée mais **non finalisée** n'envoie rien. La console n'a pas encore
-> de bouton « Sauvegarder maintenant » ni de coche sur les instantanés : on les demande par l'API (`POST /v1/sparks/<nom>/backup`).
+> **Ce que cette section fait aujourd'hui, et ne fait pas encore.** L'onglet *Sauvegarde* règle et surveille **la destination** (l'adresse, les droits
+> du compte, la clé qui chiffre les archives) et **gère les sauvegardes** : il liste ce que le S3 porte, les vérifie, les purge. **Dès que la destination
+> est saine** (clé confirmée), la Forge sauvegarde **d'office** : un instantané — le vôtre, ou celui du SLA — déclenche, après 10 minutes sans nouvel
+> instantané, un export chiffré du Spark ; chaque instantané dit s'il est sauvegardé ([M9](M9-instantanes.md)), et la confirmation de suppression d'un Spark
+> le dit avant de détruire ([M10](M10-supprimer.md)). Une destination configurée mais **non finalisée** n'envoie rien. **Ce que la console ne sait pas encore faire :
+> récupérer un Spark** depuis une sauvegarde — elle les conserve, les compte et les vérifie, elle ne les restaure pas.
 
 ## Ce qu'il vous faut
 
@@ -107,6 +108,56 @@ Une destination devient **dégradée** de deux façons : la vérification horair
   suivante. Si c'est la vérification qui l'avait dégradée, c'est la vérification qui la rétablit — « Vérifier maintenant » n'a pas à
   attendre l'heure.
 - Pendant la panne, **une sauvegarde peut ne pas être à jour** : ne comptez pas dessus avant le rétablissement.
+
+## La fenêtre de gestion
+
+Une fois la destination en place, l'onglet **Sauvegarde** porte **cinq sections**, dans cet ordre : *État*, *Sparks sauvegardés*, *Travaux*, *Réglages*,
+*Clé de sauvegarde*. Chacune se charge, se vide et tombe en erreur **seule** : une section qui ne peut pas lire le S3 le dit, et garde sa **dernière lecture, datée**.
+
+![La fenêtre de gestion : l'état, les Sparks sauvegardés, les travaux, les réglages, la clé](images/m15-fenetre.jpg)
+
+### Sparks sauvegardés
+
+L'onglet relit le S3 **à chaque ouverture** (le bouton « Relire le S3 » le refait) et dit **quand** : *Lu sur le S3 le …*. Il liste, **par Forge puis par Spark** :
+
+- **présent ici** ou **absent d'ici** (un Spark détruit, ou venu d'une autre Forge qui partage le bucket) ;
+- pour un Spark d'ici, sa **couverture** : *à jour*, *en retard (N instantanés)* ou *jamais sauvegardé* ;
+- la **dernière sauvegarde** (date, taille), le nombre de **générations**, et les **octets retenus** par des instantanés qui n'existent plus ici ;
+- au dépliant : **chaque génération**, avec les **anciennes générations conservées** — celles qui portent seules un instantané que la dernière n'a plus — et ce qu'elles
+  portent seules. Une génération **sans manifeste** est dite *incomplète* et n'est jamais comptée : sans lui, elle n'existe pas.
+
+Un **bandeau** — *« N Sparks sauvegardés ne sont pas sur cette Forge »* — compte ceux qui n'ont plus de Spark ici. Leurs sauvegardes **restent sur la destination** ; la console ne sait
+**pas encore les récupérer**. Les Sparks d'**une autre Forge** se lisent, ils ne se modifient pas depuis celle-ci : **une Forge ne purge que ses propres sauvegardes**.
+
+Les gestes d'un Spark d'ici :
+
+- **Vérifier** — relit le manifeste et la taille de l'objet : cinq lignes, G1 à G5 (une lecture, sans mot de passe).
+- **Vérifier en profondeur** — **télécharge l'export entier**, le déchiffre et recalcule son empreinte. Coûteux (le lien est tenu, le fournisseur peut facturer la sortie de données) : il part
+  à la demande, **un à la fois, jamais en même temps qu'une sauvegarde**, et se suit dans *Travaux*. C'est lui qui voit ce que « Vérifier » ne voit pas : **un octet changé dans un objet de même taille**.
+  Son résultat — conforme ou écart, avec sa cause — s'affiche sur la génération, daté.
+- **Purger** — voir ci-dessous.
+
+### Purger
+
+La purge est **la seule façon d'effacer une sauvegarde externe**, et elle ne se rattrape pas : il n'y a pas de corbeille.
+
+![La confirmation de purge nomme ce qui disparaît](images/m15-purge.jpg)
+
+« Purger… » (tout le Spark) ou « Purger » (une génération) ouvre une **confirmation dans la page**, qui nomme **ce qui disparaît** : le nombre de générations, et les **instantanés qui ne seront plus
+sauvegardés nulle part**. Elle exige **deux choses, que la Forge vérifie elle-même** — pas seulement l'écran : **frapper le nom du Spark**, exactement (la casse et les espaces comptent), **et** le mot de
+passe de la sauvegarde. Un refus s'affiche dans la confirmation, mot pour mot ; la frappe reste, le mot de passe se retape. Le **manifeste est supprimé en premier**, puis l'export. La purge est
+**journalisée et notifiée**. Elle ne redemande **aucune** sauvegarde : c'est vous qui l'avez voulue. Une sauvegarde en cours n'est jamais purgée.
+
+### Travaux
+
+*En cours* : ce qui court, avec son étape et les octets déjà envoyés ou lus — **jamais un pourcentage**. *En attente* : ce qui est prévu, à quelle heure, après combien d'essais et avec quelle
+dernière cause ; **Réessayer maintenant** n'attend pas le délai de reprise. *Issues récentes* : les sauvegardes réussies ou échouées (cause, message, prochaine tentative) et les vérifications en profondeur.
+La section se relit toute seule tant qu'un travail court.
+
+### Réglages
+
+La destination (sans la clé secrète, qui ne s'affiche jamais) et le **plafond de débit** : un nombre de Mbit/s au-delà duquel l'envoi ne va pas (0 : illimité). Il vaut dès la sauvegarde suivante ;
+régler un plafond est journalisé, mais **ne notifie personne** : il ne change ni vers où partent les disques ni leur sécurité.
 
 ## Les gestes
 

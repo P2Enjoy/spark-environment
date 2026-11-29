@@ -17418,7 +17418,7 @@ un rétablissement : la destination n'était pas en panne.
   `désactivée`) ; puis contre un vrai MinIO arrêté et relancé, avec un vrai serveur webhook : **un seul** message de panne et **un seul** de rétablissement partent, la panne
   de tous les canaux ne bloque rien (§47.5). Le parcours E2E coupe puis relance le S3 depuis l'accueil et observe la capture de l'état dégradé.
 - **Ce que cette livraison n'ajoute pas** : le plafond de débit se tient DANS l'envoi depuis SPK-162 (`bandwidth_limit_mbit`, `0` = illimité) ; **son réglage par le propriétaire**
-  est à SPK-165 (§67.10). Le journal reste technique (§21.5 bis) : `backup.degraded` / `backup.healed` y sont écrites telles quelles par `sparkd` et la console ne les
+  est réalisé par SPK-165 (§67.10, `PUT /v1/backup/target/settings`). Le journal reste technique (§21.5 bis) : `backup.degraded` / `backup.healed` y sont écrites telles quelles par `sparkd` et la console ne les
   traduit pas, comme `backup.configure` — leur message est déjà rédigé pour un humain.
 
 ### 67.8 Les coches : ce que dit un instantané
@@ -17469,7 +17469,7 @@ mène à sa récupération (§67.11).
   jamais 100 mentirait. Elle vit en mémoire du fil, sans migration : un redémarrage de `sparkd` remet de toute façon ce qui était en cours à zéro.
 - **« Vérifier » une génération** (`POST /v1/sparks/{nom}/backup/verify`) **relit le manifeste, le déchiffre avec la clé de sauvegarde, compare l'identifiant et la liste d'instantanés
   au registre, et relit la taille de l'objet d'export** (§67.10). Un geste de lecture : pas de mot de passe, `backup.verify` ne notifie pas. La vérification en profondeur
-  (télécharger, déchiffrer, recalculer le SHA-256) reste *proposée*, à SPK-165.
+  (télécharger, déchiffrer, recalculer le SHA-256) est réalisée par SPK-165 (§67.10, `verify-deep`).
 - **La destruction** n'orchestre rien côté serveur : « Prendre un dernier instantané et le sauvegarder » est la suite de deux gestes existants que la console enchaîne et dont elle
   montre la progression — un instantané, puis « Sauvegarder maintenant » — et le bouton destructif reste celui du §6.23. Jamais de destruction différée. La réponse de la
   destruction porte `last_backup` (la dernière génération validée du Spark détruit, lue au registre : une génération vit aussi longtemps que son archive, §67.5).
@@ -17493,7 +17493,7 @@ croix « Destination en panne »), puis planifié, puis **« en cours » avec un
 observées à 1440 px et 390 px. **Un défaut trouvé en produisant le seed** : « la dernière génération » d'un Spark se décidait à l'identifiant, qui ne se trie qu'à la
 seconde — deux générations de la même seconde se départageaient par un suffixe aléatoire ; l'ordre est désormais celui de la demande (`rowid`), prouvé par deux cas.
 **Limites dites** : la marque ne change pas sur un écart de « Vérifier » (le registre tient la sauvegarde pour valide ; l'écran le dit) ; « Vérifier » relit, il ne
-télécharge pas (la vérification en profondeur est à SPK-165). **Réalisé (SPK-164, livraison C)** : la destruction. La confirmation de suppression (`renderCommands`) porte `renderSauvegardeAvantSuppression` : chaque instantané avec sa marque
+télécharge pas (la vérification en profondeur est une autre route : `verify-deep`, SPK-165). **Réalisé (SPK-164, livraison C)** : la destruction. La confirmation de suppression (`renderCommands`) porte `renderSauvegardeAvantSuppression` : chaque instantané avec sa marque
 **en lecture seule**, ce que la suppression perd (« N instantanés ne sont pas sauvegardés hors de la Forge : détruire ce Spark les perd »), et, s'il en manque, **« Prendre un
 dernier instantané et le sauvegarder »** — un geste séparé que la console joue en trois temps (l'instantané `dernier-AAAAMMJJ-HHMMSS`, `POST …/backup`, puis la relecture toutes les
 1,5 s jusqu'à ce que le SERVICE dise ✓ ou que la génération ait échoué) et dont elle montre la progression dans la confirmation. Il ne détruit rien : le bouton destructif reste celui du §6.23
@@ -17616,6 +17616,16 @@ donc jamais en même temps qu'une génération —, la plus ancienne demande d'a
 (il relit le manifeste et la taille), la vérification en profondeur rougit. `GET /v1/backup/jobs` rend **les travaux** : ce qui court (étape, octets), ce qui attend (heure, essais, dernière cause), les issues récentes (générations validées ou échouées avec leur cause et leur prochaine tentative, vérifications en profondeur) —
 de quoi remplir la section *Travaux*. `404 backup_verify_not_found`, `409 backup_verify_busy` (une seule demande ouverte par génération), `409 backup_nothing_to_verify`, `409 backup_state`. **Prouvé** : 12 preuves contre un vrai MinIO. **Limite dite** : la lecture complète d'un export de plusieurs Gio sur un S3 réel n'est pas mesurée
 (le temps, le coût de sortie du fournisseur) : c'est pourquoi elle est à la demande.
+
+**Réalisé (SPK-165, livraison D)** : l'onglet. `forge-sauvegarde-gestion.js` (fonctions pures : *Sparks sauvegardés* et *Travaux*), `forge-sauvegarde.js` (`renderSauvegarde(etat, insertions)` : les cinq sections dans l'ordre, *Destination* devenue *Réglages* avec le
+**plafond de débit** et sa modale), `app.js` (`chargerInventaire`, `chargerTravaux` et son suivi, `brancherGestionSauvegarde`). **Les deux sections qui lisent le S3 se chargent APRÈS la peinture, chacune seule** : l'inventaire (`POST /v1/backup/inventory`, ou le cache quand la
+destination est désactivée) et les travaux (`GET /v1/backup/jobs`, relus tous les 3 s tant qu'un travail court ou est dû dans la minute, 15 s sinon, sans repeindre si rien n'a changé) ; une erreur de lecture **garde la dernière lecture datée**. **Aucune relecture silencieuse ne repeint pendant une saisie**
+(une modale, une confirmation de purge) : elle effacerait le mot de passe en cours de frappe. **La purge** : confirmation dans le flux, qui nomme les générations et **les instantanés qui ne seront plus sauvegardés nulle part** (`instantanesPerdus` : ceux qu'aucune génération restante ne porte), la frappe du nom
+(retenue à travers une repeinture) et le mot de passe (**lu du champ à l'engagement, jamais retenu dans l'état, jamais rendu**) ; les deux sont REFUSÉS par le serveur, l'écran n'est qu'une aide. Après une purge, l'inventaire est relu : l'écran montre ce que le S3 dit, pas ce qu'il croit — et l'issue (« Purge faite : … ») se dit EN HAUT de la section, puisque le bloc du Spark purgé n'existe plus. Une génération dont le manifeste existe mais dont l'export a disparu du S3 est `incomplete` avec sa cause (`incomplete_cause` : `manifeste` ou `export`), et l'écran contredit en texte un registre qui tient pour valide ce que le S3 n'a plus. Changer de destination, la finaliser, la
+désactiver ou la rétablir relit aussi l'inventaire. **Prouvé** : 33 preuves du composant et de la fenêtre ; le parcours E2E (depuis la liste des Sparks, contre un vrai MinIO) lit le bandeau d'un Spark détruit mais sauvegardé, règle le plafond (refusé sans le bon mot de passe, puis relu), vérifie, lance la vérification
+en profondeur et lit son résultat sur la génération et dans les travaux, essaie les refus du serveur **par requête directe** (sans mot de passe `403`, mauvais nom `422`, le bucket relu intact), puis **purge réellement** : le nom incomplet reste refusé, un mauvais mot de passe reste dans le flux et ne supprime rien, le bon supprime
+la génération du S3 — relu au S3 par `mc` —, le bandeau disparaît, la purge est au journal ; captures observées à 1440 et 390 px. **Limites dites** : « Récupérer » n'est pas offert (SPK-166) ; « Réessayer maintenant » est prouvé par l'API et le composant, pas par le parcours (il faudrait une génération en échec
+au bon moment) ; l'inventaire n'est pas paginé côté API (non mesuré sur un gros bucket).
 
 - **Vérifier** relit le manifeste et la taille de l'objet. **Vérifier en profondeur**
   (*proposé*) télécharge, déchiffre et recalcule le SHA-256 : coûteux, à la demande, il
@@ -17763,9 +17773,10 @@ d'objet, sommes de contrôle). Le seed configure la destination par **la même A
 que l'écran** puis, **par les vrais chemins** (le fil de la Forge produit les générations, une panne est injectée dans le
 double d'Incus puis consommée, un Spark est vraiment détruit — jamais une ligne écrite en base), montre : un instantané ✓ et un ✗ planifié
 (`crm-production`), un ✗ en échec (`boutique`, cause `export`, reprise à 5 min : le fil du serveur de développement la rejouera, la
-croix deviendra ✓), un Spark détruit dont la sauvegarde reste (`archive-ete`). **Il ne montre pas** « en cours » — un export simulé dure
-des millisecondes et rien ne le retiendrait sans fabriquer un état : le parcours E2E le montre en **gelant réellement** le S3 —, ni une
-ancienne génération conservée (SPK-165).
+croix deviendra ✓), un Spark détruit dont la sauvegarde reste (`archive-ete`, que le bandeau de l'inventaire compte), **une ancienne génération
+conservée** sur `crm-production` (un instantané sauvegardé puis détruit en local : elle est seule à le porter, et l'inventaire le dit) avec **une vérification
+en profondeur** conforme de sa dernière génération. **Il ne montre pas** « en cours » — un export simulé dure des millisecondes et rien ne le retiendrait sans
+fabriquer un état : le parcours E2E le montre en **gelant réellement** le S3.
 
 **`FakeIncus`** gagne `export_instance` et `import_instance` (§28), de sorte que la pile
 de développement joue le parcours entier sans Incus ; la preuve sur un **Incus réel** est

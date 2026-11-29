@@ -49,7 +49,8 @@ import { DEPOT_VIDE, libelleEngagement, libelleIndication }
   from './components/forge-depot.js';
 import { renderJournalForgePage, FILTRES_VIDES } from './components/forge-journal.js';
 import { ALERTES_VIDE, renderAlertes, renderApercu, saisieAlertes, saisieSmtp } from './components/forge-alertes.js';
-import { SAUVEGARDE_VIDE, renderSauvegarde, saisieConfig } from './components/forge-sauvegarde.js';
+import { SAUVEGARDE_VIDE, renderSauvegarde, saisieConfig, saisiePlafond } from './components/forge-sauvegarde.js';
+import { renderSparksSauvegardes, renderTravaux } from './components/forge-sauvegarde-gestion.js';
 import { SAUVEGARDE_INSTANTANES_VIDE, delaiDeSuivi, nomDuDernierInstantane, ETAPES_SAUVEGARDE } from './components/instantane-sauvegarde.js';
 import { PROPOSITIONS_FORGE_VIDE, renderPropositionsForge }
   from './components/forge-propositions.js';
@@ -372,7 +373,7 @@ function peindre() {
       : etat.route === 'alertes'
       ? renderOngletsForge('#/forge/alertes') + renderAlertes(etat.alertes)
       : etat.route === 'sauvegarde'
-      ? renderOngletsForge('#/forge/sauvegarde') + renderSauvegarde(etat.sauvegarde)
+      ? renderOngletsForge('#/forge/sauvegarde') + fenetreSauvegarde()
       : etat.route === 'propositions'
       ? renderOngletsForge('#/forge/propositions')
         + renderPropositionsForge(etat.propositionsForge)
@@ -6135,13 +6136,108 @@ async function chargerSauvegarde() {
       alertes = Boolean(canaux?.live?.configured) || Boolean(canaux?.live_smtp?.configured);
     } catch { alertes = null; }
     etat.sauvegarde = { ...SAUVEGARDE_VIDE, status: 'ready', cible, alertes,
-                        luA: new Date().toISOString().slice(11, 16) };
+                        luA: new Date().toISOString().slice(11, 16),
+                        inventaire: { statut: 'loading', donnees: null, erreur: null },
+                        travaux: { statut: 'loading', donnees: null, erreur: null },
+                        gestion: { purge: null, verifs: {}, ouverts: {} } };
   } catch (erreur) {
     etat.sauvegarde = { ...SAUVEGARDE_VIDE, status: 'error', error: erreur.message };
   }
   // Un chargement TARDIF ne repeint pas un autre écran.
   if (etat.route !== 'sauvegarde') return;
   peindre();
+  // SPK-165 · §67.10 : les deux sections qui lisent le S3 se chargent APRÈS la peinture, chacune seule — l'une qui échoue n'efface pas l'autre.
+  if (etat.sauvegarde.status === 'ready' && etat.sauvegarde.cible?.state && etat.sauvegarde.cible.state !== 'non_configuree') {
+    chargerInventaire();
+    chargerTravaux();
+  }
+}
+
+// --- SPK-165 · la fenêtre de gestion : l'inventaire, les travaux, la purge (docs/DAT.md §67.10) ---------------------------------------
+
+/** La destination peut-elle être LUE ? Saine ou dégradée : une désactivée ne touche pas au S3 (§67.6), elle rend le cache. */
+const destinationLisible = () => ['saine', 'degradee'].includes(etat.sauvegarde.cible?.state);
+
+/** La fenêtre : les deux sections qui lisent le S3 sont composées à part et insérées entre *État* et *Réglages*. */
+function fenetreSauvegarde() {
+  const s = etat.sauvegarde;
+  const actif = destinationLisible();
+  return renderSauvegarde(s, {
+    sparks: renderSparksSauvegardes(s.inventaire, s.gestion, { actif }),
+    travaux: renderTravaux(s.travaux, { actif, issue: s.gestion?.travauxIssue ?? null }),
+  });
+}
+
+/** Une relecture silencieuse ne repeint pas pendant qu'une saisie est ouverte (une modale, une confirmation de purge) : elle effacerait le mot de passe tapé. */
+const peutRepeindreLaSauvegarde = () => etat.route === 'sauvegarde' && !etat.sauvegarde.modale && !etat.sauvegarde.gestion?.purge;
+
+/**
+ * Relit le S3 (`POST /v1/backup/inventory`) — ou rend le cache quand la destination est désactivée. Une lecture qui échoue GARDE la dernière lecture
+ * datée (le service la rend dans l'erreur) : la section dit l'erreur et garde de quoi montrer (§67.10).
+ *
+ * @spec docs/BACKLOG.md#SPK-165 · docs/DAT.md §67.10 · docs/DESIGN_SYSTEM.md §6.13
+ */
+async function chargerInventaire() {
+  const garde = etat.sauvegarde.inventaire?.donnees ?? null;
+  etat.sauvegarde = { ...etat.sauvegarde, inventaire: { statut: 'loading', donnees: garde, erreur: null } };
+  if (peutRepeindreLaSauvegarde()) peindre();
+  let reponse;
+  if (destinationLisible()) {
+    reponse = await appel('POST', '/v1/backup/inventory');
+  } else {
+    try { reponse = { ok: true, statut: 200, corps: await api('/v1/backup/inventory') }; } catch (e) { reponse = { ok: false, statut: 0, corps: { detail: { message: e.message } } }; }
+  }
+  const { ok, statut, corps } = reponse;
+  if (etat.route !== 'sauvegarde') return;
+  if (ok) {
+    etat.sauvegarde = { ...etat.sauvegarde, inventaire: { statut: 'ready', donnees: corps, erreur: null } };
+  } else {
+    const detail = corps?.detail ?? {};
+    etat.sauvegarde = { ...etat.sauvegarde, inventaire: { statut: 'error',
+      donnees: (detail.last?.read_at ? detail.last : garde) ?? null,
+      erreur: detail.message ?? `La Forge a répondu ${statut} sans donner de raison.` } };
+  }
+  if (peutRepeindreLaSauvegarde()) peindre();
+}
+
+let minuterieTravaux = null;
+
+function arreterSuiviTravaux() {
+  clearTimeout(minuterieTravaux);
+  minuterieTravaux = null;
+}
+
+/** Lit `GET /v1/backup/jobs`. Une relecture de suivi ne repeint que si quelque chose a changé. */
+async function chargerTravaux({ silencieux = false } = {}) {
+  const avant = etat.sauvegarde.travaux;
+  if (!silencieux) {
+    etat.sauvegarde = { ...etat.sauvegarde, travaux: { statut: 'loading', donnees: avant?.donnees ?? null, erreur: null } };
+    if (peutRepeindreLaSauvegarde()) peindre();
+  }
+  let corps = null;
+  let erreur = null;
+  try { corps = await api('/v1/backup/jobs'); } catch (e) { erreur = e.message; }
+  if (etat.route !== 'sauvegarde') return;
+  const courant = etat.sauvegarde.travaux;
+  if (corps) {
+    const change = !silencieux || courant.statut !== 'ready' || JSON.stringify(courant.donnees) !== JSON.stringify(corps);
+    etat.sauvegarde = { ...etat.sauvegarde, travaux: { statut: 'ready', donnees: corps, erreur: null } };
+    if (change && peutRepeindreLaSauvegarde()) peindre();
+  } else {
+    etat.sauvegarde = { ...etat.sauvegarde, travaux: { statut: 'error', donnees: courant.donnees, erreur: `Les travaux n’ont pas pu être lus : ${erreur}` } };
+    if (peutRepeindreLaSauvegarde()) peindre();
+  }
+  suivreTravaux();
+}
+
+/** Vite (3 s) tant qu'un travail court ou qu'un autre est dû dans la minute ; lentement (15 s) sinon : un travail peut être demandé par l'agent ou le SLA. */
+function suivreTravaux() {
+  arreterSuiviTravaux();
+  const t = etat.sauvegarde.travaux;
+  if (etat.route !== 'sauvegarde' || t?.statut === 'loading') return;
+  const proche = (t?.donnees?.queued ?? []).some((q) => Date.parse(q.not_before ?? '') - Date.now() < 60_000);
+  const delai = (t?.donnees?.running?.length || proche) ? 3000 : 15_000;
+  minuterieTravaux = setTimeout(() => { if (etat.route === 'sauvegarde') chargerTravaux({ silencieux: true }); }, delai);
 }
 
 /** Ouvre UNE modale (§6.27 : une seule à la fois). Elle part d'une saisie vide : rien n'est repris d'une fois à l'autre. */
@@ -6184,6 +6280,11 @@ async function soumettreSauvegarde(formulaire) {
     etat.sauvegarde = { ...etat.sauvegarde, cible, modale: null, refusGeste: null,
                         confirmeDesactivation: false, ...extra };
     peindre();
+    // SPK-165 : changer de destination, la finaliser, la désactiver ou la rétablir change CE QUE LE S3 PEUT DIRE — l'inventaire est relu.
+    if (['configurer', 'confirmer', 'reactiver', 'desactiver'].includes(modale.type) && cible?.state && cible.state !== 'non_configuree') {
+      chargerInventaire();
+      chargerTravaux({ silencieux: true });
+    }
   };
 
   if (modale.type === 'configurer' && modale.etape === 'cle') {
@@ -6213,6 +6314,12 @@ async function soumettreSauvegarde(formulaire) {
     if (!ok) return refuser(corps, statut, { cle_retapee: retape });
     return finir(corps);
   }
+  if (modale.type === 'plafond') {
+    const plafond = saisiePlafond(donnees);
+    const { ok, statut, corps } = await appel('PUT', '/v1/backup/target/settings', { password: mot, bandwidth_limit_mbit: plafond });
+    if (!ok) return refuser(corps, statut, { plafond: donnees.get('bandwidth_limit_mbit') });
+    return finir(corps);
+  }
   if (modale.type === 'reveler') {
     const { ok, statut, corps } = await appel('POST', '/v1/backup/target/key/reveal', { password: mot });
     if (!ok) return refuser(corps, statut);
@@ -6226,12 +6333,132 @@ async function soumettreSauvegarde(formulaire) {
   return finir(corps.etat ?? corps);
 }
 
+/** Un Spark de l'inventaire, retrouvé par son identifiant — le nom frappé à la purge est celui que le service a rendu, jamais un autre. */
+function sparkDeLInventaire(sparkId) {
+  for (const f of etat.sauvegarde.inventaire?.donnees?.forges ?? []) {
+    const spark = f.sparks.find((x) => x.spark_id === sparkId);
+    if (spark) return spark;
+  }
+  return null;
+}
+
+const poserGestion = (extra) => { etat.sauvegarde = { ...etat.sauvegarde, gestion: { ...etat.sauvegarde.gestion, ...extra } }; };
+const poserVerif = (nom, extra) => poserGestion({ verifs: { ...etat.sauvegarde.gestion.verifs, [nom]: { ...(etat.sauvegarde.gestion.verifs[nom] ?? {}), ...extra } } });
+
+/**
+ * Les gestes de la fenêtre de gestion (SPK-165) : relire le S3, vérifier, vérifier en profondeur, purger, réessayer. Aucun n'est optimiste : l'issue
+ * se dit à côté du geste, et l'écran relit ensuite ce que le SERVICE dit. Le mot de passe de la purge est lu du champ au moment de l'engagement et
+ * n'est JAMAIS retenu dans l'état ; la frappe du nom l'est (elle survit à une repeinture).
+ *
+ * @spec docs/BACKLOG.md#SPK-165 · docs/DAT.md §67.10 · docs/DESIGN_SYSTEM.md §6.22, §6.23, §14.3
+ */
+function brancherGestionSauvegarde() {
+  racine.querySelector('[data-gestion-inventaire]')?.addEventListener('click', () => { chargerInventaire(); });
+  for (const details of racine.querySelectorAll('[data-gestion-details]')) {
+    // `toggle` ne remonte pas, et ne repeint pas : on retient l'état pour qu'une repeinture ne referme pas ce qu'on lisait.
+    details.addEventListener('toggle', () => {
+      poserGestion({ ouverts: { ...etat.sauvegarde.gestion.ouverts, [details.dataset.gestionDetails]: details.open } });
+    });
+  }
+  for (const bouton of racine.querySelectorAll('[data-gestion-verifier]')) {
+    bouton.addEventListener('click', async () => {
+      const nom = bouton.dataset.gestionVerifier;
+      poserVerif(nom, { occupe: true, issue: null, simple: null });
+      peindre();
+      const { ok, statut, corps } = await appel('POST', `/v1/sparks/${encodeURIComponent(nom)}/backup/verify`);
+      if (etat.route !== 'sauvegarde') return;
+      poserVerif(nom, ok ? { occupe: false, simple: corps } : { occupe: false, issue: { ton: 'danger', texte: refusDuService(corps, statut) } });
+      peindre();
+    });
+  }
+  for (const bouton of racine.querySelectorAll('[data-gestion-profonde]')) {
+    bouton.addEventListener('click', async () => {
+      const nom = bouton.dataset.gestionProfonde;
+      poserVerif(nom, { occupe: true, issue: null, profonde: null });
+      peindre();
+      const { ok, statut, corps } = await appel('POST', `/v1/sparks/${encodeURIComponent(nom)}/backup/verify-deep`, {});
+      if (etat.route !== 'sauvegarde') return;
+      poserVerif(nom, ok
+        ? { occupe: false, profonde: 'Vérification en profondeur demandée : elle télécharge et déchiffre tout l’export, une à la fois. Suivez-la dans « Travaux ».' }
+        : { occupe: false, issue: { ton: 'danger', texte: refusDuService(corps, statut) } });
+      peindre();
+      chargerTravaux({ silencieux: true });
+    });
+  }
+  for (const bouton of racine.querySelectorAll('[data-gestion-purger]')) {
+    bouton.addEventListener('click', () => {
+      const spark = sparkDeLInventaire(bouton.dataset.gestionPurger);
+      if (!spark) return;
+      poserGestion({ purge: { spark_id: spark.spark_id, nom: spark.name, generation: bouton.dataset.generation ?? null, frappe: '', refus: null, occupee: false } });
+      peindre();
+      // §6.22 : le focus entre dans la confirmation — au CHAMP du nom, pas au bouton qui reste désactivé tant que rien n'est frappé (§14.3).
+      racine.querySelector('[data-frappe-purge]')?.focus();
+    });
+  }
+  const champ = racine.querySelector('[data-frappe-purge]');
+  champ?.addEventListener('input', () => {
+    // La frappe n'appelle PAS `peindre()` : elle arracherait le champ en cours d'usage (SPK-63). Deux éléments seulement sont réécrits.
+    const purge = etat.sauvegarde.gestion.purge;
+    if (!purge) return;
+    poserGestion({ purge: { ...purge, frappe: champ.value } });
+    const correspond = champ.value === purge.nom;
+    const engagement = racine.querySelector('[data-gestion-purge-confirme]');
+    if (engagement) engagement.disabled = !correspond || purge.occupee;
+    const aide = racine.querySelector('#purge-aide');
+    if (aide) aide.textContent = correspond ? 'Le nom correspond.' : 'Le nom n’est pas encore celui du Spark : la purge n’est pas engageable.';
+  });
+  racine.querySelector('[data-gestion-purge-annule]')?.addEventListener('click', () => {
+    const sparkId = etat.sauvegarde.gestion.purge?.spark_id;
+    poserGestion({ purge: null });
+    peindre();
+    racine.querySelector(`[data-gestion-purger="${CSS.escape(sparkId ?? '')}"]:not([data-generation])`)?.focus();
+  });
+  racine.querySelector('[data-gestion-purge-confirme]')?.addEventListener('click', async () => {
+    const purge = etat.sauvegarde.gestion.purge;
+    if (!purge) return;
+    const motDePasse = racine.querySelector('[data-mot-purge]')?.value ?? '';
+    poserGestion({ purge: { ...purge, occupee: true, refus: null } });
+    peindre();
+    const { ok, statut, corps } = await appel('POST', '/v1/backup/purge', {
+      password: motDePasse, spark_id: purge.spark_id, generation: purge.generation ?? undefined, confirm_name: purge.frappe });
+    if (etat.route !== 'sauvegarde') return;
+    if (!ok) {
+      // Le refus du serveur, mot pour mot, DANS la confirmation : la frappe reste, le mot de passe se retape.
+      poserGestion({ purge: { ...purge, occupee: false, refus: refusDuService(corps, statut) } });
+      peindre();
+      racine.querySelector('[data-mot-purge]')?.focus();
+      return;
+    }
+    // L'issue se dit au niveau de la SECTION : le bloc du Spark purgé disparaît à la relecture, et un message écrit dessous disparaîtrait avec lui.
+    poserGestion({ purge: null, issue: { ton: 'success',
+      texte: `Purge faite : ${corps.purged.length} génération${corps.purged.length > 1 ? 's' : ''} de « ${corps.spark} » supprimée${corps.purged.length > 1 ? 's' : ''} du S3.${
+        corps.orphans?.length ? ` ${corps.orphans.length} objet(s) d’export n’ont pas pu être supprimés.` : ''}` } });
+    poserVerif(purge.nom, { simple: null, profonde: null, issue: null });
+    peindre();
+    // L'écran relit ce que le service dit : jamais ce qu'il croit avoir fait.
+    await chargerInventaire();
+    chargerTravaux({ silencieux: true });
+  });
+  for (const bouton of racine.querySelectorAll('[data-travail-reessayer]')) {
+    bouton.addEventListener('click', async () => {
+      const nom = bouton.dataset.travailReessayer;
+      const { ok, statut, corps } = await appel('POST', `/v1/sparks/${encodeURIComponent(nom)}/backup/retry`);
+      if (etat.route !== 'sauvegarde') return;
+      poserGestion({ travauxIssue: ok ? { ton: 'success', texte: `Nouvelle tentative demandée pour « ${nom} » : elle part maintenant.` }
+                                      : { ton: 'danger', texte: refusDuService(corps, statut) } });
+      peindre();
+      chargerTravaux({ silencieux: true });
+    });
+  }
+}
+
 /**
  * Les commandes de l'onglet : elles ouvrent une modale, ou confirment dans le flux (§6.22).
  *
  * @spec docs/BACKLOG.md#SPK-161 · docs/DESIGN_SYSTEM.md §6.22, §6.27, §14.3
  */
 function brancherSauvegarde() {
+  brancherGestionSauvegarde();
   for (const bouton of racine.querySelectorAll('[data-sauvegarde-ouvre]')) {
     bouton.addEventListener('click', () => ouvrirModaleSauvegarde(bouton.dataset.sauvegardeOuvre));
   }
@@ -6889,6 +7116,7 @@ function brancherGraphiques() {
 function router() {
   arreterSupervision();
   clearTimeout(minuterieMaj);
+  arreterSuiviTravaux();      // SPK-165 : le suivi des travaux ne survit pas à l'onglet qui le montre
   // SPK-164 : le message de sortie d'une destruction ne vit que sur la liste où l'on atterrit ; naviguer ailleurs le ferme.
   if (etat.sortie && location.hash !== '#/sparks') etat.sortie = null;
   const chapitre = location.hash.match(/^#\/manuel(?:\/([A-Za-z0-9-]+))?/);

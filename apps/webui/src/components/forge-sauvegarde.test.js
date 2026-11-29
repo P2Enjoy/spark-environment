@@ -60,7 +60,7 @@ test('chaque état porte son LIBELLÉ : la couleur ne le dit pas seule (§1.5)',
 
 test('une destination saine : trois sections titrées, les commandes de chacune, la clé confirmée', () => {
   const html = renderSauvegarde(etat(CIBLE));
-  for (const titre of ['État', 'Destination', 'Clé de sauvegarde']) assert.match(html, new RegExp(`<h2[^>]*>${titre}</h2>`));
+  for (const titre of ['État', 'Réglages', 'Clé de sauvegarde']) assert.match(html, new RegExp(`<h2[^>]*>${titre}</h2>`));
   assert.match(html, /data-sauvegarde-ouvre="verifier"/);
   assert.match(html, /data-sauvegarde-ouvre="configurer"[^>]*>Modifier la destination/);
   assert.match(html, /data-sauvegarde-desactiver/);
