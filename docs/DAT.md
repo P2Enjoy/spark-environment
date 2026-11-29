@@ -17781,6 +17781,24 @@ décision : retirer l'effacement de la MAC, la comparaison de l'empreinte, le re
   du même bucket et la clé de lecture sont la livraison C ; l'écran et les trois portes, la D. **Le double d'Incus prouve la FORME** (un flux, un import, des instantanés) : ni ZFS, ni un vrai export, ni le temps d'un import de
   plusieurs Gio ne sont éprouvés ici — c'est l'épreuve de la Forge réelle.
 
+**Décisions d'écriture (SPK-166, livraison B, 2026-11-29)** — ce que le texte ci-dessus laissait ouvert, ou que la lecture du code a montré :
+
+- **L'instance importée porte la configuration RÉSEAU de l'original, et elle ne doit pas la garder.** Un export d'Incus embarque les devices : les proxys `pub-*` et `lnk-*` (les ports publiés), les NIC des réseaux privés (`spn*`) et l'`eth0` avec son
+  `ipv4.address`. Laissés tels quels, ils feraient mentir le rapport — un port « en conflit, non appliqué » serait pourtant écouté par la cellule importée, qui refuserait de démarrer (adresse déjà utilisée) —, et une adhésion à un réseau absent
+  de cette Forge empêcherait le démarrage. La récupération **retire donc toujours** de l'instance importée les `pub-*`, `lnk-*` et tous les NIC autres qu'`eth0`, **puis** pose depuis le REGISTRE ce qu'elle a rétabli (`apply_devices`, `attach`) : la cellule
+  ne porte que ce que le registre dit. Et `eth0` suit l'adresse du registre : quand l'adresse d'origine n'est pas reprise (copie, ou adresse prise), l'`ipv4.address` du device est réécrit — c'est un défaut de la livraison A, corrigé ici.
+- **L'ordre est celui des dépendances, et les codes du rapport le suivent** : F11 **réseaux privés** (un port d'un réseau privé suppose l'adhésion), F12 **routes**, F13 **ports publiés**, F14 **protection**, **en dernier** — une protection posée avant ferait refuser
+  au registre ce que la récupération y écrit. (La livraison A rapportait ces quatre lignes dans l'ordre routes, ports, réseaux, protection : la numérotation est renouvelée avec le code.)
+- **Chacune passe par la fonction du geste ordinaire**, pas par du SQL : `reseaux.attach`, `ingress.declare`, `ports.publish` — les mêmes validations, les mêmes refus nommés, le même journal. Un **conflit n'est jamais résolu** : il est nommé et la ligne n'est pas écrite —
+  « le domaine X est déjà routé vers le Spark Y », « le port N est déjà publié vers le Spark Y » (dans sa portée), « le réseau X n'existe pas sur cette Forge » (**jamais créé** : un réseau est un objet de la Forge, avec son adressage, qu'une fiche ne décide pas). L'autre Spark
+  n'est pas touché.
+- **Les conflits se disent AVANT le geste** : le contrôle **R10** de l'aperçu liste, en lecture seule, ce que la fiche rétablira et ce qu'elle laissera, chaque conflit nommé — un avertissement, jamais un refus (la récupération reste possible ; c'est ce qui la distingue d'un contrôle bloquant).
+- **Une route ou un port enregistré mais non appliqué** (Caddy ou Incus refuse) est une ligne `avertissement`, pas un échec de la récupération : le registre dit la vérité (`applied_at` vide), comme la route déclarée à la main qui rend `502 Route enregistrée mais non appliquée` (§18.5) ;
+  la récupération ne défait pas un Spark entier pour une route. Une route désactivée (`enabled = 0`) le reste.
+- **Un réseau privé rattaché reçoit une adresse du réseau, pas forcément l'ancienne** : `attach` attribue ; l'adresse d'origine peut être prise. Le rapport donne la nouvelle. La configuration réseau DANS la cellule (`cell_configured`) est celle du démarrage, la cellule étant arrêtée.
+- **La protection est restituée telle quelle** (les quatre colonnes ensemble : date, empreinte, sel, paramètres) : le mot de passe d'origine la lève, aucun autre. C'est la proposition 12 du §67.12 — *proposée, pas arbitrée* — et le rapport le dit.
+- **Le briefing, l'environnement et les notes de la cellule** sont reposés par le produit à son démarrage (§43.5.2, §54.4) : le Spark est rendu arrêté, rien n'est poussé dans une cellule éteinte.
+
 ### 67.12 Ce qui est proposé et pas encore arbitré
 
 Tout ce qui est marqué *proposé* ci-dessus, en une liste que le responsable peut

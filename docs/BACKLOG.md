@@ -10986,7 +10986,7 @@ qu'un export optimisé ZFS ne répète pas les blocs partagés avec les instanta
   SPK-160, action humaine, feu vert écrit) ; `CONTINGENCE.md`, manuel, README, changelog ;
   **le lot clos** : `[x]` seulement après la preuve contre le S3 réel du propriétaire
   (action humaine).
-- **Découpage décidé le 2026-11-29** (décisions écrites au DAT §67.11, « Décisions d'écriture ») : **A** — le noyau : les contrôles sans rien écrire (`POST /v1/backup/recover/preview`), puis la récupération d'un Spark de CETTE Forge
+- **Découpage décidé le 2026-11-29** (décisions écrites au DAT §67.11, « Décisions d'écriture », puis « livraison B » le même jour : l'instance importée est purgée de la configuration réseau de l'original, le rapport suit l'ordre des dépendances F11 réseaux, F12 routes, F13 ports, F14 protection, un contrôle R10 dit les conflits avant le geste) : **A** — le noyau : les contrôles sans rien écrire (`POST /v1/backup/recover/preview`), puis la récupération d'un Spark de CETTE Forge
   (`POST /v1/backup/recover`) — le registre d'abord, l'import en flux avec l'empreinte comparée AVANT de déclarer quoi que ce soit, les instantanés rattachés, le retour à un instantané choisi, la ligne `spark` et ce que le registre porte
   seul (clés SSH, environnement et secrets rechiffrés, sélections, notes, projets, sondes, SLA), le Spark rendu **arrêté**, le rapport, `backup.recover` notifié ; migration 030 (`backup_recovery`) ; **B** — ce qui touche à l'extérieur, **appliqué
   seulement sans conflit et chaque conflit nommé** : routes, ports publiés, réseaux privés, la protection ; **C** — une autre Forge du même bucket : le sélecteur, la clé de sauvegarde demandée et vérifiée contre `cles/<id>.verif` AVANT tout
