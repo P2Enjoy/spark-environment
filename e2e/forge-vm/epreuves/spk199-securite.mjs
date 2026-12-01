@@ -13,6 +13,8 @@
  * Le fichier EICAR est la chaîne de test que tout antivirus reconnaît, gardée en base64.
  *
  *   make forge-vm ARGS="--travail <dossier> --epreuve spk199-securite"
+ *   À jouer sur une machine FRAÎCHE : l'épreuve suppose « une Forge jamais analysée », et rougit (quatre verdicts, mesuré le 2026-12-01) si elle suit `spk198-analyse` dans le même démarrage,
+ *   qui laisse une analyse complète et l'EICAR détecté.
  *
  * Tourne dans le processus du banc, qui tient déjà le verrou des épreuves lourdes. Aucune variable d'environnement.
  */
