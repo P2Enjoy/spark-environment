@@ -39,7 +39,11 @@ def _appels(pilote):
         # SPK-110 · §58.3, §58.4 : un réseau géré par réseau privé, un device par
         # adhésion — et son retrait à chaud.
         "remove_device":           lambda: pilote.remove_device("absente", "spn1"),
+        # SPK-193 · §78.6 : retirer les clés d'ACL d'un `eth0` récupéré DÉSIGNE une instance.
+        "unset_device_keys":       lambda: pilote.unset_device_keys("absente", "eth0", ["security.acls"]),
         "delete_network":          lambda: pilote.delete_network("spn-absent"),
+        # SPK-193 · §78.6 : retirer une ACL la DÉSIGNE ; absente, c'est une absence rapportée (`retirer_acl` la tient pour acquise).
+        "delete_network_acl":      lambda: pilote.delete_network_acl("spark-sortie-absente"),
         "set_publication_devices": lambda: pilote.set_publication_devices("absente", {}),
         "update_root_size":        lambda: pilote.update_root_size("absente", "5GiB"),
         "push_file":               lambda: pilote.push_file("absente", "/etc/x", "y"),
@@ -218,6 +222,8 @@ _HORS_COMPARAISON = {
     # SPK-110 · §58.3 : même raison — créer un réseau géré ne désigne rien
     # dont l'absence serait à rapporter.
     "create_network":         "crée : il n'y a rien dont l'absence serait anormale",
+    # SPK-193 · §78.6 : poser une ACL en entier la CRÉE si elle manque — son absence n'est jamais une erreur.
+    "put_network_acl":        "pose en entier, et crée si absente : il n'y a rien dont l'absence serait anormale",
     "snapshots":              "MESURÉ : Incus rend 200 et une liste vide pour une "
                               "instance inconnue — il ne SAIT PAS rapporter "
                               "l'absence ici (§12.1.2)",

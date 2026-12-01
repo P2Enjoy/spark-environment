@@ -34,7 +34,7 @@ import sys
 from dataclasses import dataclass, field
 from typing import Callable, NamedTuple
 
-from . import caddy_unite, pare_feu
+from . import caddy_unite, pare_feu, sortie
 from .translate import CLES_ISOLATION
 
 GIO = 1024**3
@@ -907,6 +907,46 @@ def isolation_des_sparks(hote: Hote, nom: str | None = None) -> Verdict:
     return Verdict(code, titre, AVERTISSEMENT, " ; ".join(releve), remede)
 
 
+def sortie_des_sparks(hote: Hote) -> Verdict:
+    """Contrôle NET-SORTIE : la sortie de chaque cellule est filtrée par ses ACL.
+
+    @spec docs/BACKLOG.md#SPK-193 · docs/DAT.md §78.5 bis (un Spark existant
+          reste non filtré jusqu'au geste de son propriétaire : signalé, pas
+          bloquant), §78.6 (le socle et l'ACL du Spark sur l'`eth0`, `reject`
+          par défaut), §78.11 · §48.2 (le préflight relève, il ne répare pas)
+
+    Lu là où c'est posé : l'ACL `spark-socle` dans Incus, et sur l'`eth0` de
+    chaque instance, `security.acls` et son défaut de sortie. Une cellule non
+    filtrée n'est pas moins sûre qu'hier — rien ne filtrait la sortie avant le
+    §78 — : c'est un AVERTISSEMENT qui la NOMME, et le remède est un geste du
+    produit, après le relevé de ce qu'elle emploie.
+    """
+    code, titre = "NET-SORTIE", "La sortie de chaque Spark est filtrée"
+    remede = ("Pour chaque Spark nommé, ouvrir dans sa facette « Sortie » ce qu’il emploie, puis « Filtrer la sortie » "
+              "(docs/DAT.md §78.11, docs/PROD_MIGRATIONS.md OP-63).")
+    brut = hote.executer(["incus", "list", "--format", "csv", "-c", "n"])
+    if brut is None:
+        return Verdict(code, titre, INCONNU, "Incus injoignable", "")
+    noms = sorted(ligne.strip() for ligne in brut.splitlines() if ligne.strip())
+    socle = hote.executer(["incus", "network", "acl", "show", sortie.ACL_SOCLE])
+    libres: list[str] = []
+    for cellule in noms:
+        acls = (hote.executer(["incus", "config", "device", "get", cellule, "eth0", "security.acls"]) or "").strip()
+        defaut = (hote.executer(["incus", "config", "device", "get", cellule, "eth0",
+                                 "security.acls.default.egress.action"]) or "").strip()
+        if sortie.ACL_SOCLE not in [a.strip() for a in acls.split(",")] or defaut != sortie.DEFAUT_SORTIE:
+            libres.append(cellule)
+    filtrees = len(noms) - len(libres)
+    if socle is None and filtrees:
+        return Verdict(code, titre, ECHEC,
+                       f"{filtrees} cellule(s) nomment l’ACL {sortie.ACL_SOCLE}, absente d’Incus",
+                       "Relancer l’installation de la Forge, ou un geste de sortie sur un Spark : sparkd repose le socle.")
+    if not libres:
+        return Verdict(code, titre, OK, f"{len(noms)} cellule(s) à la sortie filtrée")
+    return Verdict(code, titre, AVERTISSEMENT,
+                   f"{filtrees} cellule(s) filtrée(s) sur {len(noms)} ; sortie libre : {', '.join(libres)}", remede)
+
+
 def _x11_effectif(hote: Hote) -> bool | None:
     """Ce que `sshd` applique VRAIMENT, fragments et préséance compris.
 
@@ -1239,6 +1279,8 @@ CONTROLES: tuple[Callable[[Hote], Verdict], ...] = (
     surface_reseau,
     remontee_vers_la_forge,
     isolation_des_sparks,
+    # SPK-193 · §78.11 : la sortie, filtrée cellule par cellule.
+    sortie_des_sparks,
     x11_sans_usage,
     # SPK-119 · §46.8 : un compte par usage, et ce que `sshd` en applique vraiment.
     comptes_par_usage,

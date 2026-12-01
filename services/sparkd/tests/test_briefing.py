@@ -778,20 +778,21 @@ def test_les_en_tetes_transmis_viennent_du_releve_et_non_du_texte(tmp_path):
     assert "l'en-tête `Host` est celui que le visiteur a demandé" not in dossier
 
 
-def test_un_port_sortant_ferme_est_attribue_a_l_HEBERGEUR(tmp_path):
-    """§44.2 quinquies : la nuance désigne l'interlocuteur.
+def test_un_port_sortant_ferme_a_DEUX_causes_et_le_texte_dit_laquelle(tmp_path):
+    """§44.2 quinquies, révisé par SPK-193 (§78.10) : la nuance désigne l'interlocuteur.
 
-    @verifies docs/BACKLOG.md#SPK-102 · docs/DAT.md §44.2 quinquies, §48.1
+    @verifies docs/BACKLOG.md#SPK-102 · docs/DAT.md §44.2 quinquies · docs/BACKLOG.md#SPK-193 · docs/DAT.md §78.10
 
-    Un agent réel a écrit « la cellule filtre la sortie SMTP ». Le produit ne
-    pose qu'une chaîne `input` ; la cause est chez l'hébergeur, et chercher un
-    réglage produit ne donnera jamais rien.
+    Un agent réel a écrit « la cellule filtre la sortie SMTP » quand c'était
+    l'hébergeur. Depuis le §78, le plan de contrôle filtre la sortie d'un Spark
+    filtré : un refus immédiat vient de lui, une connexion qui expire de
+    l'hébergeur — mesuré (M1). Le texte ne dit plus « aucun port filtré ».
     """
     dossier = briefing.dossier(_avec_route(tls=1), jump=None)
-    assert "ne filtre AUCUN port sortant" in dossier
-    assert "fermé par l'hébergeur" in dossier
+    assert "ne filtre AUCUN port sortant" not in dossier
+    assert "Connection refused" in dossier and "EXPIRE" in dossier and "l'hébergeur" in dossier
     # Le piège le redit là où on lit vite.
-    assert any("hébergeur" in p for p in _avec_route(tls=1)["pitfalls"])
+    assert any("hébergeur" in p and "Connection refused" in p for p in _avec_route(tls=1)["pitfalls"])
 
 
 def test_la_pile_ne_se_dit_plus_EN_CLAIR_et_le_dernier_mot_est_explique(tmp_path):
@@ -1064,3 +1065,47 @@ def test_le_briefing_dit_que_http_est_renvoye_vers_https_seulement_quand_l_ingre
         **_COMPORTEMENT, "http_redirects_to_https": False}), jump=None)
     assert "`308`" not in ne_redirige_pas
     assert "n'a pas à rediriger" not in ne_redirige_pas
+
+
+# --- SPK-193 · §78.10 : la section « Sortie » ---------------------------------------
+#
+# @verifies docs/BACKLOG.md#SPK-193 · docs/DAT.md §78.10 (le briefing et le dossier
+#           nomment ce qui sort, filtré ou non, et où une ouverture se demande) ·
+#           CLAUDE.md §17 (un test prouve que le texte rendu nomme la fonction)
+
+_SOCLE = [{"protocol": "tcp", "ports": "443", "destination": None, "label": "HTTPS"},
+          {"protocol": "icmp", "ports": None, "destination": None, "label": ""}]
+_REGLE = {"protocol": "tcp", "ports": "587", "destination": "203.0.113.0/24", "label": "relais SMTP",
+          "id": "r1", "origin": "console", "created_at": "x", "scope": "spark"}
+
+
+def _avec_sortie(filtre: bool):
+    return briefing.modele(
+        {**_CELLULE, "id": "s1", "docker_enabled": 1},
+        forge_public_address="", environment=[], ports=[], routes=[],
+        bootstrap={**_RELEVE, "docker_mode": "rootless"}, ingress_behaviour=_COMPORTEMENT,
+        egress={"filtered": filtre, "default": "reject", "socle": _SOCLE, "rules": [_REGLE]})
+
+
+def test_le_briefing_et_le_dossier_nomment_la_sortie_FILTREE():
+    model = _avec_sortie(True)
+    for texte in (briefing.markdown(model), briefing.dossier(model, jump=None)):
+        assert "Sortie" in texte and "La sortie de ce Spark est FILTRÉE" in texte
+        assert "Socle de la Forge : `tcp 443` vers toute adresse — HTTPS" in texte
+        assert "Ce Spark : `tcp 587` vers 203.0.113.0/24 — relais SMTP" in texte
+        assert "facette « Sortie »" in texte
+    # Le modèle ne porte que des définitions : ni identifiant, ni date, ni origine.
+    assert model["egress"]["rules"] == [{"protocol": "tcp", "ports": "587", "destination": "203.0.113.0/24",
+                                         "label": "relais SMTP"}]
+
+
+def test_un_spark_non_filtre_est_dit_libre_sans_rien_pretendre_de_plus():
+    texte = briefing.markdown(_avec_sortie(False))
+    assert "n'est pas encore filtrée" in texte and "tout sort" in texte
+    assert "FILTRÉE" not in texte
+
+
+def test_sans_etat_de_sortie_le_texte_ne_pretend_rien():
+    model = _avec_route(tls=1)
+    assert model["egress"] is None
+    assert "## Sortie" not in briefing.markdown(model)

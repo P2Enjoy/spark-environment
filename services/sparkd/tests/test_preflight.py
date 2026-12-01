@@ -322,6 +322,8 @@ def test_chaque_controle_porte_un_code_stable_et_unique():
         "PKG-DPKG",
         # SPK-109 · §57.4 : chaque cellule isolée, et le verrou forward posé.
         "NET-ISOLATION",
+        # SPK-193 · §78.11 : la sortie de chaque Spark, filtrée par ses ACL.
+        "NET-SORTIE",
         # SPK-129 · §51.5 : ce qui fait reprendre l'ingress après un redémarrage.
         "ING-UNITE", "ING-CONCORDE",
         # SPK-169 · §70.1 : l'état du miroir, et non plus seulement son pilote.
@@ -890,6 +892,62 @@ def test_nft_illisible_rend_INCONNU_avec_le_compte_des_cellules():
     verdict = preflight.isolation_des_sparks(_hote_isolation({"a": ISOLEE}, table=None))
     assert verdict.etat == INCONNU
     assert "1 cellule(s) isolée(s) sur 1" in verdict.releve
+
+
+# --- SPK-193 · §78.11 : la sortie de chaque Spark ---------------------------------
+#
+# @verifies docs/BACKLOG.md#SPK-193 · docs/DAT.md §78.5 bis (un Spark non filtré est
+#           SIGNALÉ et nommé, jamais bloquant), §78.6 (le socle et le défaut
+#           `reject` lus sur l'`eth0`), §78.11 · docs/PROD_MIGRATIONS.md#OP-63
+
+FILTREE = {"security.acls": "spark-socle,spark-sortie-abc", "security.acls.default.egress.action": "reject"}
+
+
+def _hote_sortie(cellules: dict[str, dict[str, str]], socle: str | None = "name: spark-socle"):
+    commandes = {"incus list --format csv -c n": "\n".join(cellules) + "\n"}
+    for nom, cles in cellules.items():
+        for cle, valeur in cles.items():
+            commandes[f"incus config device get {nom} eth0 {cle}"] = valeur
+    if socle is not None:
+        commandes["incus network acl show spark-socle"] = socle
+    return hote(commandes)
+
+
+def test_NET_SORTIE_un_parc_filtre_est_OK():
+    verdict = preflight.sortie_des_sparks(_hote_sortie({"a": FILTREE, "b": FILTREE}))
+    assert verdict.etat == OK and "2 cellule(s)" in verdict.releve
+
+
+def test_NET_SORTIE_un_spark_non_filtre_est_SIGNALE_et_nomme_sans_bloquer():
+    """§78.5 bis : la Forge n'est pas moins sûre qu'hier ; le remède est le geste du produit, après le relevé."""
+    verdict = preflight.sortie_des_sparks(_hote_sortie({"a": FILTREE, "ancien": {}}, socle="name: spark-socle"))
+    assert verdict.etat == AVERTISSEMENT and not verdict.bloquant
+    assert verdict.releve.endswith("sortie libre : ancien")
+    assert "Filtrer la sortie" in verdict.remede and "OP-63" in verdict.remede
+
+
+def test_NET_SORTIE_un_defaut_qui_n_est_pas_reject_ne_filtre_rien():
+    verdict = preflight.sortie_des_sparks(_hote_sortie({
+        "a": {**FILTREE, "security.acls.default.egress.action": "allow"}}))
+    assert verdict.etat == AVERTISSEMENT and "sortie libre : a" in verdict.releve
+
+
+def test_NET_SORTIE_une_forge_d_avant_la_sortie_est_signalee_pas_en_echec():
+    verdict = preflight.sortie_des_sparks(_hote_sortie({"a": {}, "b": {}}, socle=None))
+    assert verdict.etat == AVERTISSEMENT and "0 cellule(s) filtrée(s) sur 2" in verdict.releve
+
+
+def test_NET_SORTIE_des_cellules_qui_nomment_un_socle_absent_sont_en_ECHEC():
+    verdict = preflight.sortie_des_sparks(_hote_sortie({"a": FILTREE}, socle=None))
+    assert verdict.etat == ECHEC and "absente" in verdict.releve
+
+
+def test_NET_SORTIE_incus_injoignable_ne_conclut_a_rien():
+    assert preflight.sortie_des_sparks(hote()).etat == INCONNU
+
+
+def test_NET_SORTIE_est_dans_la_liste_des_controles():
+    assert preflight.sortie_des_sparks in preflight.CONTROLES
 
 
 # --- SPK-129 · §51.5 : ce qui fait reprendre l'ingress -------------------------

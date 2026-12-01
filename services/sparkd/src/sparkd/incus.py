@@ -157,9 +157,15 @@ class IncusClient(Protocol):
 
     def remove_device(self, name: str, device: str) -> None: ...
 
+    def unset_device_keys(self, name: str, device: str, keys: list[str]) -> None: ...
+
     def create_network(self, name: str, config: dict[str, str]) -> None: ...
 
     def delete_network(self, name: str) -> None: ...
+
+    def put_network_acl(self, name: str, body: dict[str, Any]) -> None: ...
+
+    def delete_network_acl(self, name: str) -> None: ...
 
     def set_publication_devices(
         self, name: str, devices: dict[str, dict[str, str]]) -> None: ...
@@ -379,6 +385,23 @@ class UnixSocketIncus:
         metadata["devices"] = devices
         self._request("PUT", f"/1.0/instances/{name}", metadata)
 
+    def unset_device_keys(self, name: str, device: str, keys: list[str]) -> None:
+        """Retire des clés d'UN device, les autres restent (SPK-193, §78.6).
+
+        Lecture-modification-écriture, comme `update_device_config` : le corps
+        reposé porte le device sans ces clés. Une clé déjà absente vaut retrait
+        acquis.
+        """
+        actuelle = self._get(f"/1.0/instances/{name}")
+        metadata = dict(actuelle.get("metadata") or actuelle)
+        devices = dict(metadata.get("devices") or {})
+        reste = {k: v for k, v in (devices.get(device) or {}).items() if k not in keys}
+        if reste == (devices.get(device) or {}):
+            return
+        devices[device] = reste
+        metadata["devices"] = devices
+        self._request("PUT", f"/1.0/instances/{name}", metadata)
+
     def remove_device(self, name: str, device: str) -> None:
         """Retire UN device de l'instance, à chaud (SPK-110, §58.4).
 
@@ -401,6 +424,25 @@ class UnixSocketIncus:
 
     def delete_network(self, name: str) -> None:
         self._request("DELETE", f"/1.0/networks/{name}", None)
+
+    def put_network_acl(self, name: str, body: dict[str, Any]) -> None:
+        """Pose une ACL réseau EN ENTIER : la crée si elle manque, la remplace sinon.
+
+        @spec docs/BACKLOG.md#SPK-193 · docs/DAT.md §78.6 (régénérée, jamais
+              rapiécée ; MESURÉ le 2026-12-01 : un `PUT` de l'ACL entière
+              remplace ses règles)
+
+        `body` porte `description`, `egress` et `ingress`. Une ACL absente rend
+        404 au `PUT` : on la crée alors, avec le même corps.
+        """
+        try:
+            self._request("PUT", f"/1.0/network-acls/{name}", body)
+        except InstanceAbsente:
+            self._request("POST", "/1.0/network-acls", {"name": name, **body})
+
+    def delete_network_acl(self, name: str) -> None:
+        """Retire une ACL. Absente : `InstanceAbsente`, comme toute absence (§12.1.2)."""
+        self._request("DELETE", f"/1.0/network-acls/{name}", None)
 
     def set_publication_devices(
         self, name: str, devices: dict[str, dict[str, str]]) -> None:
@@ -1056,6 +1098,10 @@ class FakeIncus:
     #: garde — sans quoi un réseau créé depuis l'écran disparaîtrait au geste
     #: suivant de la pile de développement.
     networks: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: SPK-193 · §78.6 : les ACL réseau, persistées dans un fichier voisin
+    #: `.acl`, comme les réseaux. Le doublon refuse ce que le vrai refuse : une
+    #: ACL inconnue nommée par `security.acls`, et le retrait d'une ACL employée.
+    acls: dict[str, dict[str, Any]] = field(default_factory=dict)
     state_path: Path | None = None
     #: Panne a injecter, consommee une fois : {operation: message}.
     #: Elle sert a EXECUTER REELLEMENT le chemin d'erreur du produit, pas a
@@ -1079,12 +1125,19 @@ class FakeIncus:
         return None if self.state_path is None else self.state_path.with_name(
             self.state_path.name + ".reseaux")
 
+    def _chemin_acl(self) -> Path | None:
+        return None if self.state_path is None else self.state_path.with_name(
+            self.state_path.name + ".acl")
+
     def __post_init__(self) -> None:
         if self.state_path is not None and self.state_path.exists():
             self.created = json.loads(self.state_path.read_text(encoding="utf-8"))
         chemin = self._chemin_reseaux()
         if chemin is not None and chemin.exists():
             self.networks = json.loads(chemin.read_text(encoding="utf-8"))
+        chemin_acl = self._chemin_acl()
+        if chemin_acl is not None and chemin_acl.exists():
+            self.acls = json.loads(chemin_acl.read_text(encoding="utf-8"))
 
     def _recharger(self) -> None:
         """Relit l'état persisté AVANT chaque opération (docs/DAT.md §12.1.3).
@@ -1111,6 +1164,12 @@ class FakeIncus:
         if chemin is not None and chemin.exists():
             try:
                 self.networks = json.loads(chemin.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                pass
+        chemin_acl = self._chemin_acl()
+        if chemin_acl is not None and chemin_acl.exists():
+            try:
+                self.acls = json.loads(chemin_acl.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 pass
 
@@ -1149,6 +1208,11 @@ class FakeIncus:
                 provisoire_reseaux = chemin.with_suffix(suffixe)
                 provisoire_reseaux.write_text(json.dumps(self.networks), encoding="utf-8")
                 provisoire_reseaux.replace(chemin)
+            chemin_acl = self._chemin_acl()
+            if chemin_acl is not None:
+                provisoire_acl = chemin_acl.with_suffix(suffixe)
+                provisoire_acl.write_text(json.dumps(self.acls), encoding="utf-8")
+                provisoire_acl.replace(chemin_acl)
 
     def resources(self) -> dict[str, Any]:
         self._maybe_fail("resources")
@@ -1208,6 +1272,9 @@ class FakeIncus:
         nom = payload["name"]
         if nom in self.created:
             raise IncusError(f"Instance « {nom} » deja presente.")
+        self._recharger()
+        for device in (payload.get("devices") or {}).values():
+            self._acl_connues(device)
         # SPK-76 · §42.9 : le doublon retient l'ALIAS de l'image. La famille de
         # la cellule décide désormais de tout l'amorçage ; sans elle ici, une
         # preuve verte ne dirait rien d'une Forge où les images diffèrent, et le
@@ -1282,8 +1349,18 @@ class FakeIncus:
         device nommé, les autres devices restent (SPK-109, §57.3)."""
         self._maybe_fail("update_device_config")
         instance = self._vivante(name)
+        self._acl_connues(keys)
         devices = dict(instance.get("devices") or {})
         devices[device] = {**(devices.get(device) or {}), **keys}
+        instance["devices"] = devices
+        self._persist()
+
+    def unset_device_keys(self, name: str, device: str, keys: list[str]) -> None:
+        """Même sémantique que le vrai pilote : les autres clés restent, l'instance absente LÈVE."""
+        self._maybe_fail("unset_device_keys")
+        instance = self._vivante(name)
+        devices = dict(instance.get("devices") or {})
+        devices[device] = {k: v for k, v in (devices.get(device) or {}).items() if k not in keys}
         instance["devices"] = devices
         self._persist()
 
@@ -1311,6 +1388,34 @@ class FakeIncus:
         if name not in self.networks:
             raise InstanceAbsente(f"Incus ne connaît pas /1.0/networks/{name}.")
         del self.networks[name]
+        self._persist()
+
+    def _acl_connues(self, device: dict[str, Any]) -> None:
+        """Le vrai Incus refuse un device qui nomme une ACL inconnue (§78.6)."""
+        for nom in [n.strip() for n in str(device.get("security.acls", "")).split(",") if n.strip()]:
+            if nom not in self.acls:
+                raise IncusError(f"Network ACL « {nom} » introuvable.")
+
+    def put_network_acl(self, name: str, body: dict[str, Any]) -> None:
+        """Même sémantique que le vrai pilote : créée si absente, REMPLACÉE sinon."""
+        self._maybe_fail("put_network_acl")
+        self._recharger()
+        self.acls[name] = {"name": name, "description": body.get("description", ""),
+                           "egress": [dict(r) for r in body.get("egress") or []],
+                           "ingress": [dict(r) for r in body.get("ingress") or []]}
+        self._persist()
+
+    def delete_network_acl(self, name: str) -> None:
+        """Absente : `InstanceAbsente`. Employée par une instance : refusée, comme le vrai."""
+        self._maybe_fail("delete_network_acl")
+        self._recharger()
+        if name not in self.acls:
+            raise InstanceAbsente(f"Incus ne connaît pas /1.0/network-acls/{name}.")
+        for instance in self.created.values():
+            for device in (instance.get("devices") or {}).values():
+                if name in [n.strip() for n in str(device.get("security.acls", "")).split(",")]:
+                    raise IncusError(f"Network ACL « {name} » en cours d'utilisation.")
+        del self.acls[name]
         self._persist()
 
     def push_file(self, name: str, path: str, content: str, mode: str = "0600") -> None:
@@ -1618,6 +1723,10 @@ class FakeIncus:
         while source.read(BLOC_FLUX):       # le reste est le remplissage : on le consomme, comme le ferait Incus
             pass
         instance = description.get("instance") or {}
+        # SPK-193 · §78.15 : l'`eth0` exporté d'un Spark filtré nomme ses ACL. NON MESURÉ sur Incus réel : le doublon prend
+        # le cas le plus strict — une ACL inconnue refuse l'import — et le produit les pose avant (`sortie.preparer_import`).
+        for device in (instance.get("devices") or {}).values():
+            self._acl_connues(device)
         self.created[name] = {"name": name, "status": "Stopped", "config": instance.get("config") or {},
                               "devices": instance.get("devices") or {}, "alias": instance.get("alias") or "",
                               "snapshots": description.get("snapshots") or []}

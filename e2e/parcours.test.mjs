@@ -6396,9 +6396,13 @@ test('copier le dossier d’un Spark, et relire ce que le presse-papier a reçu'
     assert.match(copie, /renvoie `http:\/\/` vers `https:\/\/` en `308`/);
     assert.match(copie, /ne redirige aucun \*\*nom\*\* vers un autre/);
 
-    // 10. SPK-102 · §44.2 quinquies : la nuance qui désigne l'interlocuteur.
-    assert.match(copie, /ne filtre AUCUN port sortant/);
-    assert.match(copie, /fermé par l’hébergeur|fermé par l'hébergeur/);
+    // 10. SPK-102 · §44.2 quinquies, révisé par SPK-193 (§78.10) : la nuance qui
+    //     désigne l'interlocuteur — refusé sur-le-champ, c'est le filtre de sortie ;
+    //     une connexion qui expire, c'est l'hébergeur. Et la section « Sortie ».
+    assert.doesNotMatch(copie, /ne filtre AUCUN port sortant/);
+    assert.match(copie, /Connection refused/);
+    assert.match(copie, /fermée par l’hébergeur|fermée par l'hébergeur/);
+    assert.match(copie, /La sortie de ce Spark est FILTRÉE/);
 
     // 11. SPK-150 · §44.11.2 : ce que le déploiement DOIT respecter et rendre,
     //     en tête, avant même l'entrée. Les agents lisaient un texte « de

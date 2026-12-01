@@ -8,6 +8,8 @@
       produit, repris par le veilleur),
       docs/BACKLOG.md#SPK-152 · docs/DAT.md §7.2 quater (un Spark « partagé
       plafonné », en marche),
+      docs/BACKLOG.md#SPK-193 · docs/DAT.md §78.5 bis (des Sparks nés filtrés, deux
+      sorties propres à « crm-production »),
       §28.3 (les mêmes chemins que l'application), §28.5 (ce qu'il démontre),
       §28.6 (rejouable à l'identique) · CLAUDE.md §8
 
@@ -693,6 +695,19 @@ def populate(client: TestClient, incus, caddy, sondes) -> dict[str, int]:
                             json={"projects": [projets[n] for n in siens]}),
                  200, quoi=f"rangement de « {spark} »")
     compte["projets"] = len(projets)
+
+    # SPK-193 · docs/DAT.md §78 : ce qui sort d'un Spark. Tous les Sparks du seed
+    # sont créés par le produit, donc NÉS FILTRÉS (§78.5 bis) : le socle de la
+    # Forge et leurs propres règles. « crm-production » en porte deux — une large,
+    # une bornée à une adresse — pour que la liste montre les deux formes. Un
+    # Spark NON filtré n'est atteignable que par la migration d'une Forge qui
+    # existait : aucune route ne le produit, et le seed ne le fabrique pas (§28.3).
+    for regle in ({"protocol": "tcp", "ports": "587", "label": "Relais SMTP du fournisseur de messagerie."},
+                  {"protocol": "tcp", "ports": "5432", "destination": "203.0.113.10/32",
+                   "label": "Base de données gérée, une seule adresse."}):
+        _attendu(client.post("/v1/sparks/crm-production/egress", json=regle), 201,
+                 quoi=f"sortie {regle['protocol']} {regle['ports']} de « crm-production »")
+    compte["sorties"] = 2
 
     # SPK-133 · §43.5.3 : une cellule qui a démarré HORS du produit — un
     # `reboot` tapé dedans. Aucun chemin du produit ne le produit, par

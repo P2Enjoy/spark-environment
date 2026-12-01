@@ -5,6 +5,7 @@
       génération : triable par le temps), §67.4 (les secrets d'environnement : déchiffrés ici, au moment de la fiche,
       rechiffrés par le flux de `sauvegarde_chiffrement`) · docs/SCHEMA.md §8 bis · CLAUDE.md §20 (aucun secret dans
       une trace)
+@spec docs/BACKLOG.md#SPK-193 · docs/DAT.md §78.15 (les règles de sortie du Spark voyagent avec lui, le socle reste à la Forge)
 
 Ce module ne touche NI à Incus NI au S3 : il décrit ce qui part, et décide de ce qui se garde. Des fonctions qui lisent
 le registre ou calculent sur des ensembles — donc éprouvables sans rien démarrer.
@@ -50,6 +51,8 @@ TABLES_DE_LA_FICHE = {
     "spark_project": "les projets, par NOM",
     "health_check": "les sondes de santé : leur DÉFINITION, jamais leur état ni leurs relevés (§75)",
     "sla": "la politique d'instantanés automatiques (§74)",
+    # SPK-193 · docs/DAT.md §78.15 : les sorties ouvertes au Spark sont un réglage ; le socle est à la Forge et ne voyage pas.
+    "egress_rule": "les règles de sortie PROPRES au Spark (§78) ; le socle, qui est à la Forge, ne voyage pas",
 }
 
 #: Les tables rattachées à un Spark que la fiche N'embarque PAS — chacune avec son MOTIF. Une exclusion sans motif
@@ -153,6 +156,8 @@ def construire(connection: sqlite3.Connection, nom: str, cle_forge: bytes) -> di
         "health_checks": _lignes(connection,
                                  "SELECT name, kind, target, expected, schedule, threshold, enabled FROM health_check "
                                  "WHERE spark_id = ? ORDER BY name", (sid,)),
+        "egress": _lignes(connection, "SELECT protocol, ports, destination, label, origin FROM egress_rule "
+                                      "WHERE scope = 'spark' AND spark_id = ? ORDER BY protocol, ports, destination", (sid,)),
         "sla": next(iter(_lignes(connection,
                                  "SELECT enabled, schedule, retention_days, retention_count FROM sla WHERE spark_id = ?",
                                  (sid,))), None),

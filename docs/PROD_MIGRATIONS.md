@@ -124,6 +124,33 @@ ce qui n'a pas encore été reversé (`docs/CONTINGENCE.md` §2.2).
 
 ## 3. Opérations en attente
 
+### OP-63 · La sortie des Sparks : migration 032, ACL d'Incus, relevé avant le filtre (SPK-193)
+
+```
+État          : EN ATTENTE — à jouer sur instruction du responsable, APRÈS OP-62, et PAS avant la fin des scans de sécurité de deux autres sessions (arbitrage 5 du DAT §78.3).
+                Mesurée sur la machine d'épreuve (Incus 7.7 : M1 à M5 du DAT §78.6) ; PAS sur la Forge de production (documentée en Incus 7.4).
+Quoi          : la migration 032 (table `egress_rule`, le socle TCP 22/80/443 + ICMP, colonne `spark.egress_filtered`) ; les ACL réseau d'Incus `spark-socle` et `spark-sortie-<id>` ;
+                `GET /v1/forge/egress`, `GET|POST /v1/sparks/{nom}/egress`, `DELETE /v1/sparks/{nom}/egress/{id}`, `POST …/egress/validate`, `POST …/egress/filter` ;
+                les méthodes `put_network_acl`, `delete_network_acl`, `unset_device_keys` du client Incus ; le contrôle de préflight NET-SORTIE ; la fiche de sauvegarde porte les règles du Spark.
+Migration     : 032_sortie.sql. **Les Sparks existants sont posés NON filtrés** : le déploiement ne change RIEN à leur sortie (DAT §78.5 bis). Les Sparks créés ensuite naissent filtrés.
+                Retour arrière : `downgrade` supprime la table et la colonne. Les ACL déjà attachées restent dans Incus : les détacher par `incus config device unset <cellule> eth0 security.acls`
+                (et les deux clés `security.acls.default.*`), puis `incus network acl delete`.
+À redéployer  : sparkd. (La facette « Sortie » de la console est SPK-195.)
+Variables     : AUCUNE.
+Effet à connaître : **UN SPARK CRÉÉ APRÈS LE DÉPLOIEMENT NE SORT QUE PAR 22, 80, 443 ET L'ICMP**, plus ses propres règles. Un port hors liste est refusé en une seconde environ (reject).
+                **Filtrer un Spark existant peut couper ce qu'il emploie** : d'où le relevé ci-dessous, AVANT le geste.
+Séquence      : 1. déployer (rien ne change pour le parc) ;
+                2. relever, en lecture seule, les sorties de chaque Spark et les proposer dans son `firewall.?` (SPK-197 ; la source du relevé reste à mesurer : ni `conntrack` ni
+                   `/proc/net/nf_conntrack` sur Ubuntu 26.04) ;
+                3. le propriétaire accepte ou écarte les propositions ;
+                4. « Filtrer la sortie », Spark par Spark (`POST /v1/sparks/<nom>/egress/filter`).
+Vérifier      : NET-SORTIE au préflight : AVERTISSEMENT qui nomme les Sparks non filtrés, OK quand tous le sont ; `incus network acl list` montre `spark-socle` ; sur un Spark de TEST filtré,
+                `bash -c 'exec 3<>/dev/tcp/<hôte>/587'` est refusé, et une règle `tcp 587` l'ouvre.
+Retour arrière: voir ci-dessus.
+Risques       : l'import d'une archive dont l'`eth0` nomme une ACL absente n'a pas été joué sur Incus réel (le produit la pose avant l'import : DAT §78.15) ; un Spark filtré qui emploie un port
+                que le relevé n'a pas vu (une tâche mensuelle) le perd jusqu'à ce qu'une règle l'ouvre.
+```
+
 ### OP-62 · La récupération d'un Spark depuis la sauvegarde externe : migrations 030 et 031 (SPK-166, livraisons A, B et C)
 
 ```

@@ -4,6 +4,9 @@
       fait et laisse le S3 INTACT, le Spark rendu ARRÊTÉ, le rapport ligne par ligne, `backup.recover`), §67.4 (la clé de sauvegarde), §67.2 (le manifeste, l'empreinte),
       §14.2 (le registre d'abord), §14.3 (les états transitoires ne survivent pas au démarrage), §18 (les routes), §39 (les ports), §58 et §59 (les réseaux privés et leurs liens),
       §35 (la protection) · docs/SCHEMA.md §8 bis (`backup_recovery`, migration 030)
+@spec docs/BACKLOG.md#SPK-193 · docs/DAT.md §78.15 (l'`eth0` importé nomme l'ACL de l'ORIGINAL : posée avant l'import, remise au registre après ;
+      une fiche d'avant la sortie rend un Spark NON filtré ; les règles du Spark rétablies, F10b) — pour `_creer_la_ligne`, l'étape « import »
+      et `_rattacher_la_fiche`
 
 **Livraison A** : les contrôles, un Spark de CETTE Forge, la ligne `spark`, les instantanés et ce que le registre porte SEUL (clés SSH, environnement et ses secrets
 rechiffrés avec le coffre de cette Forge, sélections, notes, projets, sondes, SLA). **Livraison B** : ce qui touche à l'extérieur — réseaux privés, routes, ports publiés,
@@ -31,7 +34,7 @@ from secrets import token_hex
 from typing import Any
 
 from . import addressing, audit, cgroup, cible_sauvegarde as cible, destination_s3 as s3, environnement, ingress, ports, projets, reseaux, sauvegarde_chiffrement as chiffrement
-from . import sauvegarde_fiche as fiche, sshkeys, sparks
+from . import sauvegarde_fiche as fiche, sortie, sshkeys, sparks
 from .admission import DEFAULT_METADATA_MARGIN, Request, admit
 from .db import transaction
 from .incus import IncusError, InstanceAbsente
@@ -627,6 +630,12 @@ def derouler(connection: sqlite3.Connection, incus, cle_forge: bytes, ident: str
 
         # --- 3. le téléchargement, le déchiffrement, l'import — en flux, l'empreinte comparée AVANT de déclarer quoi que ce soit
         etape("import")
+        # SPK-193 · §78.15 : l'`eth0` exporté d'un Spark filtré nomme le socle et l'ACL de l'ORIGINAL ; Incus doit les connaître.
+        try:
+            contexte["acl_provisoire"] = sortie.preparer_import(connection, incus, specification.get("id") or r["source_spark_id"], nouvel_id,
+                                                                manifeste["fiche"].get("egress", []))
+        except IncusError as erreur:
+            return defaire("reseau", f"Les ACL de sortie de l'original n'ont pas pu être posées avant l'import : {erreur}")
         corps = client.get_object(Bucket=reglages.bucket, Key=source.export_key)["Body"]
         tuyau, resultat = _Tuyau(), {}
 
@@ -685,6 +694,11 @@ def derouler(connection: sqlite3.Connection, incus, cle_forge: bytes, ident: str
             return defaire("reseau", f"La configuration réseau de l'instance importée n'a pas pu être remise au registre : {erreur}")
         rapport.extend(_rattacher_la_fiche(connection, cle_forge, nouvel_id, manifeste["fiche"], r["requested_by"]))
         spark = sparks.get(connection, nouvel_id)
+        try:
+            phrase = sortie.apres_import(connection, incus, spark, contexte.get("acl_provisoire"))
+        except (IncusError, InstanceAbsente) as erreur:
+            return defaire("reseau", f"La sortie de l'instance importée n'a pas pu être remise au registre : {erreur}")
+        rapport.append(_ligne("F2c", "Sortie", OK, f"L'eth0 de l'instance porte ce que le registre dit : {phrase}."))
         rapport.extend(_rattacher_l_exterieur(connection, incus, caddy, ports_reserves, spark, manifeste["fiche"], r["requested_by"]))
 
         # --- 6. le Spark est rendu ARRÊTÉ : le démarrer est un geste ordinaire
@@ -753,6 +767,10 @@ def _creer_la_ligne(connection: sqlite3.Connection, specification: dict, spark_i
         adresse = origine if libre else addressing.allocate(connection)
         valeurs = {k: v for k, v in specification.items() if k in colonnes and k not in _A_ECARTER and "protect" not in k}
         valeurs.update({"id": spark_id, "name": plan["name"], "state": "creating", "ipv4_address": adresse, "updated_at": _iso()})
+        if "egress_filtered" in colonnes and "egress_filtered" not in specification:
+            # SPK-193 · §78.15 : une fiche d'AVANT la sortie décrit un Spark dont rien ne filtrait la sortie ; le récupérer filtré
+            # couperait ce qui marchait. Le défaut de la colonne (filtré) vaut pour un Spark NEUF, pas pour celui-là.
+            valeurs["egress_filtered"] = 0
         connection.execute(f"INSERT INTO spark ({', '.join(valeurs)}) VALUES ({', '.join('?' for _ in valeurs)})", tuple(valeurs.values()))
     return adresse
 
@@ -856,6 +874,15 @@ def _rattacher_la_fiche(connection: sqlite3.Connection, cle_forge: bytes, spark_
                            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                            (spark_id, sla["enabled"], sla["schedule"], sla["retention_days"], sla["retention_count"], prochaine, _iso(), _iso()))
     lignes.append(_ligne("F10", "SLA des instantanés", OK if sla else INFORMATION, "La politique est rétablie ; sa prochaine prise est recalculée." if sla else "Ce Spark n'avait pas de SLA."))
+
+    for e in la_fiche.get("egress", []):
+        connection.execute(
+            "INSERT OR IGNORE INTO egress_rule (id, scope, spark_id, protocol, ports, destination, label, origin, created_at)"
+            " VALUES (?, 'spark', ?, ?, ?, ?, ?, ?, ?)",
+            (token_hex(8), spark_id, e["protocol"], e["ports"], e["destination"], e.get("label") or "", e.get("origin") or "console", _iso()))
+    lignes.append(_ligne("F10b", "Sorties", OK if la_fiche.get("egress") else INFORMATION,
+                         f"{len(la_fiche['egress'])} règle(s) de sortie propre(s) au Spark rétablie(s)." if la_fiche.get("egress")
+                         else "Aucune règle de sortie propre au Spark : le socle de cette Forge s'applique."))
 
     return lignes
 

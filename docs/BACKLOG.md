@@ -11207,7 +11207,7 @@ pour chaque Spark et Forge afin de ne pas disrupter les fonctionnements actuels 
 
 Ordre : SPK-193, SPK-194, SPK-195, puis SPK-197 pour le déploiement. SPK-196 vient ensuite.
 
-### [ ] SPK-193 · Le registre des sorties et son application par les ACL d'Incus
+### [~] SPK-193 · Le registre des sorties et son application par les ACL d'Incus
 
 - Spécification : `docs/DAT.md` **§78.2 à §78.6**, §78.8, §78.10, §78.11 · `docs/SCHEMA.md` (table `egress_rule`, à
   écrire avec la migration).
@@ -11222,6 +11222,15 @@ Ordre : SPK-193, SPK-194, SPK-195, puis SPK-197 pour le déploiement. SPK-196 vi
   `e2e/forge-vm/epreuves/spk193-mesures.mjs`) : les ACL d'Incus sont retenues, le repli du §78.6 n'est pas pris.
 - DoD : preuves unitaires du rendu ; API contre le vrai registre (audit, `423` par requête directe, `404`) ; M1 à M5
   rejouées par une épreuve de la machine ; le briefing nomme `firewall.?`, prouvé par un test.
+- **État au 2026-12-01 : implémenté, `[~]`.** Fait et prouvé : la migration 032 (le socle, `egress_filtered` à 0 sur un
+  registre existant, à 1 pour un Spark neuf), `sortie.py` (validation, couverture « déjà ouverte », rendu de l'ACL),
+  les ACL posées AVANT l'instance et retirées avec le Spark, l'API du §78.8, `NET-SORTIE`, la section « Sortie » du
+  briefing et du dossier (§44.2 quinquies réécrit), la fiche de sauvegarde et la récupération (§78.15), le seed —
+  83 preuves nouvelles, suite Python entière verte. **Ce qui manque pour `[x]`** : l'épreuve du PRODUIT sur la machine
+  du banc (un Spark créé par l'API, refusé hors socle, ouvert par une règle de l'API, un Spark non filtré filtré par le
+  geste) — les mesures M1 à M5 ont éprouvé les primitives d'Incus, pas le code de `sparkd` ; le parcours E2E à la
+  souris viendra avec la facette (SPK-195). Le briefing nomme la section « Sortie » ; il nommera `firewall.?` avec
+  SPK-194.
 
 ### [ ] SPK-194 · La paire `firewall` / `firewall.?` : l'agent propose une ouverture
 

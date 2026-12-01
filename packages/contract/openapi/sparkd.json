@@ -1266,6 +1266,30 @@
         ]
       }
     },
+    "/v1/forge/egress": {
+      "get": {
+        "description": "Le socle de sortie de la Forge (§78.5). Lecture du registre seule.",
+        "operationId": "get_forge_egress_v1_forge_egress_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Forge Egress V1 Forge Egress Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Forge Egress",
+        "tags": [
+          "sortie"
+        ]
+      }
+    },
     "/v1/forge/health": {
       "get": {
         "description": "Les sondes de TOUS les Sparks, rangées du pire au plus sain (SPK-188).\n\n@spec docs/BACKLOG.md#SPK-188 · docs/DAT.md §76.3\n\nLecture du registre seule : aucune sonde n'est jouée. Ni la cible ni la commande\nd'une sonde n'en sortent.",
@@ -3361,6 +3385,262 @@
         "summary": "Read Briefing",
         "tags": [
           "amorcage"
+        ]
+      }
+    },
+    "/v1/sparks/{name}/egress": {
+      "get": {
+        "description": "L'état de la sortie d'un Spark : filtrée ou non, le socle, ses règles (§78.8).\n\n`cell_filtered` dit ce que la CELLULE porte, relu dans Incus : il peut\ncontredire `filtered` (une cellule récupérée d'une archive, §78.15), et\nl'écran doit pouvoir le dire.",
+        "operationId": "get_egress_v1_sparks__name__egress_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Egress V1 Sparks  Name  Egress Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Egress",
+        "tags": [
+          "sortie"
+        ]
+      },
+      "post": {
+        "description": "Ouvre une sortie au Spark (§78.8). Une ÉCRITURE : refusée sur un Spark protégé (423).\n\n201 quand la règle est posée ; 200 quand le socle ou une règle du Spark\nl'ouvrait déjà — rien n'est alors écrit (§78.7). L'ACL du Spark est\nreposée EN ENTIER avant que la transaction ne soit validée.",
+        "operationId": "post_egress_v1_sparks__name__egress_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Post Egress V1 Sparks  Name  Egress Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Egress",
+        "tags": [
+          "sortie"
+        ]
+      }
+    },
+    "/v1/sparks/{name}/egress/filter": {
+      "post": {
+        "description": "« Filtrer la sortie » (§78.5 bis) : attache les ACL, puis le registre le retient.\n\nIncus D'ABORD : un registre qui dirait « filtrée » sur une cellule qui ne\nl'est pas serait le pire des deux écarts. 409 si le Spark l'est déjà ; le\ngeste inverse n'existe pas.",
+        "operationId": "filter_egress_v1_sparks__name__egress_filter_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Filter Egress V1 Sparks  Name  Egress Filter Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Filter Egress",
+        "tags": [
+          "sortie"
+        ]
+      }
+    },
+    "/v1/sparks/{name}/egress/validate": {
+      "post": {
+        "description": "Valide une règle SANS l'écrire (§78.8). Pas une écriture : ouvert sur un Spark protégé.",
+        "operationId": "validate_egress_v1_sparks__name__egress_validate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Validate Egress V1 Sparks  Name  Egress Validate Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Validate Egress",
+        "tags": [
+          "sortie"
+        ]
+      }
+    },
+    "/v1/sparks/{name}/egress/{rule_id}": {
+      "delete": {
+        "description": "Referme une sortie du Spark (§78.8). Le socle ne se retire pas d'ici (SPK-196).",
+        "operationId": "delete_egress_v1_sparks__name__egress__rule_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "title": "Rule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Delete Egress V1 Sparks  Name  Egress  Rule Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Egress",
+        "tags": [
+          "sortie"
         ]
       }
     },

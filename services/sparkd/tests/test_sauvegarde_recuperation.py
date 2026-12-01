@@ -96,7 +96,7 @@ def cle_forge(c) -> bytes:
     return env.charger_cle(str(c.cle_forge))
 
 
-def monde(c, minio, prefixe, octets=300_000, mac=None, exterieur=False, protege=False):
+def monde(c, minio, prefixe, octets=300_000, mac=None, exterieur=False, protege=False, sortie=False):
     """Un Spark `crm` à deux instantanés (a, b), de quoi remplir sa fiche, une destination saine et UNE génération validée."""
     c.app.state.incus.export_octets = octets
     assert c.post("/v1/sparks", json=spec()).status_code == 201
@@ -121,6 +121,8 @@ def monde(c, minio, prefixe, octets=300_000, mac=None, exterieur=False, protege=
         with connect(c.chemin) as db:
             db.execute("UPDATE ingress_route SET enabled = 0 WHERE domain = 'ancien.exemple.test'")
             db.commit()
+    if sortie:          # SPK-193 : une sortie ouverte au Spark, que la fiche doit emporter
+        assert c.post("/v1/sparks/crm/egress", json={"protocol": "tcp", "ports": "587", "label": "relais SMTP"}).status_code == 201
     if protege:
         assert c.post("/v1/sparks/crm/protection", json={"password": "garde-de-preuve"}).status_code == 200
     cle = cle_forge(c)
@@ -899,8 +901,54 @@ def test_la_migration_031_pose_les_cles_de_lecture_et_la_source_d_une_recuperati
     migrations.upgrade(db)
     assert "backup_read_key" in {r["name"] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert {"source_forge_uid", "source_key_id"} <= {r["name"] for r in db.execute("PRAGMA table_info(backup_recovery)")}
+    while max(migrations.applied(db)) > 31:            # les suivantes (032, la sortie) se défont d'abord
+        migrations.downgrade(db)
     assert migrations.downgrade(db) == [31]
     assert "backup_read_key" not in {r["name"] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert not {"source_forge_uid", "source_key_id"} & {r["name"] for r in db.execute("PRAGMA table_info(backup_recovery)")}
     assert "backup_recovery" in {r["name"] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}, "la 030 reste"
     db.close()
+
+
+# --- la sortie (SPK-193, docs/DAT.md §78.15) ---------------------------------------------------------------------------------------------------
+#
+# @verifies docs/BACKLOG.md#SPK-193 · docs/DAT.md §78.15 : la cellule importée nomme l'ACL de l'ORIGINAL — posée avant l'import, remise au
+#           registre après ; les règles du Spark voyagent avec lui ; une fiche d'avant la sortie rend un Spark NON filtré.
+
+
+def test_un_spark_filtre_detruit_revient_avec_ses_sorties_et_son_acl(client, minio):
+    sid = monde(client, minio, f"rc-{os.getpid()}-s1", sortie=True)
+    incus = client.app.state.incus
+    detruire(client)
+    assert f"spark-sortie-{sid}" not in incus.acls, "la destruction a retiré l'ACL : l'import doit la retrouver"
+    fini = attendre(client, recuperer(client, sid).json()["id"])
+    assert fini["state"] == "terminee", fini
+    etat = client.get("/v1/sparks/crm/egress").json()
+    assert etat["filtered"] is True and etat["cell_filtered"] is True
+    assert [(r["protocol"], r["ports"], r["label"]) for r in etat["rules"]] == [("tcp", "587", "relais SMTP")]
+    assert incus.acls[f"spark-sortie-{sid}"]["egress"][0]["destination_port"] == "587"
+    assert lignes(fini)["F2c"]["etat"] == "ok" and lignes(fini)["F10b"]["etat"] == "ok"
+
+
+def test_une_copie_pointe_sur_SA_propre_acl_et_l_original_garde_la_sienne(client, minio):
+    sid = monde(client, minio, f"rc-{os.getpid()}-s2", sortie=True)
+    fini = attendre(client, recuperer(client, sid).json()["id"])
+    assert fini["state"] == "terminee", fini
+    incus = client.app.state.incus
+    copie_id = fini["spark_id"]
+    assert incus.created["crm-recupere"]["devices"]["eth0"]["security.acls"] == f"spark-socle,spark-sortie-{copie_id}"
+    assert incus.created["crm"]["devices"]["eth0"]["security.acls"] == f"spark-socle,spark-sortie-{sid}"
+    assert incus.acls[f"spark-sortie-{copie_id}"]["egress"][0]["destination_port"] == "587"
+    assert f"spark-sortie-{sid}" in incus.acls, "l'ACL de l'original, toujours employée, n'est pas retirée"
+
+
+def test_une_fiche_d_avant_la_sortie_rend_un_spark_non_filtre(client):
+    """Un Spark sauvegardé AVANT le déploiement n'avait aucune sortie filtrée : le récupérer filtré couperait ce qui marchait."""
+    assert client.post("/v1/forge/sync").status_code == 200
+    specification = {"name": "crm", "image": "images:debian/13", "cpu_mode": "shared", "cpu_reservation": 0.25, "cpu_max": None,
+                     "cpu_cores": None, "memory_reservation_bytes": 1024**3, "network_reservation_bps": 10_000_000, "storage_bytes": 1024**3,
+                     "created_at": "x"}
+    with connect(client.chemin) as db:
+        rec._creer_la_ligne(db, specification, "S-AVANT", {"name": "crm"}, 0)
+        rec._creer_la_ligne(db, {**specification, "egress_filtered": 1}, "S-APRES", {"name": "crm-2"}, 0)
+        assert dict(db.execute("SELECT id, egress_filtered FROM spark").fetchall()) == {"S-AVANT": 0, "S-APRES": 1}

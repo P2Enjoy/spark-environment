@@ -1,5 +1,9 @@
 """Le briefing lisible par un agent dans un Spark.
 
+@spec docs/BACKLOG.md#SPK-193 · docs/DAT.md §78.10 (la section « Sortie » : ce qui
+      est ouvert, filtré ou non ; un refus immédiat vient du plan de contrôle, une
+      connexion qui expire vient de l'hébergeur), §44.2 quinquies (révisé) — pour
+      `_lignes_sortie`, `_regle_lue`, `_regle_en_clair` et le piège de la sortie
 @spec docs/BACKLOG.md#SPK-60 · docs/DAT.md §44 (le briefing), §44.3 (ce qui ne
       doit pas y figurer), §44.4 (réécriture depuis l'état voulu), §44.5 (les
       pièges), §44.6 (des faits et des conditions, jamais une autorisation),
@@ -101,7 +105,9 @@ PIEGES = (
     # PROPOSE désormais depuis la cellule ; un port publié, non — c'est une
     # ressource de la Forge, partagée entre tous les Sparks (§55.3.2).
     "Rien ne s'expose depuis la cellule : une route se PROPOSE dans /etc/spark/routes.?, un port publié se demande au propriétaire.",
-    "Un port SORTANT fermé vient de l'hébergeur : le plan de contrôle ne filtre que l'entrée vers la Forge.",
+    # SPK-193 · §78.10 : le plan de contrôle FILTRE désormais la sortie d'un Spark filtré. Ce qui distingue les deux
+    # causes est mesuré (M1) : le produit refuse en une seconde environ, l'hébergeur laisse la connexion expirer.
+    "Un port SORTANT refusé sur-le-champ (Connection refused) est fermé par le plan de contrôle — voir « Sortie » ; une connexion qui EXPIRE est fermée par l'hébergeur.",
     "nproc et free décrivent la Forge : les quotas de ce briefing font foi pour cette cellule.",
     # SPK-150 · §44.5, §44.11.1 : mesuré sur Compose 5.5.1. C'est le chemin
     # naturel vers le `.env` — l'agent redéclare, voit vide, et crée le fichier
@@ -325,7 +331,8 @@ def modele(spark: dict[str, Any], *, forge_public_address: str,
            ingress_behaviour: dict[str, Any] | None = None,
            notes: list[dict[str, Any]] | None = None,
            surveillance: list[dict[str, Any]] | None = None,
-           sla: dict[str, Any] | None = None) -> dict[str, Any]:
+           sla: dict[str, Any] | None = None,
+           egress: dict[str, Any] | None = None) -> dict[str, Any]:
     """Construit l'unique modèle public, sans aucune valeur d'environnement."""
     variables = sorted(entry.name for entry in environment if not entry.is_secret)
     secrets = sorted(entry.name for entry in environment if entry.is_secret)
@@ -412,6 +419,11 @@ def modele(spark: dict[str, Any], *, forge_public_address: str,
                                else COMPTE_CELLULE),
             "checks": [{cle: sonde[cle] for cle in CLES_SONDE} for sonde in (surveillance or [])],
         },
+        # SPK-193 · §78.10 : la sortie de ce Spark — des DÉFINITIONS (ce qui est ouvert), régénérées après chaque
+        # geste de sortie. `None` : le registre ne l'a pas dit, et le texte ne prétend rien.
+        "egress": ({"filtered": bool(egress["filtered"]), "default": egress["default"],
+                    "socle": [_regle_lue(r) for r in egress["socle"]],
+                    "rules": [_regle_lue(r) for r in egress["rules"]]} if egress else None),
         "snapshots": {
             "sla": ({cle: sla[cle] for cle in CLES_SLA} if sla and sla.get("configured") else None),
             "naming": NOM_INSTANTANE_SLA,
@@ -544,6 +556,45 @@ def _lignes_notes_nommees(model: dict[str, Any]) -> list[str]:
         "éditer à la main n'a aucun effet durable. Pour en proposer une autre "
         "version, écrivez dans le fichier voisin en `.?` — voir ci-dessous.",
     ])
+    return lignes
+
+
+def _regle_lue(regle: dict[str, Any]) -> dict[str, Any]:
+    return {"protocol": regle["protocol"], "ports": regle["ports"], "destination": regle["destination"],
+            "label": regle["label"]}
+
+
+def _regle_en_clair(regle: dict[str, Any]) -> str:
+    morceaux = [regle["protocol"]] + ([regle["ports"]] if regle["ports"] else [])
+    texte = f"`{' '.join(morceaux)}` vers {regle['destination'] or 'toute adresse'}"
+    return texte + (f" — {regle['label']}" if regle["label"] else "")
+
+
+def _lignes_sortie(model: dict[str, Any], niveau: str = "##") -> list[str]:
+    """Ce qui sort de ce Spark, dit d'UNE façon pour les deux présentations (SPK-193, §78.10).
+
+    @spec docs/BACKLOG.md#SPK-193 · docs/DAT.md §78.4, §78.5 bis, §78.10 (une définition, jamais un état qui
+          périme ; ce qui distingue un refus du produit d'un filtrage de l'hébergeur), §44.2 quinquies
+    """
+    sortie = model.get("egress")
+    if not sortie:
+        return []
+    ouvert = [f"- Socle de la Forge : {_regle_en_clair(r)}" for r in sortie["socle"]]
+    ouvert += [f"- Ce Spark : {_regle_en_clair(r)}" for r in sortie["rules"]]
+    lignes = ["", f"{niveau} Sortie", ""]
+    if sortie["filtered"]:
+        lignes += ["**La sortie de ce Spark est FILTRÉE.** Une connexion qu'il ouvre vers l'extérieur ne passe que par "
+                   "ce qui suit ; tout le reste est **refusé sur-le-champ** par le plan de contrôle (en une seconde "
+                   "environ, `Connection refused`).", ""] + ouvert
+    else:
+        lignes += ["**La sortie de ce Spark n'est pas encore filtrée** : tout sort. Son propriétaire peut la filtrer ; "
+                   "seul ce qui suit passera alors, le reste sera refusé sur-le-champ.", ""] + ouvert
+    lignes += ["",
+               "Le DNS et le DHCP de la Forge, et les réponses aux connexions qui ENTRENT (routes, ports publiés), ne "
+               "sont pas concernés. Une connexion qui **expire** au lieu d'être refusée est fermée par l'**hébergeur**, "
+               "pas par le plan de contrôle : c'est à lui qu'il faut la demander.",
+               "Une ouverture se demande au propriétaire du Spark : elle se pose dans la facette « Sortie » de la "
+               "console."]
     return lignes
 
 
@@ -1069,6 +1120,7 @@ def markdown(model: dict[str, Any]) -> str:
             "- Pour les autres paquets : dpkg-query -W",
         ])
     lines.extend(_lignes_notes_nommees(model))
+    lines.extend(_lignes_sortie(model))
     lines.extend(_lignes_surveillance(model))
     lines.extend(_lignes_instantanes(model))
     lines.extend(_lignes_canal(model))
@@ -1361,15 +1413,16 @@ def dossier(model: dict[str, Any], *, ssh_config: str | None = None,
         lignes.extend([
             "- **Le réseau sortant fonctionne** : l'amorçage a installé ses paquets "
             "par lui, et `docker pull` aboutit depuis cette cellule.",
-            # SPK-102 · §44.2 quinquies : un agent réel a mesuré des ports SMTP
-            # sortants fermés et a écrit « la cellule filtre ». Le produit ne
-            # pose qu'une chaîne `input` (§48.1) ; la cause est ailleurs, et le
-            # dire envoie la question au bon interlocuteur.
-            "- **Le plan de contrôle ne filtre AUCUN port sortant.** Il ne pose "
-            "qu'un filtre d'entrée, qui protège les services de la Forge. Un port "
-            "sortant qui ne répond pas — 25, 465 et 587 sont les cas courants — "
-            "est fermé par l'hébergeur, pas ici : c'est à lui qu'il faut le "
-            "demander, ou employer les ports de repli qu'il publie.",
+            # SPK-102 · §44.2 quinquies, révisé par SPK-193 (§78.10) : un agent réel a
+            # mesuré des ports SMTP sortants fermés et a écrit « la cellule filtre ».
+            # Le plan de contrôle filtre désormais la sortie d'un Spark FILTRÉ ;
+            # ce qui distingue les deux causes est mesuré (M1) et se dit ici.
+            "- **Un port sortant qui ne répond pas a deux causes possibles.** "
+            "Refusé sur-le-champ (`Connection refused`, en une seconde environ) : "
+            "c'est le filtre de sortie de ce Spark — voir « Sortie ». Une connexion "
+            "qui EXPIRE — 25, 465 et 587 sont les cas courants — est fermée par "
+            "l'hébergeur : c'est à lui qu'il faut la demander, ou employer les "
+            "ports de repli qu'il publie.",
             "- **Le plan de contrôle ne démarre jamais votre pile.** Le démon, lui, "
             "repart au démarrage de la cellule — "
             + ("le compte rootless a son `linger`" if docker["mode"] == "rootless"
@@ -1571,6 +1624,7 @@ def dossier(model: dict[str, Any], *, ssh_config: str | None = None,
         model, "## 7. Proposer un changement : le fichier `.?`"))
     # SPK-187 · §44.12 : « 7 bis », pour ne pas renuméroter les sections 8 à 10 que des tests et des renvois citent.
     lignes.extend(["", "## 7 bis. Surveillance et instantanés"])
+    lignes.extend(_lignes_sortie(model, "###"))
     lignes.extend(_lignes_surveillance(model, "###"))
     lignes.extend(_lignes_instantanes(model, "###"))
     lignes.extend([

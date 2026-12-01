@@ -11533,22 +11533,27 @@ conséquence, elle, y est portée sous la forme qui ne dépend d'aucune mesure �
 l'origine publique est connue, et c'est à l'application d'en être informée. La
 mesure reste due.
 
-### 44.2 quinquies Le plan de contrôle ne filtre rien en sortie (SPK-102)
+### 44.2 quinquies Un port sortant fermé : deux causes, et ce qui les distingue (SPK-102, révisé par SPK-193)
 
 Le même agent a mesuré que les ports SMTP sortants `25`, `465` et `587` ne
 répondaient pas depuis sa cellule, et l'a écrit ainsi : « la cellule filtre la
-sortie SMTP ». **C'est faux, et la nuance n'est pas cosmétique** : elle désigne
-l'interlocuteur.
+sortie SMTP ». C'était faux ce jour-là : le blocage venait de l'**hébergeur**. **La
+nuance n'est pas cosmétique** : elle désigne l'interlocuteur.
 
-Le produit ne pose qu'une chaîne `input` sur le bridge privé — elle protège les
-services de la Forge d'un Spark qui remonterait vers eux (§48.1) — et le §48.1
-exige explicitement que la **sortie internet par le NAT** soit préservée. Il
-n'existe aucune règle de sortie dans le produit.
+**Révisé le 2026-12-01 (SPK-193, §78).** Le plan de contrôle filtre désormais la
+sortie d'un Spark **filtré** (§78.5 bis) : le socle de la Forge et les règles du
+Spark, le reste refusé. Un port sortant qui ne répond pas a donc deux causes
+possibles, et le produit sait les distinguer, parce que lui seul sait ce qu'il pose
+et comment il refuse :
 
-Un port sortant refusé vient donc de l'**hébergeur**, jamais du plan de contrôle.
-C'est une distinction que seul le plan de contrôle peut faire, puisque lui seul
-sait ce qu'il pose. Le briefing l'énonce, et cela suffit à envoyer la question au
-bon endroit au lieu de faire chercher un réglage qui n'existe pas.
+- **refusé sur-le-champ** (`Connection refused`, en une seconde environ, mesuré au
+  §78.6, M1) : c'est le filtre de sortie de ce Spark, le défaut `reject` de son ACL.
+  Une ouverture se demande au propriétaire du Spark ;
+- **une connexion qui expire** : rien dans le produit ne laisse une connexion
+  expirer. C'est l'hébergeur, et c'est à lui qu'il faut la demander.
+
+Le briefing et le dossier le disent dans leur section « Sortie » (§78.10), avec ce
+qui est ouvert pour ce Spark. Le piège du §44.5 le redit en une ligne.
 
 ### 44.3 Ce qui ne doit PAS y figurer, et pourquoi
 
@@ -19661,7 +19666,7 @@ quand une autre modification le réapplique.
 
 - `spark-socle` : les règles de portée `forge`, en `egress`, action `allow`. Une seule ACL, attachée à toutes les
   cellules.
-- `spark-<nom Incus>` : les règles du Spark, même forme.
+- `spark-sortie-<identifiant du Spark>` : les règles du Spark, même forme (§78.8).
 - Sur l'`eth0` de chaque cellule : `security.acls=spark-socle,spark-<nom>`,
   `security.acls.default.egress.action=reject`, `security.acls.default.ingress.action=allow`.
   Nos deux ACL ne portent que des `allow`. Incus combine les règles des ACL attachées, selon sa documentation :
@@ -19750,16 +19755,21 @@ vide pas le fichier (§75.9). La grammaire est lue par la console, comme celle d
 ### 78.8 La surface d'API (SPK-193, SPK-194)
 
     GET    /v1/forge/egress                    → 200 { "rules": [ … ] }            (le socle)
-    GET    /v1/sparks/{name}/egress            → 200 { "filtered", "socle": [ … ], "rules": [ … ] }
-    POST   /v1/sparks/{name}/egress            → 201 | 409 | 422 | 423
-    DELETE /v1/sparks/{name}/egress/{id}       → 204 | 404 | 423
+    GET    /v1/sparks/{name}/egress            → 200 { "filtered", "cell_filtered", "default", "socle": [ … ], "rules": [ … ] }
+    POST   /v1/sparks/{name}/egress            → 201 | 200 (déjà ouverte) | 422 | 423 | 502
+    DELETE /v1/sparks/{name}/egress/{id}       → 200 | 404 | 423 | 502
     POST   /v1/sparks/{name}/egress/validate   → 200 (aucune écriture)
     POST   /v1/sparks/{name}/egress/filter     → 200 | 409 | 423                (§78.5 bis)
 
 - Chaque écriture est **journalisée** à l'audit, et **refusée sur un Spark protégé** (`423`), comme toute écriture
   sur un Spark.
-- Chaque écriture **régénère l'ACL du Spark** et `/etc/spark/firewall`. Un échec d'Incus est rendu, jamais masqué :
-  le registre et la Forge ne doivent pas diverger en silence.
+- Chaque écriture **régénère l'ACL du Spark** (et, avec SPK-194, `/etc/spark/firewall`) **avant** que la transaction
+  ne soit validée : un refus d'Incus est rendu (`502 incus_failed`) et le registre n'a pas changé. « Filtrer la sortie »
+  attache les ACL **avant** d'écrire l'état : un registre qui dirait « filtrée » sur une cellule qui ne l'est pas serait
+  le pire des deux écarts.
+- Une règle que le socle ou une règle du Spark ouvre déjà rend `200` avec `already_open: true`, et n'écrit rien.
+- L'ACL d'un Spark porte son **identifiant** (`spark-sortie-<id>`), pas son nom : un nom de 63 caractères dépasserait la
+  longueur d'un nom d'Incus, et l'identifiant ne change pas. Le nom est dans sa description.
 - L'acceptation d'une proposition passe par `POST …/suggestions/firewall/apply`, le chemin commun du §55.8.
 - `validate` n'écrit rien : il reste ouvert sur un Spark protégé.
 
@@ -19785,9 +19795,12 @@ Le briefing et le dossier gagnent **une définition**, jamais un état (§44.4) 
 - le socle de la Forge, et où lire ce qui est ouvert : `/etc/spark/firewall` ;
 - comment demander une ouverture : `/etc/spark/firewall.?`.
 
-**Le §44.2 quinquies devient faux à la livraison de SPK-193**, et il est réécrit dans le même changement. Un port
-sortant refusé peut désormais venir du produit, et le refus immédiat (`reject`) le distingue d'un filtrage de
-l'hébergeur, qui laisse la connexion expirer. Un test prouve que le texte rendu nomme `firewall.?` (CLAUDE.md §17).
+**Le §44.2 quinquies a été réécrit avec SPK-193** : un port sortant refusé peut désormais venir du produit, et le refus
+immédiat (`reject`) le distingue d'un filtrage de l'hébergeur, qui laisse la connexion expirer. La section « Sortie »
+du briefing (dans la cellule) et du dossier (hors de la cellule) dit ce qui est ouvert pour ce Spark, filtré ou non ;
+elle est reprojetée après chaque geste de sortie. Des tests prouvent que le texte rendu la nomme (CLAUDE.md §17).
+Jusqu'à SPK-194, une ouverture se demande au propriétaire, qui la pose dans la facette « Sortie » ; avec SPK-194, elle
+se proposera dans `/etc/spark/firewall.?`.
 
 ### 78.11 Le parc existant, et le déploiement
 
@@ -19847,6 +19860,27 @@ ne vide pas le fichier ; **refus par requête directe** d'un Spark protégé (`4
 réel** (machine du banc) : M1 à M5. E2E depuis l'accueil, à la souris **et** au clavier : ajouter une règle, la voir
 dans `/etc/spark/firewall`, la retirer ; accepter une proposition écrite dans `firewall.?` par la cellule ; captures
 observées.
+
+### 78.15 La récupération d'une archive (SPK-193)
+
+La sauvegarde externe (§67) exporte l'instance avec ses devices. L'`eth0` d'un Spark filtré nomme donc `spark-socle` et
+l'ACL de **l'original**, `spark-sortie-<identifiant d'origine>`. Trois règles en découlent :
+
+- **les règles de sortie du Spark sont dans la fiche** (§67.2) et rétablies avec elle (ligne F10b du rapport). Le socle
+  est à la Forge et ne voyage pas : c'est celui de la Forge qui récupère qui s'applique ;
+- **avant l'import**, le socle est reposé, et l'ACL de l'original aussi, avec les règles de la fiche, quand rien ne la
+  garantit présente : une reprise sous la même identité, ou un original absent du registre (détruit, ou d'une autre
+  Forge). **Non mesuré** : qu'Incus refuse l'import d'une instance qui nomme une ACL inconnue. Le doublon prend le cas le
+  plus strict, et le produit pose l'ACL dans les deux cas ;
+- **après la fiche**, l'`eth0` porte ce que le **registre** dit : les clés du nouveau Spark s'il est filtré, aucune clé
+  d'ACL sinon (`unset_device_keys`). L'ACL posée pour l'occasion est retirée (ligne F2c).
+
+**Une fiche d'avant la sortie** ne porte pas `egress_filtered` : le Spark qu'elle décrit n'avait aucune sortie filtrée.
+Il est récupéré **non filtré**, pour ne pas couper ce qui marchait (arbitrage 4 du §78.3). Le défaut de la colonne
+(filtré) vaut pour un Spark neuf, pas pour celui-là.
+
+`GET /v1/sparks/{name}/egress` rend `cell_filtered`, relu dans Incus, à côté de `filtered`, lu au registre : les deux
+peuvent diverger, et l'écran doit pouvoir le dire.
 
 ## 79. Les analyses de sécurité de la Forge : ClamAV, chkrootkit, debsums, rapports et quarantaine : contrat (SPK-198 à SPK-201)
 

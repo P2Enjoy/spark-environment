@@ -5,6 +5,8 @@
       §7.5 (SMT), §7.6 (mémoire, réseau, stockage),
       §8.8 (la marge de métadonnées) · docs/BACKLOG.md#SPK-30 · docs/SCHEMA.md §4
       · docs/BACKLOG.md#SPK-152 · §7.2 quater (le mode partagé plafonné)
+      · docs/BACKLOG.md#SPK-193 · §78.5 bis, §78.6 (les clés `security.acls*`
+      d'un Spark à la sortie filtrée, et de lui seul)
 
 Ce module est la frontière entre le vocabulaire du produit — « 0,5 CPU
 partagé » — et celui d'Incus. Il ne parle à personne : il transforme. C'est
@@ -20,6 +22,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from . import cgroup
+from .sortie import cles_eth0
 
 #: SPK-109 · docs/DAT.md §57.2 : les deux clés que porte l'`eth0` de TOUT Spark.
 #: `security.ipv4_filtering` emporte `security.mac_filtering` sans l'écrire —
@@ -127,6 +130,10 @@ class Manifest:
     storage_io_priority: int = 5
     runtime: str = "container"
     ipv4_address: str | None = None
+    #: SPK-193 · docs/DAT.md §78.5 bis : l'identifiant d'un Spark à la sortie
+    #: FILTRÉE, `None` sinon. Seul un Spark filtré reçoit les clés qui attachent
+    #: ses ACL : un Spark existant réappliqué garde sa sortie libre.
+    egress_filtered_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -351,6 +358,11 @@ def translate(
         # Épinglage : c'est le registre qui a attribué, Incus ne fait
         # qu'appliquer (docs/DAT.md §15.1).
         devices["eth0"]["ipv4.address"] = manifest.ipv4_address
+    if manifest.egress_filtered_id:
+        # SPK-193 · docs/DAT.md §78.6 : le socle et l'ACL du Spark, `reject`
+        # pour le reste de la sortie, `allow` pour l'entrée. Les ACL doivent
+        # exister AVANT : Incus refuse une ACL inconnue (`sortie.poser_acl`).
+        devices["eth0"].update(cles_eth0(manifest.egress_filtered_id))
 
     return IncusConfig(
         name=manifest.name,

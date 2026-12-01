@@ -21,7 +21,7 @@ from contextlib import ExitStack, asynccontextmanager, contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from fastapi import Body, FastAPI, HTTPException
+from fastapi import Body, FastAPI, HTTPException, Response
 from fastapi.responses import JSONResponse
 
 from . import __version__
@@ -65,6 +65,7 @@ from . import health as health_service
 from . import cron as cron_service
 from . import protection as protection_service
 from . import isolation as isolation_service
+from . import sortie as sortie_service
 from . import systeme as systeme_service
 from . import reseaux as reseaux_service
 from . import projets as projets_service
@@ -1134,12 +1135,16 @@ def create_app(config: Config) -> FastAPI:
             storage_io_priority=spark["storage_io_priority"],
             runtime=spark["runtime"],
             ipv4_address=spark["ipv4_address"],
+            egress_filtered_id=spark["id"] if sortie_service.filtre(spark) else None,
         )
         try:
             config = translate(
                 manifest, cpus, capacite, dedicated_cpus=epingles,
                 metadata_margin=app.state.config.storage_metadata_margin_bytes,
             )
+            # SPK-193 · §78.6 : les ACL AVANT l'instance — Incus refuse une
+            # instance dont l'`eth0` nomme une ACL qui n'existe pas encore.
+            sortie_service.poser_acl(connection, app.state.incus, spark)
             app.state.incus.create_instance(
                 config.as_payload(config_network, config_pool)
             )
@@ -1479,6 +1484,8 @@ def create_app(config: Config) -> FastAPI:
             notes=notes_service.lister(connection, spark["id"]),
             surveillance=health_service.lister(connection, spark)["checks"],
             sla=sla_service.vue(connection, spark),
+            # SPK-193 · §78.10 : ce qui sort de ce Spark, des définitions.
+            egress=sortie_service.etat(connection, spark),
         )
 
     def _apply_briefing(connection, spark: dict) -> None:
@@ -2228,6 +2235,131 @@ def create_app(config: Config) -> FastAPI:
                 return resultat
             except (service.NotFound, health_service.SanteError) as erreur:
                 raise _erreurs_sante(erreur) from erreur
+
+    # --- ce qui sort d'un Spark (SPK-193, docs/DAT.md §78) -------------------
+
+    def _erreurs_sortie(erreur: Exception) -> HTTPException:
+        if isinstance(erreur, (service.NotFound, sortie_service.RegleAbsente)):
+            return HTTPException(status_code=404, detail={
+                "error": "not_found", "message": str(erreur)})
+        if isinstance(erreur, (IncusError, InstanceAbsente)):
+            # §78.8 : un refus d'Incus est RENDU. La transaction est défaite :
+            # le registre et la Forge ne divergent pas en silence.
+            return HTTPException(status_code=502, detail={
+                "error": "incus_failed", "message": str(erreur)})
+        return HTTPException(status_code=422, detail={
+            "error": getattr(erreur, "code", "egress_refused"), "message": str(erreur)})
+
+    def _cellule_filtree(spark: dict) -> bool | None:
+        """L'`eth0` porte-t-il les ACL ? Lu dans Incus, `None` quand on n'a pas pu lire (§31.2)."""
+        if not spark.get("incus_name"):
+            return None
+        try:
+            instances = {i.get("name"): i for i in app.state.incus.instances()}
+        except IncusError:
+            return None
+        return sortie_service.etat_cellule(instances.get(spark["incus_name"]), spark)
+
+    @app.get("/v1/forge/egress", tags=["sortie"])
+    def get_forge_egress() -> dict:
+        """Le socle de sortie de la Forge (§78.5). Lecture du registre seule."""
+        with registry() as connection:
+            return {"default": sortie_service.DEFAUT_SORTIE, "rules": sortie_service.socle(connection)}
+
+    @app.get("/v1/sparks/{name}/egress", tags=["sortie"])
+    def get_egress(name: str) -> dict:
+        """L'état de la sortie d'un Spark : filtrée ou non, le socle, ses règles (§78.8).
+
+        `cell_filtered` dit ce que la CELLULE porte, relu dans Incus : il peut
+        contredire `filtered` (une cellule récupérée d'une archive, §78.15), et
+        l'écran doit pouvoir le dire.
+        """
+        with registry() as connection:
+            try:
+                spark = service.by_name(connection, name)
+            except service.NotFound as erreur:
+                raise _erreurs_sortie(erreur) from erreur
+            return {**sortie_service.etat(connection, spark), "cell_filtered": _cellule_filtree(spark)}
+
+    @app.post("/v1/sparks/{name}/egress/validate", tags=["sortie"])
+    def validate_egress(name: str, body: dict = Body(...)) -> dict:
+        """Valide une règle SANS l'écrire (§78.8). Pas une écriture : ouvert sur un Spark protégé."""
+        with registry() as connection:
+            try:
+                spark = service.by_name(connection, name)
+                regle = sortie_service.normaliser(connection, body)
+            except (service.NotFound, sortie_service.SortieError) as erreur:
+                raise _erreurs_sortie(erreur) from erreur
+            deja = sortie_service.ouverte_par(connection, spark["id"], regle)
+            return {"valid": True, **regle, "already_open": deja is not None, "open_by": deja}
+
+    @app.post("/v1/sparks/{name}/egress", tags=["sortie"], status_code=201)
+    def post_egress(name: str, response: Response, body: dict = Body(...)) -> dict:
+        """Ouvre une sortie au Spark (§78.8). Une ÉCRITURE : refusée sur un Spark protégé (423).
+
+        201 quand la règle est posée ; 200 quand le socle ou une règle du Spark
+        l'ouvrait déjà — rien n'est alors écrit (§78.7). L'ACL du Spark est
+        reposée EN ENTIER avant que la transaction ne soit validée.
+        """
+        with registry() as connection:
+            try:
+                spark = service.by_name(connection, name)
+                protection_service.ensure_writable(connection, name, "sortie")
+                with transaction(connection):
+                    resultat = sortie_service.ajouter(connection, spark, body, "console")
+                    if not resultat["already_open"]:
+                        sortie_service.poser_acl(connection, app.state.incus, spark)
+            except (service.NotFound, sortie_service.SortieError, IncusError, InstanceAbsente) as erreur:
+                raise _erreurs_sortie(erreur) from erreur
+            if resultat["already_open"]:
+                response.status_code = 200
+            else:
+                # §78.10 : le briefing dit ce qui est ouvert ; une projection, jamais bloquante.
+                _rattraper_briefing(connection, service.by_name(connection, name))
+            return resultat
+
+    @app.delete("/v1/sparks/{name}/egress/{rule_id}", tags=["sortie"])
+    def delete_egress(name: str, rule_id: str) -> dict:
+        """Referme une sortie du Spark (§78.8). Le socle ne se retire pas d'ici (SPK-196)."""
+        with registry() as connection:
+            try:
+                spark = service.by_name(connection, name)
+                protection_service.ensure_writable(connection, name, "sortie")
+                with transaction(connection):
+                    retiree = sortie_service.retirer(connection, spark, rule_id)
+                    sortie_service.poser_acl(connection, app.state.incus, spark)
+            except (service.NotFound, sortie_service.SortieError, IncusError, InstanceAbsente) as erreur:
+                raise _erreurs_sortie(erreur) from erreur
+            _rattraper_briefing(connection, service.by_name(connection, name))
+            return {"removed": retiree}
+
+    @app.post("/v1/sparks/{name}/egress/filter", tags=["sortie"])
+    def filter_egress(name: str) -> dict:
+        """« Filtrer la sortie » (§78.5 bis) : attache les ACL, puis le registre le retient.
+
+        Incus D'ABORD : un registre qui dirait « filtrée » sur une cellule qui ne
+        l'est pas serait le pire des deux écarts. 409 si le Spark l'est déjà ; le
+        geste inverse n'existe pas.
+        """
+        with registry() as connection:
+            try:
+                spark = service.by_name(connection, name)
+                protection_service.ensure_writable(connection, name, "sortie")
+                if sortie_service.filtre(spark):
+                    raise HTTPException(status_code=409, detail={
+                        "error": "already_filtered",
+                        "message": f"La sortie du Spark « {name} » est déjà filtrée."})
+                with transaction(connection):
+                    sortie_service.poser_acl(connection, app.state.incus, spark)
+                    if spark.get("incus_name"):
+                        app.state.incus.update_device_config(
+                            spark["incus_name"], "eth0", sortie_service.cles_eth0(spark["id"]))
+                    sortie_service.marquer_filtre(connection, spark)
+            except (service.NotFound, sortie_service.SortieError, IncusError, InstanceAbsente) as erreur:
+                raise _erreurs_sortie(erreur) from erreur
+            spark = service.by_name(connection, name)
+            _rattraper_briefing(connection, spark)
+            return {**sortie_service.etat(connection, spark), "cell_filtered": _cellule_filtree(spark)}
 
     # --- la protection (SPK-34, docs/DAT.md §35.5) --------------------------
 
@@ -4924,6 +5056,18 @@ def create_app(config: Config) -> FastAPI:
                     _reconcile_ingress(connection)
                 except ingress_service.IngressError:
                     pass
+                # SPK-193 · §78.6 : l'ACL du Spark n'a plus d'emploi. Une panne
+                # ici ne rend pas la suppression fausse — la cellule et la ligne
+                # sont parties —, mais elle se DIT au journal : l'ACL orpheline
+                # n'est attachée à rien, donc n'ouvre rien, et se retire à la main.
+                try:
+                    sortie_service.retirer_acl(app.state.incus, apres["id"])
+                except IncusError as erreur:
+                    audit_service.record(
+                        connection, None, "egress.acl.orphan", "error",
+                        f"L'ACL {sortie_service.nom_acl(apres['id'])} n'a pas pu être "
+                        f"retirée d'Incus : {erreur}",
+                        target_type="spark", target_id=apres["id"])
                 # La ressource est rendue : la tranche doit peser moins (§32.2).
                 _reponderer_la_tranche(connection)
                 return {"deleted": name, "last_backup": derniere_sauvegarde}

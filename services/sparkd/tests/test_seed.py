@@ -401,3 +401,18 @@ def test_la_panne_du_seed_a_ete_journalisee_par_le_fil_comme_une_transition_runt
         connection.close()
     assert [(l["actor"], l["actor_class"], l["result"]) for l in lignes] == [("sante", "runtime", "ok")]
 
+
+
+def test_les_sparks_du_seed_naissent_filtres_et_crm_production_porte_deux_sorties(seede):
+    """@verifies docs/BACKLOG.md#SPK-193 · docs/DAT.md §78.5 bis · §28.3
+
+    Les sorties passent par la route du produit : elles sont dans l'ACL du Spark, au journal, et le Spark est filtré
+    parce qu'il a été CRÉÉ par le produit — pas parce que le seed l'a écrit."""
+    client = seede
+    etat = client.get("/v1/sparks/crm-production/egress").json()
+    assert etat["filtered"] is True and etat["cell_filtered"] is True
+    assert [(r["protocol"], r["ports"], r["destination"]) for r in etat["rules"]] == [
+        ("tcp", "5432", "203.0.113.10/32"), ("tcp", "587", None)]
+    assert all(r["origin"] == "console" and r["label"] for r in etat["rules"])
+    spark_id = client.get("/v1/sparks/crm-production").json()["id"]
+    assert len(client.app.state.incus.acls[f"spark-sortie-{spark_id}"]["egress"]) == 2

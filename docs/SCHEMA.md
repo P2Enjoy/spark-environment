@@ -859,6 +859,36 @@ que mesuré — le relevé refusait sinon. Aucune valeur n'est devinée. Le `dow
 retire la colonne ; il est sans perte tant qu'aucun relevé n'a retenu de débit
 déclaré, et il ne perd que la **source** sinon, jamais le débit.
 
+## 11 quater. `egress_rule` et `spark.egress_filtered` : ce qui sort d'un Spark (SPK-193)
+
+Migration `032_sortie` (`docs/DAT.md` §78.5, §78.5 bis). Une liste blanche : le **socle** de la Forge et les règles
+propres à chaque Spark. Ce qui n'y est pas est refusé par l'ACL d'Incus d'un Spark **filtré** (§78.6).
+
+| Colonne | Type | Sens |
+|---|---|---|
+| `id` | TEXT PRIMARY KEY | stable ; le socle posé par la migration porte `socle-tcp-22`, `socle-tcp-80`, `socle-tcp-443`, `socle-icmp` |
+| `scope` | TEXT NOT NULL, `CHECK IN ('forge', 'spark')` | `forge` : le socle, pour tous ; `spark` : une règle du Spark |
+| `spark_id` | TEXT, `REFERENCES spark(id) ON DELETE CASCADE` | `NULL` si et seulement si `scope = 'forge'` (`CHECK`) |
+| `protocol` | TEXT NOT NULL, `CHECK IN ('tcp', 'udp', 'icmp')` | |
+| `ports` | TEXT | `587`, `8000-8100`, `25,465,587`, normalisé par le service ; `NULL` si et seulement si `icmp` (`CHECK`) |
+| `destination` | TEXT | un CIDR IPv4 ; `NULL` = toute adresse |
+| `label` | TEXT NOT NULL, défaut `''` | une ligne, 120 caractères au plus (borne du service) |
+| `origin` | TEXT NOT NULL, `CHECK IN ('console', 'suggestion', 'seed')` | qui l'a posée |
+| `created_at` | TEXT NOT NULL | |
+
+**L'unicité** porte sur `(scope, COALESCE(spark_id, ''), protocol, COALESCE(ports, ''), COALESCE(destination, ''))` :
+SQLite tient deux `NULL` pour distincts, et `tcp 587` vers « toute adresse » se serait posée deux fois. Le service va
+plus loin : une règle qu'une autre couvre déjà n'est pas écrite (« déjà ouverte », §78.7).
+
+**`spark.egress_filtered`** — INTEGER NOT NULL, défaut `1`. La migration l'ajoute à `1`, puis pose `0` sur toutes les
+lignes déjà là : **un Spark existant reste non filtré** jusqu'au geste de son propriétaire, et un Spark créé ensuite
+naît filtré (§78.5 bis, arbitrage 4 du §78.3). Une récupération depuis une fiche d'avant la sortie pose `0` (§78.15).
+
+Les règles du Spark voyagent dans la fiche de sauvegarde (§67.2, `TABLES_DE_LA_FICHE`) ; le socle, non.
+
+Le `down` supprime la table et la colonne. Les ACL déjà posées dans Incus restent : `docs/PROD_MIGRATIONS.md` OP-63 dit
+comment les détacher.
+
 ## 12. Mécanique des migrations
 
 Le §11 dit que chaque migration fournit son `down` ; le §10 dit que le démarrage
