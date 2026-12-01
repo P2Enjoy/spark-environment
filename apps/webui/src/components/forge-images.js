@@ -376,7 +376,11 @@ export const FACETTES_SPARK = [
   // (§34.1, SPK-DS-04). Elle vient en second parce qu'elle répond à « qu'est-ce
   // que ce Spark », la question qu'on se pose avant toutes les autres.
   ['notes', 'Notes'],
-  ['routes', 'Routes'], ['cles', 'Clés'],
+  ['routes', 'Routes'],
+  // SPK-195 · §78.9 : ce qui SORT du Spark, juste après ce qui y entre (les routes). Un onglet est une
+  // ADRESSE : la facette d'un Spark non filtré se met en favori pendant qu'on prépare son filtre.
+  ['sortie', 'Sortie'],
+  ['cles', 'Clés'],
   ['instantanes', 'Instantanés'],
   // SPK-93 · §52.11 : les courbes de CE Spark, comparees a SES quotas. Elles
   // se lisent, comme les infos ; la facette vient donc avant celles qui

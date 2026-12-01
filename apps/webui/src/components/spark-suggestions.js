@@ -35,10 +35,14 @@
  * *Secret* qui lui donnent son sens.
  * @spec docs/BACKLOG.md#SPK-136 · docs/DESIGN_SYSTEM.md §12.3 (toute classe écrite
  *       peint quelque chose ; un crochet de script est un attribut `data-*`)
+ * @spec docs/BACKLOG.md#SPK-194 · docs/DAT.md §78.7 (la proposition de sorties : relue ligne par ligne,
+ *       chaque ligne avec son étiquette et le verdict du serveur ; « Ajouter » inactif tant qu'une ligne
+ *       retenue est refusée) · docs/DESIGN_SYSTEM_APP.md SPK-DS-60 — pour la nature `firewall`
  */
 
 import { analyser, renderEtiquette } from './env-import.js';
 import { lireProposition, definitionDe as definitionSonde } from './sante-import.js';
+import { lireProposition as lirePropositionSortie, definitionDe as definitionSortie } from './sortie-import.js';
 
 const echapper = (v) =>
   String(v ?? '').replace(/[&<>"']/g, (c) =>
@@ -60,7 +64,7 @@ export const PROPOSITIONS_VIDE = {
   // SPK-186 · §75.9 : ce que le SERVEUR dit de chaque ligne d'une proposition de sondes
   // (`POST …/health/validate`), pour l'empreinte `sha` lue — un verdict d'une version périmée
   // du fichier ne vaut plus rien.
-  verdicts: {},     // { health: { sha, parLigne: { [ligne]: { ok, message } } } }
+  verdicts: {},     // { health|firewall: { sha, parLigne: { [ligne]: { ok, message } } } }
 };
 
 /** Les libellés, en français. Une nature technique n'atteint pas l'écran (§14.7). */
@@ -69,7 +73,11 @@ const NATURES = {
   secrets: { titre: 'Secrets proposés', unite: 'secret' },
   routes: { titre: 'Routes proposées', unite: 'route' },
   health: { titre: 'Sondes proposées', unite: 'sonde' },
+  firewall: { titre: 'Sorties proposées', unite: 'sortie' },
 };
+
+/** Les natures dont chaque ligne reçoit un VERDICT du serveur avant l'acceptation (SPK-186, SPK-194). */
+export const NATURES_VERIFIEES = ['health', 'firewall'];
 
 /**
  * La grammaire de `/etc/spark/routes` (§55.3.1), écrite UNE fois.
@@ -128,6 +136,8 @@ export function analyserRoutes(texte) {
  */
 export function comprendre(suggestion) {
   if (!suggestion?.present) return { entrees: [], refus: [] };
+  // SPK-194 : la grammaire des sorties vit dans `sortie-import.js` ; chaque entrée porte déjà son `nom`.
+  if (suggestion.kind === 'firewall') return lirePropositionSortie(suggestion.body);
   if (suggestion.kind === 'health') {
     // SPK-185 : la grammaire des sondes vit dans `sante-import.js`. `nom` est ajouté parce que
     // `lignesAConserver` raisonne par nom (une ligne supplantée suit celle qui la supplante).
@@ -187,6 +197,8 @@ export function entreesAppliquees(ui, kind, entrees) {
   const gardees = entrees.filter((e) => retenue(ui, kind, e.ligne));
   // SPK-185 : une sonde part en définition structurée, jamais en texte (§55.8).
   if (kind === 'health') return gardees.map(definitionSonde);
+  // SPK-194 : une sortie part avec son étiquette, qui DIT au registre à quoi elle sert (§78.7).
+  if (kind === 'firewall') return gardees.map(definitionSortie);
   return kind === 'routes'
     // §55.9.2 : la case TELLE QU'ELLE EST COCHÉE, pas ce que le fichier disait.
     ? gardees.map((e) => ({ domain: e.domaine, port: e.port,
@@ -267,6 +279,19 @@ function verdictLigne(verdict) {
 /** Une ligne d'entrée, avec sa case de rétention et — pour l'env — sa case secret. */
 function ligneEntree(kind, entree, ui, suggestion = null) {
   const gardee = retenue(ui, kind, entree.ligne);
+  if (kind === 'firewall') {
+    // SPK-194 · §78.7 : la sortie telle que la grammaire l'écrit, son étiquette (le POURQUOI, qu'on relit
+    // avant d'ouvrir), sa destination en clair, et le verdict du serveur.
+    const etiquetteId = entree.commentaire ? `sugg-note-${kind}-${entree.ligne}` : null;
+    return `<tr>
+      <td><input type="checkbox" data-sugg-garder="${kind}" data-ligne="${entree.ligne}"
+        ${gardee ? 'checked' : ''} aria-label="Retenir la ligne ${entree.ligne}"></td>
+      <th scope="row" class="nom-cellule"><span class="technique">${echapper(entree.nom)}</span>${
+        renderEtiquette(entree.commentaire, etiquetteId)}</th>
+      <td>${entree.destination ? `<span class="technique">${echapper(entree.destination)}</span>` : 'toute adresse'}</td>
+      <td>${verdictLigne(suggestion ? verdictDe(ui, suggestion, entree.ligne) : undefined)}</td>
+    </tr>`;
+  }
   if (kind === 'health') {
     // SPK-186 · §75.9 : une ligne `script` se montre avec sa commande EXACTE, jamais résumée :
     // l'accepter autorise l'exécution répétée de ce texte. Une ligne http montre son adresse.
@@ -338,6 +363,8 @@ function relecture(suggestion, ui) {
   const { entrees, refus } = comprendre(suggestion);
   const entetes = kind === 'health'
     ? '<th>Retenir</th><th>Nom</th><th>Type et cadence</th><th>Cible</th><th>Vérification</th>'
+    : kind === 'firewall'
+    ? '<th>Retenir</th><th>Sortie</th><th>Destination</th><th>Vérification</th>'
     : kind === 'routes'
     ? '<th>Retenir</th><th>Domaine</th><th>Port dans la cellule</th><th>TLS</th>'
     : '<th>Retenir</th><th>Nom</th><th>Valeur proposée</th><th>Secret</th>';
@@ -399,7 +426,7 @@ function bloc(suggestion, ui) {
   // compte à côté. Un bouton actif qui refuserait ensuite ferait payer un
   // aller-retour pour un fait connu avant le clic.
   const attente = enAttente(kind, entrees, ui);
-  const refusees = kind === 'health' ? refusServeur(ui, suggestion, entrees) : [];
+  const refusees = NATURES_VERIFIEES.includes(kind) ? refusServeur(ui, suggestion, entrees) : [];
   return `<section class="carte bloc" data-proposition="${kind}"
     aria-labelledby="titre-sugg-${kind}">
     <h2 id="titre-sugg-${kind}">${echapper(libelle.titre)}</h2>
@@ -435,7 +462,7 @@ function bloc(suggestion, ui) {
         : ${echapper(attente.map((e) => e.nom).join(', '))}. Complétez ces champs,
         ou décochez ces lignes : elles resteront en attente dans la cellule.` : ''}${
         refusees.length ? `${refusees.length} ligne(s) refusée(s) par le produit :
-        ${echapper(refusees.map((e) => e.name).join(', '))}. Décochez-les : elles resteront dans
+        ${echapper(refusees.map((e) => e.name ?? e.nom).join(', '))}. Décochez-les : elles resteront dans
         la cellule, pour que leur auteur les corrige.` : ''}</p>
       <p class="note">Ce que vous ajoutez sort du fichier de la cellule ;
       <strong>ce que vous ne retenez pas y reste, en attente</strong>, jusqu’à

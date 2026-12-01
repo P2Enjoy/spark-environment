@@ -33,7 +33,7 @@ orientation, pas une loi. Voici ce qu'ils désignent ici :
 |---|---|---|
 | 1 | **Sparks**, **Forge** | barre latérale, sélecteur de serveur et état du tunnel en tête |
 | 2 | sous *Sparks* : *Tous*, un onglet par projet, *Projets* (SPK-DS-33) · sous *Forge* : *Pools*, *Images*, … | onglets |
-| 3 | la fenêtre d'un Spark, ouverte depuis la liste : *Infos*, *Routes*, *Clés*, *Instantanés*, *Journal*, *Docker*, *Terminal* | onglets de la fenêtre, sections à l'intérieur |
+| 3 | la fenêtre d'un Spark, ouverte depuis la liste : *Infos*, *Routes*, *Sortie*, *Clés*, *Instantanés*, *Journal*, *Docker*, *Terminal* | onglets de la fenêtre, sections à l'intérieur |
 | — | modifier une section, ou lui insérer un élément | modale limitée à cette section |
 
 La fenêtre d'un Spark porte donc **ses propres onglets**, sous ceux du second
@@ -2461,6 +2461,55 @@ reste dans la modale). Chargement, erreur et vide se disent, seuls, et une erreu
 **Accessibilité.** Tout se fait au clavier (le parcours E2E ouvre la modale du message de sortie par Entrée) ; chaque bouton nomme le Spark ; le déroulé est annoncé poliment ; l'icône n'est jamais seule. **Responsive** : à 390 px la modale occupe l'écran, sans défilement horizontal de la page (les identifiants se coupent).
 
 Preuves observées : `e2e/captures/spk166-recuperation-controles.jpg` (et `-mobile`), `-deroule`, `-rapport` (et `-mobile`), `spk166-spark-recupere`, `spk166-autre-forge` (et `-refus-cle`, `-controles`, `-controles-mobile`, `-rapport`), `spk166-cles-de-lecture`.
+
+### SPK-DS-60 · La facette « Sortie » : un état qui porte son geste, deux listes, et une modale qui ne s'engage que sur une écriture
+
+**Date** : 2026-12-01 · SPK-195, SPK-194 · `docs/DAT.md` §78.5 bis, §78.7, §78.8, §78.9 · `docs/manuel/M16-sortie.md` ·
+**Règles communes appliquées** : §1.3 (l'état relu, jamais espéré), §1.5, §5.4 (une facette de la fenêtre du Spark), §6.8
+(la pastille d'un écart porte sa sortie), §6.13, §6.19 (liste plate), §6.22, §6.23 (une protection ne retient pas un geste
+qui réduit un risque), §6.27 (modale limitée à la section ; pas d'engagement actif sans écriture composable), §14.6, §14.7
+
+**La place.** Un onglet **Sortie** de la fenêtre d'un Spark, juste après *Routes* : ce qui sort, à côté de ce qui
+entre. Il porte trois sections, chacune nommable en une phrase : *Sortie* (l'état), *Sorties de ce Spark* (ce qu'on lui
+a ouvert), *Socle de la Forge* (ce qui est ouvert pour tous, en lecture). La proposition de `firewall.?` vient en tête,
+comme sur les autres facettes (SPK-DS-27).
+
+**L'état, en pastille ET en texte.** « Filtrée » (`success`), suivi de la phrase qui dit la règle : « Seul ce qui est
+listé ci-dessous sort. **Tout le reste est refusé.** » « Non filtrée » (`neutral` : ce n'est ni une panne ni un retard ;
+depuis SPK-202, seul un Spark récupéré d'une archive d'avant la règle l'est), suivi de « Tout sort : aucun filtre n'est
+posé sur ce Spark. » et, **sur la même
+ligne**, le bouton compact **Filtrer la sortie** (§6.8). Un registre qui dit « filtrée » sur une cellule qui ne l'est pas
+(une archive récupérée, `DAT.md` §78.15) est **dit**, en accent : « La cellule ne porte pas le filtre ». Illisible, la
+facette ne dit ni l'un ni l'autre, et n'offre aucun geste.
+
+**Filtrer, et refermer une sortie, se confirment dans le flux**, en `.confirmation--sensible` avec un bouton ordinaire
+(SPK-DS-09) : ces gestes interrompent ce que la pile joignait, ils ne détruisent rien. La confirmation du filtre
+**compte** ce qui passera — « le socle de la Forge (4 sorties) et la sortie de ce Spark » — et dit que ce qui n'est pas
+listé cessera de marcher. Sur un Spark **protégé**, les deux confirmations nomment la protection : elle ne retient pas
+un geste qui réduit l'exposition, et elle reste en place (`DESIGN_SYSTEM.md` §6.23). *Ouvrir* une sortie, lui, est
+refusé par le serveur sur un Spark protégé, et le refus s'affiche dans la modale.
+
+**Une sortie se lit dans la grammaire de la cellule** — `tcp 5432 203.0.113.10/32`, en `technique` —, suivie de sa
+destination en clair (« vers toute adresse » quand elle n'en a pas), de son **étiquette** (le pourquoi), et de son
+origine (« proposée depuis la cellule » ou « posée depuis la console »). C'est ce que l'agent écrit dans `firewall.?` et
+lit dans `/etc/spark/firewall` : une seule forme pour les deux côtés.
+
+**La modale** (*Sorties de ce Spark*, engagement **Ouvrir cette sortie**) a quatre champs : protocole (menu), ports (masqués
+pour l'ICMP, sur place, sans repeindre : §14.3), destination (aide : « Vide : toute adresse. Un nom de domaine ne se
+filtre pas. »), étiquette. La validation du serveur s'affiche pendant la frappe : ce qui sera ouvert, le refus nommé, ou
+**« Déjà ouverte par le socle de la Forge : tcp 443 »**. Dans ce dernier cas, aucune écriture n'est composable : le
+bouton d'engagement est **désactivé**, et la zone dit pourquoi (§6.27).
+
+**La proposition `firewall.?`** se relit en tableau : *Retenir*, *Sortie* (avec l'étiquette de l'auteur dessous),
+*Destination*, *Vérification* (le verdict du serveur, pastille et raison, comme les sondes : SPK-DS-51). Une ligne
+refusée bloque « Ajouter » jusqu'à ce qu'on la décoche ; décochée, elle reste dans la cellule.
+
+**Les absences nommées.** « Aucune sortie propre à ce Spark : seul le socle de la Forge s'applique. » ; « La sortie n'a
+pas pu être lue : rien ne dit ce que ce Spark peut joindre. » ; un socle vide se dit aussi.
+
+**Accessibilité.** Tout au clavier ; chaque *Retirer* nomme la sortie (« Retirer la sortie tcp 587 ») ; l'issue d'un
+geste, relue du serveur, prend le focus en `role="status"` ; le refus d'un geste est un `role="alert"` en tête de la
+facette ; le focus revient au déclencheur quand une confirmation s'annule.
 
 ### SPK-DS-61 · L'onglet « Sécurité » : un état relu, deux gestes qui attendent leur tour, un rapport qui s'ouvre
 

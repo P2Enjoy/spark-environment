@@ -19,6 +19,9 @@ import { SANTE_VIDE, definitionDe as definitionSante, valeursDeSonde, presetPour
          PERSONNALISEE as PERSONNALISEE_SANTE, renderZoneApercu as renderZoneApercuSante,
          renderZoneTest as renderZoneTestSante } from './components/sante-view.js';
 import { definitionDe as definitionDeProposee } from './components/sante-import.js';
+import { SORTIE_VIDE, definitionDe as definitionSortie, ecritureComposable as sortieComposable,
+         renderZoneApercu as renderZoneApercuSortie } from './components/sortie-view.js';
+import { definitionDe as definitionSortieProposee } from './components/sortie-import.js';
 import { SLA_VIDE, valeursDe as valeursSla, corpsDe as corpsSla, presetPour, PERSONNALISEE,
          renderZoneApercu, engagementSla, detruit as detruitSla, horaireAutre, valeursHoraire } from './components/sla-view.js';
 import { renderSparkDetail, AMORCAGE_VIDE, QUOTAS_VIDE, valeursDesQuotas,
@@ -119,6 +122,8 @@ const etat = { status: 'loading', sparks: [], usage: {}, error: null, forgeListe
                sla: { ...SLA_VIDE, values: { ...SLA_VIDE.values } },
                // SPK-186 · §75.10 : la modale des sondes a elle aussi son état propre.
                sante: { ...SANTE_VIDE, values: { ...SANTE_VIDE.values } },
+               // SPK-195 · §78.9 : la facette Sortie, sa modale et ses gestes.
+               sortieSpark: { ...SORTIE_VIDE, values: { ...SORTIE_VIDE.values } },
                // SPK-58 · §43 : l'état de la facette Environnement.
                envUi: { ...ENV_VIDE, values: { ...ENV_VIDE.values } },
                // SPK-97 · §43.10 : la modale d'import, partagée par l'écran de
@@ -409,6 +414,7 @@ function peindre() {
                             admin: etat.admin, quotas: etat.quotas,
                             slaUi: etat.sla, fuseau: fuseauDuNavigateur(),
                             santeUi: etat.sante, santeStandard: etat.detail?.santeStandard ?? null,
+                            egress: etat.detail?.egress ?? null, sortieUi: etat.sortieSpark,
                             envUi: etat.envUi, envImport: etat.envImport,
                             facette: etat.facette, terminal: etat.terminal,
                             amorcage: etat.amorcage, docker: etat.docker,
@@ -738,6 +744,7 @@ function brancher() {
   brancherPanneaux();
   brancherSla();
   brancherSante();
+  brancherSortie();
   brancherSauvegarde();
   brancherSauvegardeSpark();
   brancherTerminal();
@@ -772,6 +779,9 @@ function brancher() {
       // « Échap » : la repeinte trouverait `open` encore posé et rappellerait `showModal()`.
       etat.sla.open = false;
       etat.sla.refusal = null;
+      // SPK-195 : la modale des sorties suit le MÊME contrat (même motif que ci-dessus).
+      etat.sortieSpark.open = false;
+      etat.sortieSpark.refusal = null;
       // SPK-186 : la modale des sondes suit le MÊME contrat (même motif que ci-dessus).
       etat.sante.open = false;
       etat.sante.refusal = null;
@@ -3575,6 +3585,28 @@ async function validerPropositionSante(nom) {
   p.verdicts.health = { sha: suggestion.sha256, parLigne };
 }
 
+/**
+ * Le verdict du serveur sur chaque ligne d'une proposition `firewall.?` (SPK-194, DAT §78.7) : comme pour les
+ * sondes, gardé AVEC l'empreinte du fichier lu. « Déjà ouverte » n'est pas un refus : la ligne est valide, et
+ * l'acceptation n'écrira rien pour elle.
+ */
+async function validerPropositionSortie(nom) {
+  const p = etat.propositions;
+  p.verdicts = { ...(p.verdicts ?? {}) };
+  const suggestion = (p.items ?? []).find((s) => s.kind === 'firewall' && s.present);
+  if (!suggestion) { delete p.verdicts.firewall; return; }
+  if (p.verdicts.firewall?.sha === suggestion.sha256) return;
+  const { entrees } = comprendre(suggestion);
+  const parLigne = {};
+  for (const entree of entrees) {
+    const r = await appel('POST', `/v1/sparks/${encodeURIComponent(nom)}/egress/validate`,
+                          definitionSortieProposee(entree)).catch((e) => ({ ok: false, corps: { detail: { message: e.message } } }));
+    parLigne[entree.ligne] = r.ok ? { ok: true } : { ok: false,
+      message: r.corps?.detail?.message ?? 'Le serveur a refusé cette ligne.' };
+  }
+  p.verdicts.firewall = { sha: suggestion.sha256, parLigne };
+}
+
 /** Met à jour SUR PLACE ce que l'aperçu change : la zone, « Tester » et l'engagement (§14.3). */
 function majZoneSante() {
   const s = etat.sante;
@@ -3697,6 +3729,155 @@ function ouvrirSante(sonde) {
   s.confirmingRetrait = null; s.refusGeste = null; s.resultatStandard = null;
   peindre();
   majApercuSante();
+}
+
+// --- SPK-195 · la facette Sortie (docs/DAT.md §78.9, SPK-DS-60) ------------------------------------------
+
+const urlSortie = (suite = '') => `/v1/sparks/${encodeURIComponent(etat.spark.name)}/egress${suite}`;
+
+/** Met à jour SUR PLACE la zone d'aperçu et l'engagement : repeindre arracherait le focus au champ (§14.3). */
+function majZoneSortie() {
+  const s = etat.sortieSpark;
+  const zone = racine.querySelector('#sortie-apercu');
+  if (zone) zone.innerHTML = renderZoneApercuSortie(s);
+  const bouton = racine.querySelector('[data-engage="sortie"]');
+  if (bouton) bouton.disabled = s.busy || !sortieComposable(s);
+}
+
+let rangApercuSortie = 0;
+let minuteurApercuSortie = null;
+
+/** Ce que le serveur dit de la saisie : refus nommé, « déjà ouverte », ou ce qui sera ouvert (§78.7). */
+async function majApercuSortie() {
+  const s = etat.sortieSpark;
+  const rang = ++rangApercuSortie;
+  const corps = definitionSortie(s.values);
+  // Une sortie TCP ou UDP sans port n'est pas encore une saisie : la refuser avant la frappe serait exact
+  // et prématuré — le même motif que pour une sonde sans route.
+  if (corps.protocol !== 'icmp' && !corps.ports) {
+    s.chargement = false; s.apercu = null; s.erreur = null;
+    majZoneSortie();
+    return;
+  }
+  s.chargement = true;
+  majZoneSortie();
+  const r = await appel('POST', urlSortie('/validate'), corps)
+    .catch((e) => ({ ok: false, corps: { detail: { message: e.message } } }));
+  if (rang !== rangApercuSortie || !s.open) return;
+  s.chargement = false;
+  if (r.ok) { s.apercu = r.corps; s.erreur = null; }
+  else { s.apercu = null; s.erreur = r.corps?.detail?.message ?? 'Saisie refusée.'; }
+  majZoneSortie();
+}
+
+function planifierApercuSortie() {
+  clearTimeout(minuteurApercuSortie);
+  minuteurApercuSortie = setTimeout(majApercuSortie, 250);
+}
+
+async function enregistrerSortie() {
+  const s = etat.sortieSpark;
+  s.busy = true; s.refusal = null;
+  peindre();
+  const r = await appel('POST', urlSortie(), definitionSortie(s.values))
+    .catch((e) => ({ ok: false, corps: { detail: { message: e.message } } }));
+  s.busy = false;
+  if (!r.ok) {
+    // §6.27 : le refus reste DANS la modale, et la saisie avec lui.
+    s.refusal = r.corps?.detail?.message ?? 'Le serveur a refusé ce geste.';
+    peindre();
+    return;
+  }
+  s.open = false;
+  s.refusGeste = null;
+  s.issueGeste = r.corps?.already_open
+    ? 'Cette sortie était déjà ouverte : rien n’a été ajouté.'
+    : `Sortie ouverte : ${[r.corps.rule.protocol, r.corps.rule.ports, r.corps.rule.destination].filter(Boolean).join(' ')}.`;
+  await chargerDetail(etat.spark.name, etat.facette);
+  racine.querySelector('[data-sortie-issue]')?.focus();
+}
+
+/** Refermer, filtrer : des gestes confirmés ; leur refus se dit en tête de la facette, leur issue est RELUE. */
+async function gesteSortie(operation, issue) {
+  const s = etat.sortieSpark;
+  s.refusGeste = null; s.issueGeste = null; s.busyGeste = true;
+  peindre();
+  const r = await operation().catch((e) => ({ ok: false, corps: { detail: { message: e.message } } }));
+  s.busyGeste = false;
+  s.confirmingRetrait = null; s.confirmingFiltre = false;
+  if (!r.ok) {
+    s.refusGeste = r.corps?.detail?.message ?? 'Le serveur a refusé ce geste.';
+    peindre();
+    return;
+  }
+  s.issueGeste = issue(r.corps);
+  await chargerDetail(etat.spark.name, etat.facette);
+  racine.querySelector('[data-sortie-issue]')?.focus();
+}
+
+function ouvrirSortie() {
+  const s = etat.sortieSpark;
+  s.open = 'neuve';
+  s.values = { ...SORTIE_VIDE.values };
+  s.apercu = null; s.erreur = null; s.refusal = null; s.chargement = false;
+  s.confirmingRetrait = null; s.confirmingFiltre = false; s.refusGeste = null; s.issueGeste = null;
+  peindre();
+}
+
+function brancherSortie() {
+  const s = etat.sortieSpark;
+  racine.querySelector('[data-ouvre="sortie"]')?.addEventListener('click', ouvrirSortie);
+  racine.querySelector('[data-sortie-filtrer]')?.addEventListener('click', () => {
+    s.confirmingFiltre = true; s.issueGeste = null; s.refusGeste = null;
+    peindre();
+    racine.querySelector('[data-sortie-confirme-filtre]')?.focus();
+  });
+  racine.querySelector('[data-sortie-annule-filtre]')?.addEventListener('click', () => {
+    s.confirmingFiltre = false;
+    peindre();
+    racine.querySelector('[data-sortie-filtrer]')?.focus();
+  });
+  racine.querySelector('[data-sortie-confirme-filtre]')?.addEventListener('click', () =>
+    gesteSortie(() => appel('POST', urlSortie('/filter')),
+                (c) => (c?.cell_filtered === false
+                  ? 'Le registre dit la sortie filtrée, mais la cellule ne porte pas le filtre : voir ci-dessous.'
+                  : 'La sortie est filtrée : tout ce qui n’est pas listé est refusé.')));
+  for (const bouton of racine.querySelectorAll('[data-sortie-retrait]')) {
+    bouton.addEventListener('click', () => {
+      s.confirmingRetrait = bouton.dataset.sortieRetrait; s.issueGeste = null; s.refusGeste = null;
+      peindre();
+      racine.querySelector('[data-sortie-confirme-retrait]')?.focus();
+    });
+  }
+  racine.querySelector('[data-sortie-annule-retrait]')?.addEventListener('click', () => {
+    const id = s.confirmingRetrait;
+    s.confirmingRetrait = null;
+    peindre();
+    racine.querySelector(`[data-sortie-retrait="${CSS.escape(id ?? '')}"]`)?.focus();
+  });
+  racine.querySelector('[data-sortie-confirme-retrait]')?.addEventListener('click', (e) => {
+    const id = e.currentTarget.dataset.sortieConfirmeRetrait;
+    gesteSortie(() => appel('DELETE', urlSortie(`/${encodeURIComponent(id)}`)),
+                (c) => `Sortie refermée : ${[c.removed.protocol, c.removed.ports, c.removed.destination].filter(Boolean).join(' ')}.`);
+  });
+
+  const formulaire = racine.querySelector('[data-modale="sortie"]');
+  if (!formulaire) return;
+  // Le protocole bascule le champ des ports SUR PLACE : repeindre arracherait le focus au sélecteur.
+  const protocole = formulaire.querySelector('#sortie-protocol');
+  protocole.addEventListener('change', () => {
+    s.values.protocol = protocole.value;
+    formulaire.querySelector('[data-sortie-ports]').hidden = protocole.value === 'icmp';
+    planifierApercuSortie();
+  });
+  for (const champ of formulaire.querySelectorAll('#sortie-ports, #sortie-destination, #sortie-label')) {
+    champ.addEventListener('input', () => { s.values[champ.name] = champ.value; planifierApercuSortie(); });
+  }
+  formulaire.addEventListener('submit', (evenement) => {
+    evenement.preventDefault();
+    if (s.busy || !sortieComposable(s)) return;
+    enregistrerSortie();
+  });
 }
 
 function brancherSante() {
@@ -4306,6 +4487,9 @@ async function chargerPropositions(nom) {
     // le propriétaire n'accepte. Il refait cette validation à l'acceptation ; celle-ci sert à nommer
     // la ligne fautive, pas à décider à sa place.
     await validerPropositionSante(nom);
+    // SPK-194 · §78.7 : même règle pour une proposition de sorties — le serveur sait ce que le socle ouvre
+    // déjà, et ce qui touche le réseau des Sparks ; l'écran ne le devine pas.
+    await validerPropositionSortie(nom);
     p.status = 'pret';
   } catch (erreur) {
     // §14.6 : ne pas avoir pu regarder n'est pas « aucune proposition ». On ne
@@ -4412,13 +4596,15 @@ async function chargerDetail(nom, facette = '') {
     etat.amorcage = { ...AMORCAGE_VIDE };
     // SPK-190 : la phrase du dernier ajout de sondes standards est celle de CE Spark-là.
     etat.sante.resultatStandard = null;
+    // SPK-195 : l'issue d'un geste de sortie, et une confirmation ouverte, sont celles de CE Spark-là.
+    Object.assign(etat.sortieSpark, { confirmingRetrait: null, confirmingFiltre: false, refusGeste: null, issueGeste: null });
   }
   peindre();
   try {
     etat.spark = await api(`/v1/sparks/${encodeURIComponent(nom)}`);
     const [usage, routes, sshConfig, registry, snapshots, audit, publies,
            env, catalogue, forge, , isolation, reseauDuSpark, reseaux,
-           projets, sla, health, canalAlerte, santeStandard] = await Promise.all([
+           projets, sla, health, canalAlerte, santeStandard, egress] = await Promise.all([
       api(`/v1/sparks/${encodeURIComponent(nom)}/usage`).catch(() => null),
       api('/v1/ingress').then((r) => r.routes.filter((x) => x.spark_name === nom)).catch(() => []),
       api(`/v1/sparks/${encodeURIComponent(nom)}/ssh-config`).catch(() => null),
@@ -4465,9 +4651,11 @@ async function chargerDetail(nom, facette = '') {
       api('/v1/notify/channels').then((c) => Boolean(c?.live?.configured || c?.live_smtp?.configured)).catch(() => null),
       // SPK-190 · §77.4 : ce que « Ajouter les sondes standards » poserait. `null` si illisible : pas de bouton.
       api(`/v1/sparks/${encodeURIComponent(nom)}/health/standard`).catch(() => null),
+      // SPK-195 · §78.9 : la sortie du Spark. `null` si illisible : l'écran ne dit ni « filtrée » ni « non filtrée ».
+      api(`/v1/sparks/${encodeURIComponent(nom)}/egress`).catch(() => null),
     ]);
     etat.detail = { usage, routes, keys: sshConfig?.keys ?? [], registry, sshConfig,
-                    snapshots, audit, isolation, reseaux, projets, sla, health, canalAlerte, santeStandard,
+                    snapshots, audit, isolation, reseaux, projets, sla, health, canalAlerte, santeStandard, egress,
                     memberships: reseauDuSpark.memberships ?? [],
                     exposed: reseauDuSpark.exposed ?? [],
                     consumable: reseauDuSpark.consumable ?? [],
@@ -4507,7 +4695,8 @@ async function chargerDetail(nom, facette = '') {
   // autres facettes, et le §55.5 veut que cette lecture ne consomme rien.
   // SPK-186 : la facette Santé montre les propositions de sondes (`health.?`) — sans elle dans cette liste,
   // la bannière n'aurait jamais paru, et aucun test de rendu ne l'aurait dit (il peint un état donné).
-  if (['environnement', 'routes', 'sante'].includes(facette) && etat.status === 'ready') {
+  // SPK-195 : la facette Sortie montre les propositions de sorties (`firewall.?`), pour la même raison.
+  if (['environnement', 'routes', 'sante', 'sortie'].includes(facette) && etat.status === 'ready') {
     await chargerPropositions(nom);
     peindre();
   } else if (!['environnement', 'routes'].includes(facette)) {

@@ -11280,18 +11280,17 @@ Ordre : SPK-193, SPK-194, SPK-195, SPK-202, puis le déploiement (OP-63) et SPK-
 - DoD : E2E depuis l'accueil, à la souris et au clavier (ajouter, voir dans `/etc/spark/firewall`, retirer ; accepter
   une proposition) ; états vide, erreur et refus ; captures observées ; manuel à jour ; seed qui montre un Spark avec
   une règle propre et une proposition en attente.
-- **État au 2026-12-01, PASSATION (la session qui l'a écrite est close) : codée, NON committée, NON vérifiée à
-  l'écran.** Le code est dans l'arbre de travail : `apps/webui/src/components/sortie-view.js`, `sortie-import.js` et
-  leurs tests (`sortie-view.test.js`, `sortie-import.test.js`, `spark-suggestions-sortie.test.js`) ; les hunks
-  « Sortie » de `app.js` (état `sortie`, lecture `/egress`, `validerPropositionSortie`, `brancherSortie`, `onFermer`),
-  `spark-detail.js`, `spark-suggestions.js` (nature `firewall`), `forge-images.js` (`['sortie', 'Sortie']`),
-  `forge-propositions.js` ; `docs/DESIGN_SYSTEM_APP.md` SPK-DS-60 ; `docs/manuel/M16-sortie.md`, M11 et le sommaire ;
-  l'épreuve `e2e/forge-vm/epreuves/spk195-sortie.mjs`. Suite console verte (2168 + 35 preuves nouvelles). **Bloquant,
-  non élucidé** : sur la machine du banc, la console de l'arbre de travail **n'ouvre pas la fenêtre d'un Spark** (le
-  clic sur la liste n'aboutit pas à `.entete-entite` en 20 s), **y compris face à un `sparkd` à jour** — ce n'est donc
-  pas seulement l'incompatibilité de SPK-210. **Première chose à faire** : rejouer `spk195-sortie` avec les hunks
-  SPK-195 d'`app.js` retirés, pour savoir si la cause est dans ce code (une exception au rendu de la fenêtre, par
-  exemple) ou ailleurs ; regarder la console du navigateur (`page.on('console')`).
+- **État au 2026-12-01 : codée, committée, VÉRIFIÉE À L'ÉCRAN sur Incus réel — `[~]` jusqu'au déploiement (OP-63).** Le code : `apps/webui/src/components/sortie-view.js`, `sortie-import.js` et
+  leurs tests, les hunks « Sortie » de `app.js`, `spark-detail.js`, `spark-suggestions.js` (nature `firewall`), `forge-images.js`, `forge-propositions.js` ; `docs/DESIGN_SYSTEM_APP.md` SPK-DS-60 ;
+  `docs/manuel/M16-sortie.md`, M11 et le sommaire ; l'épreuve `spk195-sortie`. **Le blocage de la passation est élucidé et corrigé** (« la console n'ouvre pas la fenêtre d'un Spark ») : une
+  **collision de nom** dans l'état de `app.js` — `etat.sortie` existait déjà pour le message de sortie d'une destruction (SPK-164), SPK-195 y a mis l'état de sa facette sous la même clé, le
+  second `sortie: null` du littéral a écrasé le premier **en silence** (une clé répétée n'est pas une erreur de JavaScript), et `Object.assign(etat.sortie, …)` levait « Cannot convert undefined or
+  null to object » à l'ouverture de n'importe quelle fenêtre. L'état de SPK-195 s'appelle maintenant `sortieSpark` ; une preuve (`etat-initial.test.js`) lit les clés de premier niveau de l'état
+  initial et refuse tout doublon — rouge sur l'état reconstitué d'avant le correctif, vert après. **Vérifié à l'écran** : `fumee-fenetre-spark` (la fenêtre s'ouvre depuis la liste, les 12 facettes
+  s'ouvrent, aucune erreur du navigateur) et `spk195-sortie` (21 verdicts sur Incus réel : le Spark qui existait est filtré sans geste à la mise à jour, la facette dit « Filtrée » et « Tout le
+  reste est refusé », la sortie déjà ouverte par le socle désactive l'engagement, ajouter et retirer passent par la modale et la confirmation, la proposition se relit avec la ligne refusée
+  nommée, la sortie acceptée passe réellement dans la cellule) ; captures `spk195-*` observées à 1440 et 390 px ; suite console 2205 verts. Une course de l'épreuve corrigée : le focus de
+  l'issue se lit après le rechargement du détail, pas à l'instant où le texte paraît. **Reste** : le seed (une règle propre et une proposition en attente), le déploiement (OP-63).
 
 ### [ ] SPK-202 · Le parc existant filtré au déploiement : la migration 033 et la réconciliation au démarrage
 

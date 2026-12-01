@@ -10,6 +10,7 @@
  *       d'administration, portés par `spark-admin.js`) ·
  *       docs/DESIGN_SYSTEM.md §6.3, §6.4, §6.6, §6.22, §6.23, §14.9 ·
  *       docs/DAT.md §44.9.5 (le dossier de déploiement est une SECTION) ·
+ *       docs/BACKLOG.md#SPK-195 · docs/DAT.md §78.9 (la facette « Sortie ») ·
  *       docs/DESIGN_SYSTEM_APP.md
  * @spec docs/BACKLOG.md#SPK-154 · docs/DAT.md §44.9.8 ·
  *       docs/DESIGN_SYSTEM_APP.md SPK-DS-42 (les commandes SSH dans la section
@@ -34,6 +35,7 @@ import { renderProjetsSpark } from './sparks-projets.js';
 import { renderModale } from './modale.js';
 import { SLA_VIDE, renderSlaSection } from './sla-view.js';
 import { SANTE_VIDE, renderSanteFacette } from './sante-view.js';
+import { SORTIE_VIDE, renderSortieFacette } from './sortie-view.js';
 import { renderSupervisionSpark, SUPERVISION_VIDE } from './supervision.js';
 import { ENV_VIDE, renderEnvPanel } from './spark-env.js';
 import { IMPORT_VIDE } from './env-import.js';
@@ -1027,6 +1029,8 @@ export function renderSparkDetail({ status, spark = null, usage = null, routes =
                                     // SPK-186 · §75.10 : les sondes (`null` si leur lecture a échoué),
                                     // leur modale, et si un canal d'alerte est configuré (`null` : illisible).
                                     health = null, santeUi = SANTE_VIDE, canalAlerte = null, santeStandard = null,
+                                    // SPK-195 · §78.9 : la sortie du Spark (`null` = illisible, que l'écran DIT).
+                                    egress = null, sortieUi = SORTIE_VIDE,
                                     // SPK-164 · §67.8 : la marque de sauvegarde externe de chaque instantané.
                                     sauvegardeSpark = SAUVEGARDE_INSTANTANES_VIDE,
                                     catalogue = [], pools = null, cores = null,
@@ -1092,6 +1096,10 @@ export function renderSparkDetail({ status, spark = null, usage = null, routes =
     // attente (§6.13) —, puis la liste, qui se règle par une modale.
     sante: () => renderPropositions(propositions, ['health'])
                  + renderSanteFacette(health, santeUi, { routes, canal: canalAlerte, standard: santeStandard }),
+    // SPK-195 · SPK-DS-60 : la proposition de sorties vient EN TÊTE — une décision en attente (§6.13) —,
+    // puis l'état, les sorties du Spark et le socle de la Forge.
+    sortie: () => renderPropositions(propositions, ['firewall'])
+                  + renderSortieFacette(egress, sortieUi, { nom: spark.name, protege: Boolean(spark.protected) }),
     environnement: () => renderPropositions(propositions, ['variables', 'secrets'])
                          + renderEnvPanel(spark, env, envUi, renderModale, catalogue,
                                           envImport),

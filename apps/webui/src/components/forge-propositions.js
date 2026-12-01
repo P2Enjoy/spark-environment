@@ -31,6 +31,8 @@ export const NATURES_FORGE = {
   routes: { libelle: 'Routes proposées', facette: 'routes' },
   // SPK-185 · DAT §75.9 : une proposition de sondes se tranche dans la facette Santé.
   health: { libelle: 'Sondes proposées', facette: 'sante' },
+  // SPK-194 · §78.7 : une sortie proposée s'accepte dans la facette qui la montre.
+  firewall: { libelle: 'Sorties proposées', facette: 'sortie' },
   readme: { libelle: 'README.md', facette: 'notes' },
   contributors: { libelle: 'CONTRIBUTORS.md', facette: 'notes' },
   install: { libelle: 'INSTALL.md', facette: 'notes' },

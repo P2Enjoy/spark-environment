@@ -63,6 +63,11 @@ domaine non routé. Rien d'autre ne répond : ni le port 22 de la Forge, ni son 
 d'administration, ni les ports publiés (voir [M7](M7-domaine.md)) d'un autre
 Spark.
 
+**Ce qu'un Spark atteint d'Internet.** Un Spark **filtré** ne sort que par le socle
+de la Forge (TCP 22, 80, 443 et l'ICMP) et par les sorties qu'on lui a ouvertes ;
+tout le reste est refusé sur-le-champ. Tous les Sparks le sont, y compris ceux qui
+existaient à la mise à jour de la Forge (voir [M16](M16-sortie.md)).
+
 ## Ce qui n'est pas garanti
 
 - **Un *system container* partage le noyau de la Forge.** Pour des charges hostiles
