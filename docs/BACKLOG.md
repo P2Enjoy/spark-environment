@@ -11322,7 +11322,7 @@ Ordre : SPK-193, SPK-194, SPK-195, SPK-202, puis le déploiement (OP-63) et SPK-
 - DoD : pour chaque Spark, la liste de ce qui a été ouvert et pourquoi, consignée au journal ; dans chaque cellule,
   chaque sortie ouverte vérifiée (une connexion de la pile vers elle aboutit) ; un commit par dépôt de projet.
 
-### [ ] SPK-210 · La console actuelle face à un `sparkd` plus ancien : une requête qui n'arrive jamais
+### [~] SPK-210 · La console actuelle face à un `sparkd` plus ancien : une requête qui n'arrive jamais
 
 **Demandé par le responsable le 2026-12-01** (« l'investiguer maintenant »), après un constat du banc.
 
@@ -11330,8 +11330,12 @@ Ordre : SPK-193, SPK-194, SPK-195, SPK-202, puis le déploiement (OP-63) et SPK-
   date de `099528b` (avant la migration 032), ne crée pas de Spark (« Création… » sans fin) et n'ouvre pas sa fenêtre.
   Le journal de `sparkd` ne montre **aucune** des requêtes de ces gestes : seuls passent les relevés de santé et la liste.
   La même console, branchée sur un `sparkd` à jour, fonctionne.
-- **À établir d'abord** : où la requête s'arrête (le relais de l'hôte console, la signature des gestes, une lecture
-  préalable qui ne revient pas), par une preuve rouge qui reproduit l'arrêt sans machine si possible.
+- **Cause établie le 2026-12-01 : ce n'était pas le `sparkd` d'avant, c'était la console.** L'état de `app.js` portait deux clés `sortie` (le message de sortie d'une destruction, SPK-164, et l'état de la facette
+  SPK-195), la seconde `null` écrasait la première, et `Object.assign(null, …)` levait à l'ouverture de la fenêtre de n'importe quel Spark — face à n'importe quel `sparkd`, y compris à jour (voir SPK-195). Corrigé et gardé par
+  `etat-initial.test.js`. **Prouvé face au `sparkd` de la baseline de production** (`repetition-deploiement`, schéma 22) : la console de HEAD ouvre la fenêtre d'un Spark, **crée un Spark** par le formulaire (la fenêtre du Spark neuf
+  s'ouvre, sans erreur du navigateur) et offre « Mettre à jour sparkd ». **Reste, à valider par le responsable** : la garantie générale de l'unité (un geste face à un `sparkd` périmé aboutit ou échoue en le disant) n'a pas de
+  code propre — le symptôme constaté s'explique entièrement par la collision ; faut-il une garde plus générale ?
+- ~~**À établir d'abord**~~ : où la requête s'arrête — **établi ci-dessus** : nulle part, elle n'était jamais émise (le rendu levait avant).
 - **Ce que l'unité doit garantir** (`docs/DESIGN_SYSTEM.md` §1.3, §6.13) : face à un `sparkd` plus ancien, un geste
   **aboutit**, ou **échoue en le disant** — jamais une attente sans fin. La coquille dit déjà quand le code d'une Forge
   est périmé (SPK-DS-11) ; un geste ne doit pas rester suspendu derrière.

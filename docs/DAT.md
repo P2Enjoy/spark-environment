@@ -9893,7 +9893,7 @@ exigent le dépôt poussé et un accès à GitHub depuis la machine, et le banc 
 
 **Les épreuves du banc** (`e2e/forge-vm/epreuves/`), chacune jouée contre la console
 branchée sur la machine : `spk135-debit`, `spk139-141-routes`, `spk140-alertes`,
-`spk142-reseau`, `spk146-memoire`, `spk152-plafond`, `fumee-fenetre-spark` (la fenêtre d'un Spark et chacune de ses facettes s'ouvrent depuis la liste, sans erreur du navigateur — la fumée à rejouer avant tout lot), `spk195-sortie` (la facette « Sortie » et la mise à jour d'une Forge qui portait déjà un Spark), `spk134-udp` (de vrais sockets UDP : public rouge et nommé, privé et boucle non dénoncés), `spk82-amorcage-joignable` (la commande SSH affichée aboutit, la
+`spk142-reseau`, `spk146-memoire`, `spk152-plafond`, `repetition-deploiement` (la RÉPÉTITION du déploiement : le `sparkd` de la baseline de production et un locataire réel, le geste « Mettre à jour sparkd » de la console, les migrations, le retour arrière — `--roue` construite par `git archive <baseline>`), `fumee-fenetre-spark` (la fenêtre d'un Spark et chacune de ses facettes s'ouvrent depuis la liste, sans erreur du navigateur — la fumée à rejouer avant tout lot), `spk195-sortie` (la facette « Sortie » et la mise à jour d'une Forge qui portait déjà un Spark), `spk134-udp` (de vrais sockets UDP : public rouge et nommé, privé et boucle non dénoncés), `spk82-amorcage-joignable` (la commande SSH affichée aboutit, la
 révocation la refuse, un nouvel amorçage la rétablit), `spk136-notes-propositions` (les notes et
 les propositions `.?` posées par un « agent » dans une vraie cellule), `spk160-export` (mesures et
 séquence d'export), `spk166-recuperation` (le parcours du §67.15 sur un Incus réel), et,

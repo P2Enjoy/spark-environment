@@ -122,6 +122,29 @@ correspondance Spark ↔ quotas ↔ routes ↔ clés n'existe nulle part ailleur
 Ne copiez pas le fichier à la main : il est en WAL, et une copie perd en silence
 ce qui n'a pas encore été reversé (`docs/CONTINGENCE.md` §2.2).
 
+## 2 ter. Le lot prêt à déployer (relevé le 2026-12-01)
+
+**Cible : `spark-experiment` d'abord** (décision du responsable, 2026-12-01), `spark-010` ensuite. **Le lot est le code de `5b750f9`** : les commits qui le suivent ne touchent que la documentation, les épreuves du banc et leurs
+captures — le bloc « Code déployé » de la console propose la tête de `main` tant qu'elle est publiée. Il couvre **OP-30 à OP-64** d'un seul geste : une mise à jour de `sparkd` et le redémarrage de la console du poste.
+
+**Ce qui a été prouvé sur ce lot** (aucune de ces preuves n'est une preuve sur une Forge réelle) :
+- `make sparkd-test` : 3101 verts · suite de la console : 2205 verts · `make contract-check` vert · campagne E2E : 174 sur 174 ;
+- le banc complet de `HEAD` (`make forge-vm`, Forge du cloud-init, redémarrage réel de la machine) : vert, 241 s ;
+- **la répétition du déploiement** (`repetition-deploiement`, DAT §51.6) : la machine porte le `sparkd` de la baseline de production (`a003ac285`, schéma 22), un locataire réel (il tourne, sa route est servie par Caddy, une variable
+  et un secret, une note, une clé, un instantané) et un Spark sans cellule créé par la console ; **« Mettre à jour sparkd »**, dans le bloc « Code déployé » — le geste ci-dessous —, rend « Mise à jour prouvée » en une
+  trentaine de secondes ; les migrations 023 à 033 passent sur ce registre peuplé (schéma 22 → 33) ; le locataire retrouve tout ; il est filtré sans geste (`egress.reconcile` au journal) ; le préflight n'a aucun bloquant ;
+  la fenêtre du locataire et ses 12 facettes s'ouvrent sans erreur du navigateur ; puis **« Revenir à la build précédente » rétablit le registre sauvegardé juste avant** (schéma 22, locataire intact) ;
+- l'épreuve de fumée `fumee-fenetre-spark`, `spk195-sortie` (la mise à jour d'une Forge qui portait déjà un Spark), `spk182-rattrapage`, `spk198-analyse`, `spk199-securite`, `spk200-quarantaine`.
+
+**Le geste** (par le responsable, `CLAUDE.md` §9) : 1. `git pull` sur le poste, puis redémarrer la console locale ; 2. relever le préflight avant (`sudo /opt/sparkd/venv/bin/python -m sparkd.preflight`) ; 3. onglet Forge, bloc
+« Code déployé », **« Mettre à jour sparkd »** (la sauvegarde du registre est la première phase) ; 4. **rejouer l'amorce** (`sudo /opt/spark-amorce.sh`) pour les paquets d'analyse (OP-64) ; 5. les « Vérifier » de chaque OP ci-dessous.
+
+**Ce qu'on doit lire au préflight avant le rejeu de l'amorce** (relevé par la répétition) : 24 contrôles, **0 bloquant**, `SEC-ANALYSE-OUTILS` en note (les outils ne sont pas installés) et `SEC-ANALYSE-SIGNATURES` non mesuré. Après le rejeu, tout est vert.
+
+**Ce que la répétition ne prouve PAS**, et que seul le déploiement prouvera — donc ce qui garde les unités du lot en `[~]` : Incus **7.4** de la Forge (le banc est en 7.7 ; OP-63) ; les vrais volumes et le vrai parc, ses Sparks rootless et Docker ;
+un S3 réel (OP-54 à OP-62) ; les certificats réels de Caddy ; une analyse complète sur un vrai disque (100 min sur `spark-experiment`) ; le `sudo` sans invite du compte SSH de la console (la quarantaine, SPK-200) ; ce que les Sparks
+du parc joignaient hors 22, 80, 443 et ICMP (OP-63 : la coupure est acceptée, DAT §78.3). Le retour arrière rétablit le registre et le code, **pas** les ACL d'Incus posées sur les cellules (OP-63, « Retour arrière »).
+
 ## 3. Opérations en attente
 
 ### OP-64 · Les analyses de sécurité de la Forge : outils, analyseur et minuteurs (SPK-198, première tranche)
