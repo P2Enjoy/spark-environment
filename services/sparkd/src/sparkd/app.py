@@ -408,6 +408,23 @@ def create_app(config: Config) -> FastAPI:
 
     _reconcilier_l_ingress_au_demarrage()
 
+    def _reconcilier_la_sortie_au_demarrage() -> dict:
+        """SPK-202 · §78.5 bis, §78.11 : chaque Spark filtré porte son filtre, dès le démarrage.
+
+        @spec docs/BACKLOG.md#SPK-202 · docs/DAT.md §78.5 bis, §78.11
+
+        C'est ainsi qu'une mise à jour filtre le parc existant (migration 033) sans geste : le registre dit
+        « filtré », la cellule le devient ici. Un échec n'empêche pas le démarrage — le plan de contrôle est ce
+        qui permet de réparer — et il est au journal, Spark par Spark.
+        """
+        connection = connect(config.database)
+        try:
+            return sortie_service.reconcilier(connection, app.state.incus)
+        finally:
+            connection.close()
+
+    app.state.reconciliation_sortie = _reconcilier_la_sortie_au_demarrage()
+
     def _preparer_le_catalogue() -> None:
         """Pre-renseigne le catalogue, et le releve avec le pilote FACTICE.
 

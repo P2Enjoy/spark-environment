@@ -1,4 +1,5 @@
-"""@verifies docs/BACKLOG.md#SPK-193 · docs/DAT.md §78.5 (le modèle, le socle posé
+"""@verifies docs/BACKLOG.md#SPK-202 · docs/DAT.md §78.5 bis (la migration 033 filtre le parc) ·
+           docs/BACKLOG.md#SPK-193 · docs/DAT.md §78.5 (le modèle, le socle posé
            par la migration, l'unicité), §78.5 bis (un Spark existant reste NON
            filtré), §78.6 (le corps d'une ACL, fonction pure ; les clés de
            l'`eth0`), §78.7 (ce qui est refusé, et pourquoi ; « déjà ouverte ») ·
@@ -159,23 +160,42 @@ def test_le_socle_est_pose_par_la_migration(db):
     assert {r["origin"] for r in sortie.socle(db)} == {"seed"}
 
 
-def test_un_spark_qui_existait_reste_non_filtre_et_un_nouveau_nait_filtre(tmp_path):
-    """§78.5 bis, arbitrage 4 : le déploiement ne coupe la sortie d'aucun Spark existant."""
-    avant = tmp_path / "avant"
-    avant.mkdir()
+def _registre_jusqua(tmp_path, derniere: str):
+    dossier = tmp_path / f"jusqua-{derniere}"
+    dossier.mkdir()
     for fichier in sorted(SCHEMA.glob("*.sql")):
-        if fichier.name < "032":
-            shutil.copy(fichier, avant / fichier.name)
+        if fichier.name[:3] <= derniere:
+            shutil.copy(fichier, dossier / fichier.name)
+    return dossier
+
+
+INSERTION = ("INSERT INTO spark (id,name,image,cpu_mode,cpu_reservation,memory_reservation_bytes,"
+             "network_reservation_bps,storage_bytes,created_at,updated_at) VALUES "
+             "(?,?,'images:debian/13','shared',0.5,?,10000000,?,'x','x')")
+
+
+def test_la_032_pose_le_parc_non_filtre_et_la_033_le_filtre(tmp_path):
+    """@verifies docs/BACKLOG.md#SPK-202 · docs/DAT.md §78.5 bis : la 033 filtre le parc existant (arbitrage 4).
+
+    La 032 seule laisse un Spark qui existait non filtré ; la 033 le filtre. Un Spark neuf naît filtré."""
     connection = connect(tmp_path / "m.db")
-    migrations.upgrade(connection, avant)
-    insertion = ("INSERT INTO spark (id,name,image,cpu_mode,cpu_reservation,memory_reservation_bytes,"
-                 "network_reservation_bps,storage_bytes,created_at,updated_at) VALUES "
-                 "(?,?,'images:debian/13','shared',0.5,?,10000000,?,'x','x')")
-    connection.execute(insertion, ("S1", "ancien", GIO, GIO))
+    migrations.upgrade(connection, _registre_jusqua(tmp_path, "031"))
+    connection.execute(INSERTION, ("S1", "ancien", GIO, GIO))
+    migrations.upgrade(connection, _registre_jusqua(tmp_path, "032"))
+    assert connection.execute("SELECT egress_filtered FROM spark WHERE id = 'S1'").fetchone()[0] == 0
     migrations.upgrade(connection)
-    connection.execute(insertion, ("S2", "nouveau", GIO, GIO))
+    connection.execute(INSERTION, ("S2", "nouveau", GIO, GIO))
     assert dict(connection.execute("SELECT name, egress_filtered FROM spark").fetchall()) == {
-        "ancien": 0, "nouveau": 1}
+        "ancien": 1, "nouveau": 1}
+
+
+def test_le_retour_arriere_de_la_033_ne_defait_rien(tmp_path):
+    """Il ne sait pas quels Sparks étaient non filtrés avant : les laisser filtrés est un état que la 032 admet."""
+    connection = connect(tmp_path / "m.db")
+    migrations.upgrade(connection)
+    connection.execute(INSERTION, ("S1", "crm", GIO, GIO))
+    assert migrations.downgrade(connection) == [33]
+    assert connection.execute("SELECT egress_filtered FROM spark").fetchone()[0] == 1
 
 
 def test_les_bornes_et_l_unicite_sont_dans_la_base(db):

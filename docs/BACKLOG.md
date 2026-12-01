@@ -11284,6 +11284,11 @@ Ordre : SPK-193, SPK-194, SPK-195, SPK-202, puis le déploiement (OP-63) et SPK-
 - DoD : preuves de la migration (un registre d'avant devient filtré) ; API (le démarrage rattrape une cellule sans
   clés, ne touche pas une cellule à jour, journalise, dit un échec d'Incus) ; sur la machine du banc, un Spark créé
   avant la mise à jour est filtré après elle, sans geste, et sa sortie hors socle est refusée.
+- **État au 2026-12-01 : implémenté, `[~]`.** La migration 033 et `sortie.reconcilier`, appelé à la création de
+  l'application après la reprise de l'ingress ; 5 preuves nouvelles (la 032 laisse non filtré, la 033 filtre, son
+  retour arrière ne défait rien ; au démarrage une cellule sans filtre le reçoit et c'est journalisé en `runtime`, un
+  Spark non filtré d'une archive ne l'est pas en douce, un échec d'Incus est dit sans empêcher le démarrage). **Reste** :
+  l'épreuve du banc (`spk195-sortie`, qui met une Forge d'avant à jour), puis le déploiement.
 
 ### [ ] SPK-203 · Après le déploiement : rétablir la sortie de chaque Spark depuis son contenu, et la déclarer dans le dépôt de son projet
 

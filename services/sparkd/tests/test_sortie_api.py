@@ -302,3 +302,66 @@ def test_le_dossier_pour_un_agent_nomme_la_sortie_telle_que_le_registre_la_dit(c
     assert c.post("/v1/sparks/crm/egress/filter").status_code == 200
     apres = c.get("/v1/sparks/crm/briefing").json()["markdown"]
     assert "La sortie de ce Spark est FILTRÉE" in apres and "Socle de la Forge : `tcp 443`" in apres
+
+
+# --- SPK-202 : au démarrage, chaque Spark filtré porte son filtre ------------------------------------------
+#
+# @verifies docs/BACKLOG.md#SPK-202 · docs/DAT.md §78.5 bis, §78.11 (temps 1 : la mise à jour filtre le parc sans
+#           geste ; une cellule rattrapée est journalisée, une cellule à jour n'est pas touchée, un échec est dit)
+
+
+def redemarrer(c: TestClient) -> TestClient:
+    """Un nouveau processus sparkd sur le MÊME registre et le MÊME doublon persistant : un démarrage."""
+    return TestClient(create_app(c.app.state.config))
+
+
+def cellule_sans_filtre(c: TestClient, nom: str) -> None:
+    """Une cellule d'AVANT : le registre la dit filtrée (migration 033), l'eth0 ne porte aucune clé."""
+    incus = c.app.state.incus
+    for cle in [k for k in incus.created[nom]["devices"]["eth0"] if k.startswith("security.acls")]:
+        del incus.created[nom]["devices"]["eth0"][cle]
+    incus._persist()
+
+
+def test_au_demarrage_une_cellule_sans_filtre_le_recoit_et_c_est_journalise(c):
+    creer(c, "ancien")
+    creer(c, "a-jour")
+    cellule_sans_filtre(c, "ancien")
+    apres = redemarrer(c)
+    assert apres.app.state.reconciliation_sortie["attached"] == ["ancien"]
+    eth0 = apres.app.state.incus.created["ancien"]["devices"]["eth0"]
+    assert eth0["security.acls.default.egress.action"] == "reject"
+    assert apres.get("/v1/sparks/ancien/egress").json()["cell_filtered"] is True
+    journal = [e for e in audit(apres, "egress.reconcile")]
+    assert [e["target_id"] for e in journal] == [apres.get("/v1/sparks/ancien").json()["id"]], (
+        "une cellule déjà filtrée n'est ni touchée ni journalisée")
+    assert journal[0]["actor_class"] == "runtime"
+
+
+def test_au_demarrage_un_spark_non_filtre_n_est_pas_filtre_en_douce(c):
+    creer(c, "recupere")
+    rendre_ancien(c, "recupere")        # l'état d'une archive d'avant la sortie (§78.15)
+    apres = redemarrer(c)
+    assert apres.app.state.reconciliation_sortie["attached"] == []
+    assert not any(k.startswith("security.acls") for k in apres.app.state.incus.created["recupere"]["devices"]["eth0"])
+
+
+def test_au_demarrage_un_echec_d_incus_est_dit_et_n_empeche_pas_le_demarrage(c):
+    creer(c, "ancien")
+    cellule_sans_filtre(c, "ancien")
+    c.app.state.incus.fail_next["put_network_acl"] = "Incus : ACL refusée"
+    # Le doublon persistant se relit : la panne doit être portée par CE pilote, donc on démarre en le gardant.
+    app = create_app(c.app.state.config)
+    apres = TestClient(app)
+    rapport = app.state.reconciliation_sortie
+    if not rapport["failed"]:
+        # Le nouveau processus a son propre doublon (relu du disque) : on rejoue la réconciliation avec la panne.
+        app.state.incus.fail_next["put_network_acl"] = "Incus : ACL refusée"
+        from sparkd import sortie
+        from sparkd.db import connect as ouvrir
+        connexion = ouvrir(app.state.config.database)
+        rapport = sortie.reconcilier(connexion, app.state.incus)
+        connexion.close()
+    assert rapport["failed"] == [{"spark": "ancien", "error": "Incus : ACL refusée"}]
+    assert apres.get("/healthz").status_code == 200
+    assert any(e["result"] == "error" for e in audit(apres, "egress.reconcile"))

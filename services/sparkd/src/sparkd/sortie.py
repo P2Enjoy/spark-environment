@@ -7,6 +7,8 @@
       entrée ; MESURÉ le 2026-12-01, M1 à M5), §78.7 (ce qui est refusé, et
       pourquoi), §78.8 (la surface d'API), §78.15 (la récupération d'une
       archive : la cellule importée nomme l'ACL de l'ORIGINAL)
+@spec docs/BACKLOG.md#SPK-202 · docs/DAT.md §78.5 bis, §78.11 (temps 1 : au démarrage, le filtre attaché à
+      chaque cellule d'un Spark filtré qui ne le porte pas) — pour `reconcilier`
 
 Deux ACL par Spark filtré, attachées à son `eth0` : `spark-socle`, la même pour
 tous, et la sienne. Elles ne portent que des `allow` : Incus fait l'UNION des
@@ -404,3 +406,44 @@ def apres_import(connection: sqlite3.Connection, incus, spark: dict[str, Any], p
         except IncusError as erreur:
             return f"{phrase} ; l'ACL provisoire {provisoire} n'a pas pu être retirée ({erreur}) : elle n'est attachée à rien"
     return phrase
+
+
+# --- la réconciliation au démarrage (SPK-202) --------------------------------------------------------
+
+
+def reconcilier(connection: sqlite3.Connection, incus) -> dict[str, Any]:
+    """Au démarrage : chaque Spark filtré porte son filtre (§78.5 bis, §78.11, temps 1).
+
+    Pour chaque Spark qui a une cellule : le socle et son ACL sont reposés (ce qui ne coûte rien et crée ce
+    qui manque), puis, si le Spark est filtré et que son `eth0` ne porte pas les trois clés, elles y sont
+    attachées. Une entrée d'audit `egress.reconcile` par Spark rattrapé ; un échec d'Incus est journalisé avec
+    sa raison (`error`) et n'arrête ni le démarrage ni les autres Sparks. Une cellule déjà à jour n'est ni
+    touchée ni journalisée. Incus injoignable : rien n'est conclu.
+    """
+    try:
+        instances = {i.get("name"): i for i in incus.instances()}
+    except IncusError as erreur:
+        return {"readable": False, "error": str(erreur), "attached": [], "failed": []}
+    attaches: list[str] = []
+    echecs: list[dict[str, str]] = []
+    lignes = connection.execute("SELECT * FROM spark WHERE incus_name IS NOT NULL ORDER BY name").fetchall()
+    for spark in (dict(r) for r in lignes):
+        instance = instances.get(spark["incus_name"])
+        if instance is None:
+            continue
+        try:
+            poser_acl(connection, incus, spark)
+            if not filtre(spark) or etat_cellule(instance, spark):
+                continue
+            incus.update_device_config(spark["incus_name"], "eth0", cles_eth0(spark["id"]))
+        except (IncusError, InstanceAbsente) as erreur:
+            echecs.append({"spark": spark["name"], "error": str(erreur)})
+            audit.record(connection, None, "egress.reconcile", "error",
+                         f"Le filtre de sortie n'a pas pu être attaché au Spark « {spark['name']} » : {erreur}",
+                         target_type="spark", target_id=spark["id"], actor_class="runtime")
+            continue
+        attaches.append(spark["name"])
+        audit.record(connection, None, "egress.reconcile", "ok",
+                     f"Filtre de sortie attaché à la cellule du Spark « {spark['name']} » : le socle et ses sorties, "
+                     "le reste refusé.", target_type="spark", target_id=spark["id"], actor_class="runtime")
+    return {"readable": True, "attached": attaches, "failed": echecs}

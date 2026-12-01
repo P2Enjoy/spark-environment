@@ -880,9 +880,11 @@ propres à chaque Spark. Ce qui n'y est pas est refusé par l'ACL d'Incus d'un S
 SQLite tient deux `NULL` pour distincts, et `tcp 587` vers « toute adresse » se serait posée deux fois. Le service va
 plus loin : une règle qu'une autre couvre déjà n'est pas écrite (« déjà ouverte », §78.7).
 
-**`spark.egress_filtered`** — INTEGER NOT NULL, défaut `1`. La migration l'ajoute à `1`, puis pose `0` sur toutes les
-lignes déjà là : **un Spark existant reste non filtré** jusqu'au geste de son propriétaire, et un Spark créé ensuite
-naît filtré (§78.5 bis, arbitrage 4 du §78.3). Une récupération depuis une fiche d'avant la sortie pose `0` (§78.15).
+**`spark.egress_filtered`** — INTEGER NOT NULL, défaut `1`. La migration 032 l'ajoute à `1`, puis pose `0` sur toutes
+les lignes déjà là ; la migration **033** (`033_sortie_parc`, SPK-202) les passe toutes à `1` : **le parc existant est
+filtré**, et `sparkd` attache les ACL au démarrage (§78.5 bis, arbitrage 4 du §78.3). Le retour arrière de la 033 ne
+défait rien, et c'est voulu : il ne sait pas quels Sparks étaient non filtrés avant. Une récupération depuis une fiche
+d'avant la sortie pose `0` (§78.15).
 
 Les règles du Spark voyagent dans la fiche de sauvegarde (§67.2, `TABLES_DE_LA_FICHE`) ; le socle, non.
 
