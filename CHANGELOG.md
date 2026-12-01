@@ -16,6 +16,13 @@
 - **Une copie récupérée (`<nom>-recupere`) ne démarrait pas : son `raw.lxc` portait les chemins de cgroup de l'original.** La récupération les réécrit sous le nom de la copie et garde les autres lignes (dont `cpu.max`) ; trouvé sur la machine virtuelle d'épreuve, prouvé là aussi (la copie démarre à côté de l'original en marche) ; `tests/test_cgroup_rebaser.py`.
 
 ### Ajouté
+- **SPK-201 — l'alerte d'une analyse de sécurité, à la transition seulement** (`docs/DAT.md` §79.9). Un fil de sparkd lit chaque nouveau rapport, l'inscrit au journal (`forge.scan_result`) et n'alerte hors bande qu'aux changements :
+  - une détection absente du rapport précédent du même type (`forge.scan_detection`) ;
+  - le retour au propre (`forge.scan_clean`) ;
+  - l'entrée en échec (`forge.scan_failed`) ;
+  - des signatures de plus de 3 jours, une fois par base (`forge.scan_stale`).
+
+  Le message ne porte jamais un chemin de fichier. Après un redémarrage, le fil reprend au dernier rapport lu, sans réalerter. Le briefing d'un Spark dit que l'antivirus de la Forge lit son disque, en lecture seule.
 - **SPK-199 — l'onglet « Sécurité » de la Forge** (`docs/DAT.md` §79.7). Il montre :
   - la dernière analyse, en mot et en pastille : rien à signaler, détection ou échec ;
   - l'âge des signatures de l'antivirus, et les prochaines échéances des deux minuteurs ;

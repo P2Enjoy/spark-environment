@@ -16764,3 +16764,21 @@ et sortants, conservé pour analyse ; une réponse progressive (lent, ban tempor
 **Conséquences.** DAT §80, lot 12 (SPK-204 à SPK-209, la plage laissée par la session du lot 10, qui a réservé
 SPK-202 et SPK-203). La sortie restreinte réutilise le filtre du lot 10 et se coordonne avec lui. Huit décisions du
 rédacteur restent à confirmer (§80.12) ; aucun code avant.
+
+**SPK-201, l'alerte d'une analyse : codée sans table ni fichier de plus (2026-12-01).**
+
+**Problème.** Le fil doit savoir ce qu'il a déjà lu, sans quoi un redémarrage de sparkd réalerterait.
+
+**Solutions envisagées** : une table (donc la migration 034), un fichier d'état dans `/var/lib/sparkd`, ou le journal.
+
+**Décision : le journal.** Il porte déjà chaque rapport lu (`forge.scan_result`, avec son identifiant). Les
+identifiants commencent par leur date et se trient donc comme elle. Pour les signatures, la ligne `forge.scan_stale`
+garde la date de la base signalée.
+
+**Vérifications.**
+
+- **Les preuves passent du premier coup**, ce qui ne prouve rien seul. J'ai donc cassé la comparaison des détections
+  (« tout est nouveau ») : deux preuves rougissent, puis repassent une fois le code rétabli.
+- **La preuve de la liste fermée des alertes a rougi** (`test_sauvegarde_alertes`), comme elle le doit : je venais
+  d'ouvrir la liste. Elle est mise à jour, et le DAT §47.2 nomme maintenant toutes les exceptions du runtime en un
+  seul endroit. C'est la session du lot 10 qui l'a vue la première.

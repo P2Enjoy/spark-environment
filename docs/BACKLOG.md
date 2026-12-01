@@ -11431,7 +11431,7 @@ Ordre interne : SPK-198, puis SPK-199, puis SPK-200 et SPK-201.
   - l'audit signé, demande puis issue.
 - DoD : §79.11, dont l'E2E sur le fichier EICAR, déplacé puis restauré à l'identique.
 
-### [ ] SPK-201 · L'alerte d'une analyse : une transition, pas un relevé
+### [~] SPK-201 · L'alerte d'une analyse : une transition, pas un relevé
 
 - Spécification : `docs/DAT.md` **§79.9**, §79.10 · §47.2, §47.4, §47.5 · §75.7 (le patron) · §44.12 (le
   briefing).
@@ -11443,6 +11443,13 @@ Ordre interne : SPK-198, puis SPK-199, puis SPK-200 et SPK-201.
   - les quatre alertes de transition, sans chemin de fichier d'un Spark ;
   - la phrase du briefing, et son test.
 - DoD : §79.11, dont l'alerte reçue par un vrai récepteur, puis l'absence de nouvelle alerte au rapport suivant.
+- **Codé le 2026-12-01.**
+  - **sparkd** : le fil `sparkd-analyses` (`veilleur_analyses.py`) ; les quatre transitions dans
+    `notification.ACTIONS` et `RUNTIME_NOTIFIABLES`, et nommées au DAT §47.2 ; la phrase du briefing.
+  - **Unitaires** : 7 preuves du veilleur, sur de vrais rapports et le vrai registre (une contre-épreuve, la
+    comparaison cassée, les fait bien rougir), la liste fermée des alertes, le briefing dans ses deux présentations.
+- **Reste** : l'alerte reçue par un vrai récepteur sur la machine du banc (le patron de `spk138-lot1-alerte-gel`),
+  puis l'absence de réalerte. SPK-62 est encore `[~]`.
 
 ## Lot 12 — Détecter les intrusions et y répondre par degrés
 

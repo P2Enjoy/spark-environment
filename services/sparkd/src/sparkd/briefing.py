@@ -646,6 +646,10 @@ def _lignes_surveillance(model: dict[str, Any], niveau: str = "##") -> list[str]
         f"- les sondes **standard** — {', '.join(f'`{n}`' for n in h['standard'])} — sont posées par le "
         "**propriétaire**, d'un geste, depuis l'onglet Santé : **inutile de les proposer**. Une sonde du même "
         "nom qui existe déjà n'est jamais remplacée.",
+        # SPK-201 · DAT §79.10 : une DÉFINITION, jamais un état — ce que la Forge fait du disque.
+        "- **l'antivirus de la Forge lit le disque de ce Spark** une fois par semaine, depuis la Forge et en "
+        "**lecture seule** : rien n'est installé dans la cellule. Un fichier détecté est **signalé au propriétaire** ; "
+        "il n'est ni déplacé ni supprimé d'office.",
     ])
     return lignes
 

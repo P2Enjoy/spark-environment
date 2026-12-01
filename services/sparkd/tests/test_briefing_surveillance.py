@@ -4,6 +4,8 @@
           la section « 7 bis » du dossier, la réécriture après chaque geste), §44.4 (un état se commande, il ne
           se copie pas), §44.6 (un fait, jamais une autorisation), §44.3 (rien du canal d'alerte), §75
           (les limites viennent des constantes du service), §74 (le SLA)
+@verifies docs/BACKLOG.md#SPK-201 · docs/DAT.md §79.10 (le briefing dit que l'antivirus de la Forge lit le disque,
+          en lecture seule, et qu'un fichier détecté est signalé sans être touché : une définition, pas un état)
 
 Ce que ces preuves gardent : un agent qui entre dans une cellule lit un briefing qui **nomme** la surveillance
 déjà posée et ce qu'une sonde a le droit de faire — et qui ne ment pas : aucun état, qui périmerait avant
@@ -325,3 +327,14 @@ def test_le_briefing_et_le_dossier_nomment_la_sauvegarde_externe_et_ses_limites(
         assert "saine" in texte and "est à jour, en retard ou jamais sauvegardé" in texte
         for etat in ("a_finaliser", "degradee", "non_configuree"):
             assert etat not in texte, "aucun état de destination : il se commande, il ne se copie pas"
+
+
+@pytest.mark.parametrize("presentation", ["briefing", "dossier"])
+def test_le_briefing_dit_que_la_forge_analyse_le_disque_en_lecture_seule(presentation):
+    texte = _bloc(_textes(_modele())[presentation])
+    assert "l'antivirus de la Forge lit le disque de ce Spark" in texte
+    assert "lecture seule" in texte and "rien n'est installé dans la cellule" in texte
+    assert "ni déplacé ni supprimé d'office" in texte
+    # Une définition, jamais un état : ni date d'analyse, ni résultat, ni chemin.
+    for etat in ("rien à signaler", "détection", "Dernière analyse"):
+        assert etat not in texte, etat

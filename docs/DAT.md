@@ -12795,6 +12795,12 @@ le renommerait.
   les notifier noierait les neuf lignes ci-dessus sous des dizaines d'autres.
   Un canal qui crie tout le temps n'est plus lu, et c'est la panne la plus
   probable de ce dispositif ;
+  **sauf les transitions nommées**, une par changement d'état et jamais une par
+  relevé : `health.down` et `health.up` (§75.7), `backup.degraded` et
+  `backup.healed` (§67.9), `forge.scan_detection`, `forge.scan_clean`,
+  `forge.scan_failed` et `forge.scan_stale` (§79.9). La liste est fermée
+  (`RUNTIME_NOTIFIABLES`) ; `forge.scan_result`, la ligne de chaque rapport,
+  n'y est pas ;
 - **les gestes de construction** — `spark.create`, `snapshot.create`,
   `ingress.declare`, `port.publish`, `image.add`. Ils ne détruisent rien et ne
   donnent aucun accès ;
@@ -20149,6 +20155,12 @@ l'analyseur n'a pas de réseau. Le fil inscrit `forge.scan_result` au journal po
 - `forge.scan_failed` : une analyse en `echec` suit une analyse qui ne l'était pas.
 - `forge.scan_stale` : les signatures passent l'âge de 3 jours.
 
+**Le fil n'a pas d'état propre** : ce qu'il a déjà lu se relit au journal. La dernière ligne `forge.scan_result`
+nomme le dernier rapport traité, et un redémarrage de sparkd reprend après lui, sans réalerter. Pour les signatures,
+la dernière ligne `forge.scan_stale` porte la date de la base qu'elle signalait : une même base périmée n'alerte
+qu'une fois, et une base remise à jour puis périmée de nouveau réalerte. Les rapports se comparent **à leur type** :
+une analyse rapide, qui ne lance pas ClamAV, ne « rétablit » pas une détection de la complète.
+
 **Le message** porte la Forge, le type d'analyse, le nombre de détections, les cibles (`forge`, `spark:<nom>`) et les
 signatures. **Jamais un chemin de fichier d'un Spark** : il dit ce que contient le disque d'un locataire (§47.4).
 Les quatre actions entrent dans la liste fermée du §47.2, avec l'exception nommée pour la classe `runtime`. Un canal
@@ -20157,9 +20169,10 @@ absent ou injoignable ne fait jamais échouer la lecture d'un rapport (§47.5).
 ### 79.10 Ce que le briefing d'un Spark en dit
 
 Le briefing (§44, au §44.12 qui dit déjà la surveillance) gagne une phrase : le disque du Spark est analysé chaque semaine par
-l'antivirus de la Forge, depuis l'extérieur et en lecture seule. Un fichier détecté peut être mis en quarantaine par
-l'exploitant, qui peut aussi le restaurer. C'est une définition, pas un état (CLAUDE.md §5). Un test prouve que le
-texte rendu la porte.
+l'antivirus de la Forge, depuis la Forge et en lecture seule, sans rien installer dans la cellule ; un fichier détecté
+est signalé au propriétaire, sans être déplacé ni supprimé d'office. C'est une définition, pas un état (CLAUDE.md §5).
+Un test prouve que les deux présentations (briefing et dossier) la portent. La quarantaine et sa restauration
+rejoindront cette phrase avec SPK-200, pas avant : le briefing ne décrit que ce qui existe.
 
 ### 79.11 Vérification
 

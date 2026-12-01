@@ -82,6 +82,13 @@ ACTIONS = frozenset({
     # `RUNTIME_NOTIFIABLES`, comme celle des sondes de santé.
     "backup.degraded",    # la destination ne répond plus comme attendu (et son rappel de 24 h)
     "backup.healed",      # la destination est rétablie
+    # SPK-201 · §79.9 : les analyses de sécurité de la Forge ont CHANGÉ D'ÉTAT. Une action par transition —
+    # jamais une par rapport (`forge.scan_result`, la ligne de chaque rapport, n'y est pas). Lignes du RUNTIME,
+    # comme les sondes : leur exception est nommée dans `RUNTIME_NOTIFIABLES`.
+    "forge.scan_detection",  # une détection absente du rapport précédent du même type
+    "forge.scan_clean",      # plus aucune détection, après un rapport qui en avait
+    "forge.scan_failed",     # une analyse en échec, après une qui ne l'était pas
+    "forge.scan_stale",      # les signatures de l'antivirus passent l'âge de 3 jours
 })
 
 #: SPK-184 · docs/DAT.md §75.7 : les SEULES actions du runtime qui notifient. Un
@@ -91,7 +98,11 @@ ACTIONS = frozenset({
 RUNTIME_NOTIFIABLES = frozenset({"health.down", "health.up",
                                  # SPK-163 · §67.9 : « ici la notification ne DÉTECTE pas un geste, elle INFORME d'une panne qui peut
                                  # durer des jours » — la différence avec le reste du §47 est dite, et l'exception est nommée.
-                                 "backup.degraded", "backup.healed"})
+                                 "backup.degraded", "backup.healed",
+                                 # SPK-201 · §79.9 : une détection, un retour au propre, un échec, des
+                                 # signatures périmées — l'exploitant ne regarde pas l'onglet chaque nuit.
+                                 "forge.scan_detection", "forge.scan_clean", "forge.scan_failed",
+                                 "forge.scan_stale"})
 
 #: Les actions dont un REFUS mérite l'alerte. La règle générale les écarte —
 #: « rien n'a eu lieu » —, et cette exception doit rester une liste, pas une

@@ -44,9 +44,12 @@ def test_la_liste_fermee_des_alertes_est_exactement_celle_du_dat():
     attendues = {"spark.delete", "spark.unprotect", "snapshot.delete", "snapshot.restore", "sshkey.revoke", "sshkey.grant",
                  "port.withdraw", "ingress.withdraw", "spark.rescue_exec", "forge.shell_refused", "health.down", "health.up",
                  "backup.configure", "backup.disable", "backup.key_reveal", "backup.degraded", "backup.healed",
-                 "backup.purge", "backup.recover", "backup.read_key"}
+                 "backup.purge", "backup.recover", "backup.read_key",
+                 # SPK-201 · DAT §79.9 : les quatre transitions des analyses de sécurité.
+                 "forge.scan_detection", "forge.scan_clean", "forge.scan_failed", "forge.scan_stale"}
     assert set(notification.ACTIONS) == attendues
-    assert {"health.down", "health.up", "backup.degraded", "backup.healed"} == set(notification.RUNTIME_NOTIFIABLES), (
+    assert {"health.down", "health.up", "backup.degraded", "backup.healed", "forge.scan_detection", "forge.scan_clean",
+            "forge.scan_failed", "forge.scan_stale"} == set(notification.RUNTIME_NOTIFIABLES), (
         "les seules lignes du RUNTIME qui notifient : une liste, pas une condition")
 
 

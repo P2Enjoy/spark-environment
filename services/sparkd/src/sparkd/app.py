@@ -68,6 +68,7 @@ from . import isolation as isolation_service
 from . import sortie as sortie_service
 from . import systeme as systeme_service
 from . import analyses as analyses_service
+from . import veilleur_analyses as veilleur_analyses_service
 from .analyse import TYPES as analyse_types
 from . import reseaux as reseaux_service
 from . import projets as projets_service
@@ -167,6 +168,10 @@ def create_app(config: Config) -> FastAPI:
         sante = application.state.sante
         if not sante.is_alive():
             sante.start()
+        # SPK-201 · docs/DAT.md §79.9 : chaque rapport d'analyse au journal, une alerte aux transitions.
+        veilleur_analyses = application.state.veilleur_analyses
+        if not veilleur_analyses.is_alive():
+            veilleur_analyses.start()
         # SPK-161 · docs/DAT.md §67.6 : la sonde horaire de la destination de sauvegarde externe.
         sonde_sauvegarde = application.state.sonde_sauvegarde
         if not sonde_sauvegarde.is_alive():
@@ -183,6 +188,7 @@ def create_app(config: Config) -> FastAPI:
             veilleur.arreter()
             planificateur.arreter()
             sante.arreter()
+            veilleur_analyses.arreter()
             sonde_sauvegarde.arreter()
 
     app = FastAPI(
@@ -338,6 +344,11 @@ def create_app(config: Config) -> FastAPI:
         incus=app.state.incus,
         sondes=app.state.sondes,
     )
+
+    # SPK-201 · docs/DAT.md §79.9 : le veilleur des rapports d'analyse. Il ouvre SA connexion ; il n'a
+    # pas d'état propre : ce qu'il a déjà lu se relit au journal.
+    app.state.veilleur_analyses = veilleur_analyses_service.VeilleurAnalyses(
+        ouvrir=lambda: connect(config.database))
 
     # SPK-161 · docs/DAT.md §67.6 : la sonde de la destination S3. Elle ouvre SA connexion, et la clé de
     # la Forge ne se charge qu'à l'échéance d'une destination configurée (la charger la crée).
