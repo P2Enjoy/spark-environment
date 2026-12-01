@@ -416,3 +416,23 @@ def test_les_sparks_du_seed_naissent_filtres_et_crm_production_porte_deux_sortie
     assert all(r["origin"] == "console" and r["label"] for r in etat["rules"])
     spark_id = client.get("/v1/sparks/crm-production").json()["id"]
     assert len(client.app.state.incus.acls[f"spark-sortie-{spark_id}"]["egress"]) == 2
+
+
+def test_une_proposition_de_sorties_attend_avec_ses_trois_cas(seede):
+    """SPK-194, SPK-195 · §78.7 : sans elle, la facette « Sortie » ne montrerait jamais sa bannière ni sa relecture.
+
+    Trois lignes : une NOUVELLE (elle ouvrira quelque chose), une que le socle de la Forge ouvre DÉJÀ, une REFUSÉE (une adresse du réseau privé de la Forge). Les lire ne les consomme pas (§55.5).
+
+    @verifies docs/BACKLOG.md#SPK-195 · docs/DAT.md §78.7, §78.9 · docs/DESIGN_SYSTEM_APP.md SPK-DS-60 · CLAUDE.md §8 (le seed démontre chaque fonctionnalité livrée)
+    """
+    def vue():
+        return next(x for x in seede.get("/v1/sparks/boutique/suggestions").json()["suggestions"] if x["kind"] == "firewall")
+
+    proposee = vue()
+    assert proposee["present"], "la proposition de sorties de « boutique » devrait attendre"
+    lignes = [l for l in proposee["body"].splitlines() if l and not l.startswith("#")]
+    assert lignes == ["tcp 465", "tcp 443", "tcp 80 10.77.0.20"], lignes
+    assert vue()["present"], "la lire l'a consommée : §55.5 violé"
+    # « tcp 443 » est déjà ouvert par le socle : la ligne est une démonstration, pas une règle propre de « boutique ».
+    regles = seede.get("/v1/sparks/boutique/egress").json()
+    assert all(r.get("ports") != "465" for r in regles["rules"]), "la ligne nouvelle ne doit pas être déjà une règle : elle attend"

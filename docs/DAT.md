@@ -4105,6 +4105,7 @@ les refus non éprouvés — précisément ceux où les défauts se logent.
 | Instantanés, dont un ancien et un plus récent | le refus de restauration du §19.1 |
 | Journal d'audit couvrant `ok`, `denied`, `error` | les trois résultats du §21 |
 | Projets « Client Martin », « Données », « Archives » (SPK-116) | un onglet par projet, un Spark dans deux projets (`postgres-dedie`), un Spark protégé rangé (`analytics`), un projet vide (§61.4) |
+| `crm-production` avec deux sorties propres (une large, une bornée à une adresse) et `boutique` avec une proposition de sorties en attente — une ligne nouvelle, une déjà ouverte par le socle, une refusée (SPK-193, SPK-195, §78.7) | la facette « Sortie » : la liste des sorties du Spark, la bannière des propositions, leur relecture ligne par ligne et le refus nommé |
 | `crm-production` relancée **hors du produit**, reprise par le vrai veilleur (SPK-133) | la ligne *automatique* `spark.cell_started` au journal, et `/run/spark/secrets` reposé (§43.5.3) |
 
 ### 28.6 Reproductible veut dire : rejouable à l'identique

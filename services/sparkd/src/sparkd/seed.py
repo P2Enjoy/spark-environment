@@ -592,6 +592,16 @@ def populate(client: TestClient, incus, caddy, sondes) -> dict[str, int]:
          "\n"
          "# Jeton du service de cartes, à demander au fournisseur.\n"
          "MAPS_TOKEN=\n"),
+        # SPK-194, SPK-195 · §78.7 : une proposition de SORTIES, avec ses trois cas — une ligne NOUVELLE (elle ouvrira quelque chose), une ligne que le socle de la Forge ouvre DÉJÀ
+        # (rien n'y sera écrit : l'écran le dit), et une ligne REFUSÉE par le serveur (une adresse du réseau privé de la Forge : elle bloque « Ajouter » tant qu'elle est retenue, et
+        # reste dans la cellule pour son auteur). Sans elles, la facette « Sortie » ne montrerait jamais sa bannière, sa relecture, ni un refus nommé ligne par ligne.
+        ("boutique", "firewall",
+         "# Relais d'envoi des courriels de commande.\n"
+         "tcp 465\n"
+         "# HTTPS : déjà ouvert par le socle de la Forge.\n"
+         "tcp 443\n"
+         "# Un service du réseau privé de la Forge : refusé.\n"
+         "tcp 80 10.77.0.20\n"),
         # SPK-185 · §75.9 : une proposition de SONDES, avec ses trois cas — une page
         # publique (valide), un SCRIPT, qui se montre avec sa commande exacte avant
         # d'être accepté, et un domaine qui n'est PAS une route du Spark, que le serveur
@@ -908,6 +918,13 @@ def verify(client: TestClient) -> None:
     encore = client.get("/v1/sparks/crm-production/suggestions").json()
     if {s["kind"] for s in encore["suggestions"] if s["present"]} != en_attente:
         raise SeedError("consulter une proposition l'a consommée : §55.5 violé")
+
+    # SPK-194, SPK-195 · §78.7 : la proposition de SORTIES de « boutique » attend, avec ses trois lignes (une nouvelle, une déjà ouverte par le socle, une refusée).
+    sorties_boutique = next(
+        s for s in client.get("/v1/sparks/boutique/suggestions").json()["suggestions"]
+        if s["kind"] == "firewall")
+    if not sorties_boutique["present"] or "tcp 465" not in sorties_boutique["body"]:
+        raise SeedError("la proposition de sorties de « boutique » devrait attendre, avec « tcp 465 »")
 
     # SPK-112 · §55.9.2, §18.3 quater : la proposition de routes attend, et une
     # de ses lignes demande `clair` ; une route en clair existe hors d'un Spark

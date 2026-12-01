@@ -11290,7 +11290,7 @@ Ordre : SPK-193, SPK-194, SPK-195, SPK-202, puis le déploiement (OP-63) et SPK-
   s'ouvrent, aucune erreur du navigateur) et `spk195-sortie` (21 verdicts sur Incus réel : le Spark qui existait est filtré sans geste à la mise à jour, la facette dit « Filtrée » et « Tout le
   reste est refusé », la sortie déjà ouverte par le socle désactive l'engagement, ajouter et retirer passent par la modale et la confirmation, la proposition se relit avec la ligne refusée
   nommée, la sortie acceptée passe réellement dans la cellule) ; captures `spk195-*` observées à 1440 et 390 px ; suite console 2205 verts. Une course de l'épreuve corrigée : le focus de
-  l'issue se lit après le rechargement du détail, pas à l'instant où le texte paraît. **Reste** : le seed (une règle propre et une proposition en attente), le déploiement (OP-63).
+  l'issue se lit après le rechargement du détail, pas à l'instant où le texte paraît. **Seed fait le 2026-12-01** : `crm-production` porte deux sorties propres (SPK-193), `boutique` une proposition de sorties en attente avec ses trois cas — une ligne nouvelle (`tcp 465`), une déjà ouverte par le socle (`tcp 443`), une refusée (`tcp 80 10.77.0.20`, une adresse du réseau privé de la Forge) ; `verify()` du seed et `test_une_proposition_de_sorties_attend_avec_ses_trois_cas` la constatent (la lire ne la consomme pas). **Reste** : le déploiement (OP-63).
 
 ### [ ] SPK-202 · Le parc existant filtré au déploiement : la migration 033 et la réconciliation au démarrage
 
