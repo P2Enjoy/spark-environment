@@ -2504,6 +2504,18 @@ les autres un bouton compact **Ouvrir**, dont le nom accessible nomme le rapport
 **Accessibilité.** Tout au clavier ; les états portent leur mot ; les tables défilent dans leur conteneur et le disent
 (§8.1). **Responsive** : à 390 px, aucun défilement horizontal de la page.
 
+**Écarts vus en capture le 2026-12-01 (machine du banc, `spk199-securite`) et corrigés** :
+
+- « Les 1 derniers rapports » est devenu « Le seul rapport gardé par la Forge » ;
+- un âge de signatures sous un jour se dit en heures (« moins d'une heure », « 5 h »), et non « 0,02 jour » ;
+- « Analyse lancée : son avancement s'affiche ici » restait affiché sous le rapport arrivé : le compte rendu
+  s'efface quand le rapport de l'analyse arrive ;
+- les faux positifs reconnus se collaient l'un à l'autre : une liste `.constats`, la preuve sous sa ligne, un filet
+  entre deux ;
+- à 390 px, le chemin se coupait caractère par caractère : `.cellule-repliee` reçoit une largeur minimale de
+  24 caractères (le tableau défile, et le dit) ;
+- à 390 px, une date de l'historique tenait sur trois lignes : `.cellule-date` ne se coupe pas.
+
 ### SPK-DS-E01 · Pas de Tailwind
 
 **Date** : 2026-08-19

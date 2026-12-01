@@ -59,6 +59,19 @@ function duree(debut, fin) {
   return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`;
 }
 
+/**
+ * Un âge en clair : « moins d'une heure », « 5 h », « 4,2 jours ». Sous un jour, en heures — « 0,02 jour » ne
+ * se lit pas (vu en capture le 2026-12-01).
+ */
+export function ageEnClair(jours) {
+  if (jours < 1) {
+    const heures = Math.floor(jours * 24);
+    return heures < 1 ? 'moins d’une heure' : `${heures} h`;
+  }
+  const arrondi = Math.round(jours * 10) / 10;
+  return `${String(arrondi).replace('.', ',')} jour${arrondi >= 2 ? 's' : ''}`;
+}
+
 function entete() {
   return `<header class="entete-entite">
   <div class="entete-entite__identite"><h1>Sécurité</h1></div>
@@ -85,7 +98,7 @@ function renderSignatures(sig) {
   const version = sig.signatures ? `base <span class="technique">${echapper(sig.signatures)}</span>` : 'base inconnue';
   const age = sig.age_jours === null || sig.age_jours === undefined
     ? 'date de mise à jour inconnue'
-    : `mises à jour il y a ${echapper(String(sig.age_jours).replace('.', ','))} jour${sig.age_jours >= 2 ? 's' : ''}`;
+    : `mises à jour il y a ${echapper(ageEnClair(sig.age_jours))}`;
   return `${sig.perimees ? `${badge('accent', 'périmées')} ` : ''}${version}, ${age}`;
 }
 
@@ -180,8 +193,8 @@ function renderReplis(r) {
   <h3 id="titre-constats">Constats reconnus et informations</h3>
   ${nReconnus ? `<details><summary>${pluriel(nReconnus, 'faux positif connu, reconnu sur preuve',
     'faux positifs connus, reconnus sur preuve')}</summary>
-    ${liste(reconnus, (c) => `<li><span class="technique">${echapper(c.ligne)}</span><br>
-      <span class="note">Preuve : ${echapper(c.preuve)}</span></li>`)}</details>`
+    <ul class="constats">${reconnus.map((c) => `<li><span class="technique">${echapper(c.ligne)}</span>
+      <span class="note">Preuve : ${echapper(c.preuve)}</span></li>`).join('')}</ul></details>`
     : '<p class="note">Aucun faux positif connu dans ce rapport.</p>'}
   ${nInfos ? `<details><summary>${pluriel(nInfos, 'information', 'informations')}</summary>
     ${liste(infos, (c) => `<li>${outil(c.outil)} — ${echapper(c.motif)}${c.chemin
@@ -243,18 +256,19 @@ function renderHistorique(ui) {
   const rapports = ui.donnees.rapports ?? [];
   if (!rapports.length) return '';
   const lignes = rapports.map((r) => `<tr${r.id === ui.rapportId ? ' aria-current="true"' : ''}>
-      <td class="technique">${echapper(date(r.fin ?? r.debut))}</td>
+      <td class="technique cellule-date">${echapper(date(r.fin ?? r.debut))}</td>
       <td>${echapper(libelleType(r.type))}</td>
       <td>${r.declenchement === 'console' ? 'console' : 'minuteur'}</td>
       <td>${statut(r.statut)}</td>
       <td class="aligne-droite">${echapper(r.nombres?.detections ?? 0)}</td>
-      <td>${r.id === ui.rapportId ? '<span class="note">ouvert</span>'
+      <td class="cellule-action">${r.id === ui.rapportId ? '<span class="note">ouvert</span>'
         : `<button type="button" class="bouton bouton--compact" data-action="ouvrir-rapport" data-rapport="${
           echapper(r.id)}" aria-label="Ouvrir le rapport ${echapper(libelleType(r.type))} du ${echapper(date(r.fin ?? r.debut))}">Ouvrir</button>`}</td>
     </tr>`).join('');
   return `<section class="carte bloc" aria-labelledby="titre-historique">
   <h2 id="titre-historique">Historique</h2>
-  <p class="note">Les ${rapports.length} derniers rapports gardés par la Forge.</p>
+  <p class="note">${rapports.length === 1 ? 'Le seul rapport gardé par la Forge.'
+    : `Les ${rapports.length} derniers rapports gardés par la Forge.`}</p>
   <div class="tableau-enveloppe">
     <p class="tableau-indice">Le tableau défile horizontalement.</p>
     <table>

@@ -72,7 +72,7 @@ test('détection : les détections d’abord, cible et chemin relatifs à la cel
 
 test('les reconnus et les informations sont repliés, chaque reconnu avec sa preuve', () => {
   const html = pret({});
-  assert.match(html, /<details><summary>8 faux positifs connus, reconnus sur preuve<\/summary>/);
+  assert.match(html, /<details><summary>8 faux positifs connus, reconnus sur preuve<\/summary>\s*<ul class="constats">/);
   assert.match(html, /Preuve : \/usr\/bin\/date -&gt; .*rust-coreutils/);
   assert.match(html, /Aucune information dans ce rapport/);
 });
@@ -116,6 +116,8 @@ test('des signatures périmées et un minuteur inactif se disent en accent', () 
     minuteurs: [{ ...MINUTEURS[0], actif: false }, { ...MINUTEURS[1], installe: false }] });
   assert.match(html, /badge--accent[^]*périmées/);
   assert.match(html, /il y a 4,2 jours/);
+  assert.match(pret({ signatures: { ...SIGNATURES, age_jours: 0.02 } }), /il y a moins d’une heure/);
+  assert.match(pret({ signatures: { ...SIGNATURES, age_jours: 0.5 } }), /il y a 12 h/);
   assert.match(html, /minuteur inactif/);
   assert.match(html, /minuteur absent/);
   assert.match(pret({ signatures: { installe: false } }), /ClamAV n’est pas installé/);
@@ -137,6 +139,9 @@ test('l’historique : chaque rapport s’ouvre, l’ouvert le dit, et le bouton
   assert.match(html, /aria-current="true"[^]*<span class="note">ouvert<\/span>/);
   assert.match(html, /data-rapport="20261130T033000Z-rapide" aria-label="Ouvrir le rapport rapide du 2026-11-30 03:31 UTC"/);
   assert.match(html, /<td>minuteur<\/td>/);
+  assert.match(html, /Les 2 derniers rapports gardés/);
+  assert.match(pret({}), /Le seul rapport gardé par la Forge/, 'jamais « Les 1 derniers rapports »');
+  assert.match(html, /class="technique cellule-date"/);
 });
 
 test('un rapport en lecture ou illisible se dit, sans faire disparaître l’état des analyses', () => {

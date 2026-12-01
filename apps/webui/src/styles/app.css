@@ -1753,4 +1753,12 @@ textarea.controle { resize: vertical; }
    de fichier est un jeton unique et long : il se replie, il ne défile pas (SPK-DS-15). */
 .rapport__partie { margin-top: var(--space-6); padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
 .rapport__partie h3 { margin: 0 0 var(--space-2); }
-.cellule-repliee { overflow-wrap: anywhere; }
+.cellule-repliee { overflow-wrap: anywhere; min-width: 24ch; }
+/* Une date ne se coupe pas (vu à 390 px le 2026-12-01 : « 2026- / 12-01 / 18:22 / UTC »). */
+.cellule-date { white-space: nowrap; }
+/* Un faux positif reconnu : sa ligne, puis sa preuve dessous ; un filet entre deux constats. */
+.constats { margin: var(--space-2) 0 0; padding: 0; list-style: none; }
+.constats li { padding: var(--space-2) 0; border-top: 1px solid var(--color-border); }
+.constats li:first-child { border-top: 0; }
+.constats .note { display: block; margin-top: var(--space-1); overflow-wrap: anywhere; }
+.constats .technique { overflow-wrap: anywhere; }

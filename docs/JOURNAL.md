@@ -16788,3 +16788,22 @@ décisions du §80.12 et tranché la levée d'une restriction sur un Spark prot�
 autorise le déploiement d'OP-64 sur `spark-experiment`. L'ordre : SPK-200, puis le lot 12.
 
 **Lot 10, trois réponses du responsable (2026-12-01).** (1) Lot 12 : une sortie restreinte après une alerte ne se lève pas sur un Spark protégé (`423`, la protection se lève d'abord). Consigné par la session du lot 12 au DAT §80.12. (2) Le déploiement d'OP-63 commence par **spark-experiment** : déploiement, rétablissement des sorties et vérification de ses Sparks, puis spark-010. (3) L'incompatibilité constatée sur le banc entre la console actuelle et un `sparkd` plus ancien s'investigue maintenant : SPK-210, au backlog, avec ce qui est établi et ce qui ne l'est pas.
+
+**SPK-199, l'épreuve visuelle sur le banc : 27 verdicts sur 27, et six défauts vus à l'œil (2026-12-01).**
+
+**Le parcours, vert, depuis l'accueil :**
+
+- *Analyse rapide* au clavier : l'onglet suit l'analyse et affiche « rien à signaler » ;
+- le fichier EICAR posé dans `temoin`, puis *Analyse complète* à la souris : les gestes sont désactivés avec leur
+  raison, et une requête directe est refusée en `409` ;
+- la détection est affichée, attribuée au Spark ; un ancien rapport s'ouvre au clavier ;
+- le journal porte les deux `forge.scan`, signés.
+
+**Les captures ont montré ce que les verdicts ne voyaient pas** : « Les 1 derniers rapports », « il y a 0,02 jour »,
+un compte rendu « lancée » périmé sous le rapport arrivé, des faux positifs collés l'un à l'autre, et, à 390 px, un
+chemin coupé caractère par caractère et des dates sur trois lignes. Les six sont corrigés, avec leurs preuves de
+composant (SPK-DS-61). L'épreuve est à rejouer pour les voir corrigés.
+
+**spark-experiment** : le responsable préfère ne rien déployer pour l'instant. La Forge exécute sparkd du 21 novembre
+(migration 24) : jouer OP-64 depuis `main` jouerait aussi 76 commits et les migrations 025 à 033 (OP-56 à OP-63). Le
+déploiement groupé se préparera avec la session du lot 10, sur instruction.

@@ -6014,7 +6014,8 @@ function suivreSecurite(attente = 0) {
     if (!donnees || etat.securite !== ui) return suivreSecurite(attente);
     const fini = donnees.dernier?.id && donnees.dernier.id !== ui.donnees?.dernier?.id;
     Object.assign(ui, { donnees, luA: new Date().toISOString() });
-    if (fini) await lireRapport(donnees.dernier.id);
+    // Le compte rendu « lancée : son avancement s'affiche ici » périme avec l'arrivée du rapport (vu en capture).
+    if (fini) { ui.lancee = null; await lireRapport(donnees.dernier.id); }
     peindre();
     if (donnees.en_cours?.etat === 'en_cours') suivreSecurite();
     else if (!fini && attente > 0) suivreSecurite(attente - 1);
