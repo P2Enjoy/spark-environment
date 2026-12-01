@@ -20106,7 +20106,15 @@ extérieur (§37.4.6), `scan_type` bornée aux deux types.
 le paquet, pas en le déplaçant. Un constat de chkrootkit ne désigne pas un fichier à déplacer.
 
 **Par où passe le geste.** Par l'hôte console, en SSH, par un script fermé lu sur `stdin`, comme au §73.2. L'unité
-d'analyse ne peut écrire que ses rapports, et sparkd ne peut rien écrire du système.
+d'analyse ne peut écrire que ses rapports, et sparkd ne peut rien écrire du système. Le script lance
+`sudo -n /opt/sparkd/venv/bin/python -m sparkd.quarantaine mettre <rapport> <détection>` (ou `restaurer <id>`). Le
+travail est en Python, dans le paquet installé : il se prouve sur de vrais fichiers. Le module revalide ses deux
+arguments, et rend une ligne JSON et un code : 0 fait, 3 refus, 4 introuvable. L'hôte les traduit en `200`, `409`,
+`404`.
+
+**Le déplacement traverse des systèmes de fichiers** : le disque d'une cellule est un dataset ZFS, la quarantaine vit
+sur la racine. C'est donc une **copie vérifiée par son empreinte**, puis la suppression de l'original, jamais un
+`rename`. La copie est vérifiée **avant** d'être rendue illisible (mode `000`).
 
 **Mettre en quarantaine.** `POST /api/forge/analyses/quarantaine` avec `{"server", "rapport", "detection"}`. Les
 refus :
@@ -20135,8 +20143,11 @@ chemin, avec son propriétaire, son mode et sa date. Les refus :
 
 Aucune frappe n'est exigée : aucun des deux gestes ne détruit de données.
 
-**L'onglet** montre les fichiers en quarantaine (cible, chemin d'origine, signature, date, taille), chacun avec
-*Restaurer*. Journal : `forge.quarantine` et `forge.quarantine_restore`, **signés**. Chacune a deux lignes, la demande
+**L'onglet** montre les fichiers en quarantaine (cible, chemin d'origine, signature, date), chacun avec *Restaurer*.
+`GET /v1/forge/analyses` les rend (`quarantaine`), sans propriétaire, mode ni empreinte. Dans un rapport, chaque
+détection porte son état de quarantaine, **relu** à chaque lecture, jamais écrit dans le rapport. L'hôte vérifie
+d'abord dans sparkd que la détection existe, vient de ClamAV et n'est pas déjà en quarantaine ; ce n'est qu'une aide,
+puisque le module, sur la Forge, revérifie tout. Journal : `forge.quarantine` et `forge.quarantine_restore`, **signés**. Chacune a deux lignes, la demande
 puis l'issue, comme `system.upgrade` (§73.2). Les actions et la clé `path` entrent dans les listes fermées de ce que
 sparkd accepte d'un appelant extérieur (§37.4.6).
 
@@ -20171,8 +20182,8 @@ absent ou injoignable ne fait jamais échouer la lecture d'un rapport (§47.5).
 Le briefing (§44, au §44.12 qui dit déjà la surveillance) gagne une phrase : le disque du Spark est analysé chaque semaine par
 l'antivirus de la Forge, depuis la Forge et en lecture seule, sans rien installer dans la cellule ; un fichier détecté
 est signalé au propriétaire, sans être déplacé ni supprimé d'office. C'est une définition, pas un état (CLAUDE.md §5).
-Un test prouve que les deux présentations (briefing et dossier) la portent. La quarantaine et sa restauration
-rejoindront cette phrase avec SPK-200, pas avant : le briefing ne décrit que ce qui existe.
+Un test prouve que les deux présentations (briefing et dossier) la portent. Avec SPK-200, la phrase dit aussi que
+l'exploitant peut mettre un fichier détecté en quarantaine, et le restaurer à l'identique.
 
 ### 79.11 Vérification
 

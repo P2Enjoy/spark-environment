@@ -335,6 +335,8 @@ def test_le_briefing_dit_que_la_forge_analyse_le_disque_en_lecture_seule(present
     assert "l'antivirus de la Forge lit le disque de ce Spark" in texte
     assert "lecture seule" in texte and "rien n'est installé dans la cellule" in texte
     assert "ni déplacé ni supprimé d'office" in texte
+    # SPK-200 · §79.8 : la quarantaine existe, le briefing la nomme.
+    assert "mettre en quarantaine" in texte and "restaurer" in texte
     # Une définition, jamais un état : ni date d'analyse, ni résultat, ni chemin.
     for etat in ("rien à signaler", "détection", "Dernière analyse"):
         assert etat not in texte, etat

@@ -150,3 +150,48 @@ test('un rapport en lecture ou illisible se dit, sans faire disparaître l’ét
   assert.match(illisible, /Le rapport n’a pas pu être lu/);
   assert.match(illisible, /Dernière analyse/);
 });
+
+// --- SPK-200 · §79.8 : la quarantaine ------------------------------------------------------------------
+
+test('SPK-200 : une détection de ClamAV porte « Mettre en quarantaine », les autres rien à faire', () => {
+  const rapport = { ...RAPPORT, detections: [...RAPPORT.detections,
+    { id: 'd2', outil: 'chkrootkit', cible: 'forge', chemin: '/proc/9/stack', motif: 'processus disparu', quarantaine: null }] };
+  const html = pret({}, { rapport });
+  assert.match(html, /data-action="demander-quarantaine"\s+data-detection="d1"[^>]*aria-label="Mettre en quarantaine \/root\/spk198-eicar\.com"/);
+  assert.equal((html.match(/data-action="demander-quarantaine"/g) ?? []).length, 1, 'chkrootkit : sans objet');
+  assert.match(html, /sans objet/);
+});
+
+test('SPK-200 : la confirmation, dans le flux et sensible, nomme le fichier, sa cible, sa signature et la restauration', () => {
+  const html = pret({}, { confirmerQuarantaine: 'd1' });
+  assert.match(html, /class="confirmation confirmation--sensible"/);
+  assert.match(html, /Mettre en quarantaine <span class="technique">\/root\/spk198-eicar\.com<\/span> \?/);
+  assert.match(html, /le Spark temoin, signature <span class="technique">Eicar-Test-Signature/);
+  assert.match(html, /se <strong>restaure<\/strong> à l’identique/);
+  assert.doesNotMatch(html, /bouton--destructif/, 'rien n’est détruit (SPK-DS-09)');
+});
+
+test('SPK-200 : en quarantaine, la détection le dit, et la section liste le fichier avec « Restaurer »', () => {
+  const rapport = { ...RAPPORT, detections: [{ ...RAPPORT.detections[0], quarantaine: { id: 'q1', date: 'x' } }] };
+  const fiche = { id: `${RESUME.id}-d1`, cible: 'spark:temoin', chemin: '/root/spk198-eicar.com',
+                  signature: 'Eicar-Test-Signature', date: '2026-12-01T19:00:00+00:00' };
+  const html = pret({ quarantaine: [fiche] }, { rapport });
+  assert.match(html, /badge--neutral[^]*en quarantaine/);
+  assert.doesNotMatch(html, /data-action="demander-quarantaine"/);
+  assert.match(html, /Un fichier n’est touché que mis en quarantaine, par un geste/);
+  assert.match(html, /<h2 id="titre-quarantaine"[^>]*>Quarantaine<\/h2>/);
+  assert.match(html, /1 fichier mis de côté, illisible, jamais supprimé/);
+  assert.match(html, /aria-label="Restaurer \/root\/spk198-eicar\.com">Restaurer/);
+  const confirmer = pret({ quarantaine: [fiche] }, { rapport, confirmerRestauration: fiche.id });
+  assert.match(confirmer, /Restaurer <span class="technique">\/root\/spk198-eicar\.com<\/span> \?/);
+  assert.match(confirmer, /rien n’est écrasé/);
+  assert.doesNotMatch(pret({}), /titre-quarantaine/, 'rien en quarantaine : pas de section (§14.4)');
+});
+
+test('SPK-200 : l’issue d’un geste se dit en succès ou en refus, et prend le focus', () => {
+  assert.match(pret({}, { issueQuarantaine: { ok: true, message: 'Mis en quarantaine.' } }),
+               /class="succes" role="status" tabindex="-1" id="issue-quarantaine">Mis en quarantaine\./);
+  assert.match(pret({}, { issueQuarantaine: { ok: false, message: 'Le fichier a changé.' } }),
+               /class="refus" role="alert" tabindex="-1" id="issue-quarantaine">Le fichier a changé\./);
+  assert.match(pret({}, { confirmerQuarantaine: 'd1', gesteQuarantaine: true }), /Déplacement…/);
+});

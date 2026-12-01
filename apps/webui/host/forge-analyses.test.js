@@ -87,3 +87,34 @@ test('un OpenSSH qui ne démarre pas, ou ne répond pas, est une issue et non un
   assert.equal(delai.motif, 'transport');
   assert.match(delai.sortie, /une minute/);
 });
+
+// --- SPK-200 · §79.8 : la quarantaine ---------------------------------------------------------------------
+
+test('SPK-200 : les arguments de la quarantaine sont des identifiants, revalidés', async () => {
+  const { argumentsQuarantaine, QUARANTAINE_SCRIPT } = await import('./forge-analyses.js');
+  assert.deepEqual(argumentsQuarantaine('mettre', { rapport: '20261201T182200Z-complete', detection: 'd1' }),
+                   ['mettre', '20261201T182200Z-complete', 'd1']);
+  assert.deepEqual(argumentsQuarantaine('restaurer', { quarantaine: '20261201T182200Z-complete-d1' }),
+                   ['restaurer', '20261201T182200Z-complete-d1']);
+  for (const corps of [{ rapport: '../etc', detection: 'd1' }, { rapport: '20261201T182200Z-complete', detection: 'd1;rm' }]) {
+    assert.throws(() => argumentsQuarantaine('mettre', corps), (e) => e.status === 404);
+  }
+  assert.throws(() => argumentsQuarantaine('restaurer', { quarantaine: 'x' }), (e) => e.status === 404);
+  const dossier = mkdtempSync(join(tmpdir(), 'quarantaine-'));
+  writeFileSync(join(dossier, 'q.sh'), QUARANTAINE_SCRIPT);
+  execFileSync('sh', ['-n', join(dossier, 'q.sh')]);
+  assert.match(QUARANTAINE_SCRIPT, /\/opt\/sparkd\/venv\/bin\/python -m sparkd\.quarantaine "\$@"/);
+  assert.equal(execFileSync('sh', ['-s', '--', 'supprimer', 'x'], { input: QUARANTAINE_SCRIPT, encoding: 'utf8' }).trim(),
+               'marqueur=refuse');
+});
+
+test('SPK-200 : l’issue du module devient un statut — 200 fait, 409 refus, 404 introuvable', async () => {
+  const { lireQuarantaine } = await import('./forge-analyses.js');
+  const fait = lireQuarantaine('{"ok": true, "fiche": {"id": "x"}}\nmarqueur=code:0\n');
+  assert.equal(fait.status, 200);
+  assert.equal(fait.corps.fiche.id, 'x');
+  assert.equal(lireQuarantaine('{"ok": false, "motif": "change", "message": "m"}\nmarqueur=code:3\n').status, 409);
+  assert.equal(lireQuarantaine('{"ok": false, "motif": "introuvable"}\nmarqueur=code:4\n').status, 404);
+  assert.equal(lireQuarantaine('marqueur=sans_droit\n').corps.motif, 'sans_droit');
+  assert.equal(lireQuarantaine('Traceback…\nmarqueur=code:1\n').corps.motif, 'transport');
+});

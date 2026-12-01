@@ -138,6 +138,7 @@ Migration     : aucune.
 À redéployer  : sparkd (bloc « Code déployé » ou `python -m sparkd.install`) : il pose et active les deux minuteurs, et accepte au journal
                 l'action `forge.scan` de la console (SPK-199). La console, locale, se redémarre sur le poste pour offrir l'onglet « Sécurité ».
                 Le fil `sparkd-analyses` (SPK-201) démarre avec sparkd : il alerte par le canal hors bande s'il est configuré (§47), et s'en passe sinon.
+                La quarantaine (SPK-200) lance `/opt/sparkd/venv/bin/python -m sparkd.quarantaine` en sudo : le compte SSH de la console doit avoir sudo sans invite.
                 PUIS rejouer l'amorce (`sudo /opt/spark-amorce.sh`) pour installer les quatre paquets : une mise à jour de sparkd seule ne les installe pas.
                 Sur spark-010 et spark-experiment, les paquets ont déjà été installés à la main le 2026-12-01 ; le rejeu ne change alors que l'activation de clamav-freshclam.
 Variables     : AUCUNE.

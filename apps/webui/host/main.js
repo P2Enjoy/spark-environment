@@ -24,7 +24,8 @@ import { TunnelManager, TunnelError, READY } from './tunnel.js';
 import { poserSignataires } from './forge-signataires.js';
 import { Applications, ApplicationRefusee, executerApplication, validerPaquets }
   from './forge-paquets.js';
-import { AnalyseRefusee, MOTIFS_LANCEMENT, lancerAnalyse, validerType } from './forge-analyses.js';
+import { AnalyseRefusee, MOTIFS_LANCEMENT, argumentsQuarantaine, executerQuarantaine, lancerAnalyse,
+         validerType } from './forge-analyses.js';
 import { load as loadAnchors, save as saveAnchors, confronter as confronterAncre }
   from './anchor.js';
 import { comparer as comparerBuild, etatDepot, resoudreCommit,
@@ -183,6 +184,85 @@ export function createConsoleHost(options = {}) {
   }
   // SPK-199 · §79.7 : injectable pour éprouver la route sans machine distante.
   const lancer = options.launchScan ?? lancerAnalyse;
+  // SPK-200 · §79.8 : même point d'injection, même motif.
+  const quarantaineSsh = options.runQuarantine ?? executerQuarantaine;
+
+  /** SPK-200 · §79.8 : une ligne de journal pour la demande, une pour l'issue — signées, comme toute action. */
+  async function declarerQuarantaine(tunnel, action, resultat, message, chemin) {
+    if (!tunnel?.localPort) return false;
+    const corps = { action, result: resultat, target_type: 'forge', target_id: tunnel.server?.name ?? null,
+                    message: String(message).slice(0, 500), payload: chemin ? { path: String(chemin).slice(0, 1000) } : {} };
+    let signature = {};
+    try {
+      const vu = await signer({ method: 'POST', path: '/v1/audit', actor: tunnel.actorHeader,
+                                body: corps, action: null, ts: new Date().toISOString() }, tunnel);
+      signature = signatureService.entetes(vu);
+    } catch { /* §36.10.8 */ }
+    try {
+      const reponse = await fetchFn(`http://127.0.0.1:${tunnel.localPort}/v1/audit`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-spark-actor': tunnel.actorHeader, ...signature },
+        body: JSON.stringify(corps),
+      });
+      return reponse.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * SPK-200 · §79.8 : le geste de quarantaine ou de restauration, de bout en bout. Ce que l'hôte vérifie
+   * d'abord dans sparkd — la détection existe, vient de ClamAV, n'est pas déjà en quarantaine — n'est
+   * qu'une aide : le module, sur la Forge, revérifie tout, chemin et empreinte compris.
+   */
+  async function gesteQuarantaine(geste, corps) {
+    const nom = String(corps?.server ?? '');
+    const serveur = (await load(inventoryPath)).find((c) => c.name === nom);
+    if (!serveur) return { status: 404, body: { error: 'unknown_server', message: `Aucun serveur « ${nom} ».` } };
+    if (serveur.kind === 'local') {
+      return { status: 422, body: { error: 'local_server',
+        message: 'Une Forge locale n’a pas de transport SSH : la quarantaine se fait sur la machine.' } };
+    }
+    try {
+      const args = argumentsQuarantaine(geste, corps);
+      const tunnel = tunnels.require(nom);
+      const lire = (chemin) => fetchFn(`http://127.0.0.1:${tunnel.localPort}${chemin}`,
+        { headers: { 'x-spark-actor': tunnel.actorHeader } });
+      let chemin = null;
+      if (geste === 'mettre') {
+        const reponse = await lire(`/v1/forge/analyses/${encodeURIComponent(corps.rapport)}`);
+        if (reponse.status === 404) throw new AnalyseRefusee(404, 'not_found', 'Aucun rapport de ce nom.');
+        const detection = ((await reponse.json())?.detections ?? []).find((d) => d.id === corps.detection);
+        if (!detection) throw new AnalyseRefusee(404, 'not_found', 'Aucune détection de ce nom dans le rapport.');
+        if (detection.outil !== 'clamav') {
+          throw new AnalyseRefusee(409, 'hors_perimetre', 'Seul un fichier détecté par ClamAV se met en quarantaine.');
+        }
+        if (detection.quarantaine) throw new AnalyseRefusee(409, 'deja', 'Ce fichier est déjà en quarantaine.');
+        chemin = `${detection.cible} ${detection.chemin}`;
+      } else {
+        const releve = await lire('/v1/forge/analyses').then((r) => r.json());
+        const fiche = (releve?.quarantaine ?? []).find((f) => f.id === corps.quarantaine);
+        if (!fiche) throw new AnalyseRefusee(404, 'not_found', 'Rien en quarantaine sous ce nom.');
+        chemin = `${fiche.cible} ${fiche.chemin}`;
+      }
+      const action = geste === 'mettre' ? 'forge.quarantine' : 'forge.quarantine_restore';
+      const libelle = geste === 'mettre' ? 'Mise en quarantaine' : 'Restauration';
+      await declarerQuarantaine(tunnel, action, 'ok', `${libelle} demandée : ${chemin}.`, chemin);
+      const issue = await quarantaineSsh(serveur, args);
+      await declarerQuarantaine(tunnel, action, issue.status === 200 ? 'ok' : 'error',
+        issue.status === 200 ? `${libelle} faite : ${chemin}.` : `${libelle} refusée (${issue.corps?.motif}) : ${chemin}.`,
+        chemin);
+      return issue.status === 200
+        ? { status: 200, body: { server: nom, ...issue.corps } }
+        : { status: issue.status, body: { error: issue.corps?.motif ?? 'refused', message: issue.corps?.message,
+                                          sortie: issue.corps?.sortie } };
+    } catch (erreur) {
+      if (erreur instanceof AnalyseRefusee) {
+        return { status: erreur.status, body: { error: erreur.code, message: erreur.message } };
+      }
+      return { status: 502, body: { error: 'quarantine_failed', message: erreur.message } };
+    }
+  }
 
   const applications = options.applications ?? new Applications({
     executer: (serveur, paquets) => executerApplication(serveur, paquets,
@@ -1223,6 +1303,12 @@ export function createConsoleHost(options = {}) {
         return { status: 502, body: { error: 'scan_failed', message: erreur.message } };
       }
     },
+
+    /** SPK-200 · §79.8 : mettre en quarantaine un fichier détecté par ClamAV. */
+    'POST /api/forge/analyses/quarantaine': async (corps) => gesteQuarantaine('mettre', corps),
+
+    /** SPK-200 · §79.8 : le remettre à son chemin, à l'identique. */
+    'POST /api/forge/analyses/restauration': async (corps) => gesteQuarantaine('restaurer', corps),
 
     'GET /api/forge/reboot': async (_corps, url) => {
       const nom = String(url?.searchParams?.get('server') ?? '');

@@ -111,3 +111,72 @@ test('404 un serveur inconnu, 422 une Forge locale : rien n’est lancé', async
   assert.equal(p.lancements.length, 0);
   p.fermer();
 });
+
+// --- SPK-200 · §79.8 : la quarantaine, par requête directe ------------------------------------------------
+
+const RAPPORT = { id: '20261201T182200Z-complete', detections: [
+  { id: 'd1', outil: 'clamav', cible: 'spark:temoin', chemin: '/root/eicar.com', signature: 'Eicar', quarantaine: null },
+  { id: 'd2', outil: 'chkrootkit', cible: 'forge', chemin: '/usr/bin/x', quarantaine: null },
+  { id: 'd3', outil: 'clamav', cible: 'forge', chemin: '/tmp/y', quarantaine: { id: 'q' } }] };
+
+async function pileQuarantaine(issue = { status: 200, corps: { ok: true, fiche: { id: 'f' } } }) {
+  const journal = [];
+  const appels = [];
+  const faux = { name: 'forge-vm', localPort: 9876, actorHeader: 'console/forge-vm', server: SERVEUR };
+  const dossier = await mkdtemp(join(tmpdir(), 'spark-quarantaine-'));
+  await save([SERVEUR], join(dossier, 'servers.json'));
+  const { server } = createConsoleHost({
+    tunnels: { require: () => faux, get: () => faux, list: () => [faux], close() {}, closeAll() {} },
+    inventoryPath: join(dossier, 'servers.json'), anchorPath: join(dossier, 'anchors.json'), env: {},
+    signIntention: async () => { throw new Error('aucun agent'); },
+    runQuarantine: async (_s, args) => { appels.push(args); return issue; },
+    fetch: async (url, options = {}) => {
+      const u = String(url);
+      if (u.includes('/v1/audit')) { journal.push(JSON.parse(options.body)); return new Response('{}', { status: 201 }); }
+      if (u.endsWith(`/v1/forge/analyses/${RAPPORT.id}`)) return new Response(JSON.stringify(RAPPORT), { status: 200 });
+      if (u.includes('/v1/forge/analyses/')) return new Response('{}', { status: 404 });
+      if (u.endsWith('/v1/forge/analyses')) {
+        return new Response(JSON.stringify({ quarantaine: [{ id: `${RAPPORT.id}-d1`, cible: 'spark:temoin',
+          chemin: '/root/eicar.com' }] }), { status: 200 });
+      }
+      return new Response('{}', { status: 200 });
+    },
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const envoyer = (chemin, corps) => fetch(`${base}${chemin}`, { method: 'POST',
+    headers: { 'content-type': 'application/json' }, body: JSON.stringify({ server: 'forge-vm', ...corps }) });
+  return { envoyer, journal, appels, fermer: () => { server.closeAllConnections?.(); server.close(); } };
+}
+
+test('SPK-200 : mettre en quarantaine — la demande puis l’issue au journal, le chemin dans `path`', async () => {
+  const p = await pileQuarantaine();
+  const r = await p.envoyer('/api/forge/analyses/quarantaine', { rapport: RAPPORT.id, detection: 'd1' });
+  assert.equal(r.status, 200);
+  assert.deepEqual(p.appels, [['mettre', RAPPORT.id, 'd1']]);
+  assert.deepEqual(p.journal.map((l) => [l.action, l.result]), [['forge.quarantine', 'ok'], ['forge.quarantine', 'ok']]);
+  assert.equal(p.journal[0].payload.path, 'spark:temoin /root/eicar.com');
+  p.fermer();
+});
+
+test('SPK-200 : hors ClamAV, déjà en quarantaine, détection inconnue — refusé sans rien lancer', async () => {
+  const p = await pileQuarantaine();
+  assert.equal((await p.envoyer('/api/forge/analyses/quarantaine', { rapport: RAPPORT.id, detection: 'd2' })).status, 409);
+  assert.equal((await p.envoyer('/api/forge/analyses/quarantaine', { rapport: RAPPORT.id, detection: 'd3' })).status, 409);
+  assert.equal((await p.envoyer('/api/forge/analyses/quarantaine', { rapport: RAPPORT.id, detection: 'd9' })).status, 404);
+  assert.equal((await p.envoyer('/api/forge/analyses/quarantaine', { rapport: '../x', detection: 'd1' })).status, 404);
+  assert.equal(p.appels.length, 0);
+  assert.equal(p.journal.length, 0);
+  p.fermer();
+});
+
+test('SPK-200 : un refus du module (fichier changé, chemin occupé) est rendu tel quel, en 409, et l’échec déclaré', async () => {
+  const p = await pileQuarantaine({ status: 409, corps: { ok: false, motif: 'occupe', message: 'Un fichier occupe déjà ce chemin.' } });
+  const r = await p.envoyer('/api/forge/analyses/restauration', { quarantaine: `${RAPPORT.id}-d1` });
+  assert.equal(r.status, 409);
+  assert.match((await r.json()).message, /occupe déjà/);
+  assert.deepEqual(p.journal.map((l) => [l.action, l.result]),
+                   [['forge.quarantine_restore', 'ok'], ['forge.quarantine_restore', 'error']]);
+  assert.equal((await p.envoyer('/api/forge/analyses/restauration', { quarantaine: `${RAPPORT.id}-d7` })).status, 404);
+  p.fermer();
+});

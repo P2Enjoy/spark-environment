@@ -199,3 +199,37 @@ def test_la_console_declare_forge_scan_et_rien_d_autre_que_les_deux_types(tmp_pa
     for refuse in ("totale", "complete; rm -rf /", 1):
         r = client.post("/v1/audit", json={**corps, "payload": {"scan_type": refuse}})
         assert r.status_code == 422, refuse
+
+
+# --- SPK-200 · §79.8 : la quarantaine se lit ----------------------------------------------------------------------
+
+def test_une_detection_en_quarantaine_le_dit_et_la_liste_la_nomme_sans_rien_de_plus(tmp_path):
+    """@verifies docs/BACKLOG.md#SPK-200 · docs/DAT.md §79.8"""
+    from sparkd import analyse as analyseur, quarantaine
+    victime = tmp_path / "srv" / "eicar.com"
+    victime.parent.mkdir()
+    victime.write_bytes(b"X5O!P%@AP-preuve")
+    machine = Machine(sorties={"clamscan": (1, bilan_clamav(f"{victime}: Eicar-Signature FOUND\n"), "")})
+    systeme = machine.systeme()
+    systeme.decrire = analyseur.decrire_local
+    racine = tmp_path / "analyse"
+    analyseur.executer("complete", systeme, racine=racine)
+    rapport = analyseur.rapports(racine)[0].stem
+    lecteur = _lecteur(racine)
+    assert analyses.rapport(lecteur, rapport)["detections"][0]["quarantaine"] is None
+    fiche = quarantaine.mettre(racine, rapport, "d1")
+    lu = analyses.rapport(lecteur, rapport)["detections"][0]["quarantaine"]
+    assert lu["id"] == fiche["id"]
+    (entree,) = analyses.releve(lecteur)["quarantaine"]
+    assert entree["signature"] == "Eicar-Signature" and entree["chemin"] == str(victime)
+    for absent in ("uid", "gid", "mode", "sha256", "chemin_hote"):
+        assert absent not in entree, absent
+
+
+def test_la_console_declare_la_quarantaine_et_sa_restauration(tmp_path, monkeypatch):
+    """@verifies docs/BACKLOG.md#SPK-200 · docs/DAT.md §79.8 (forge.quarantine, forge.quarantine_restore)"""
+    client = _client(tmp_path, monkeypatch)
+    for action in ("forge.quarantine", "forge.quarantine_restore"):
+        r = client.post("/v1/audit", json={"action": action, "result": "ok", "target_type": "forge",
+                                           "message": "x", "payload": {"path": "/root/eicar.com"}})
+        assert r.status_code == 201, (action, r.text)

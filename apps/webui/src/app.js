@@ -6048,7 +6048,69 @@ async function analyserMaintenant(type) {
   racine.querySelector(ui.refus ? `[data-action="analyser"][data-type="${type}"]` : '#securite-lancee')?.focus?.();
 }
 
+/**
+ * SPK-200 · §79.8 : mettre en quarantaine, restaurer. Après le geste, l'écran RELIT le relevé et le rapport
+ * (§1.3) : l'état affiché est celui de la Forge, jamais celui que la réponse annonçait.
+ */
+async function gesteQuarantaine(chemin, corps, reussite) {
+  const ui = etat.securite;
+  Object.assign(ui, { gesteQuarantaine: true, issueQuarantaine: null });
+  peindre();
+  let issue;
+  try {
+    const reponse = await fetch(chemin, { method: 'POST', headers: { 'content-type': 'application/json' },
+                                          body: JSON.stringify({ server: etat.server, ...corps }) });
+    const lu = await reponse.json().catch(() => ({}));
+    issue = reponse.ok ? { ok: true, message: reussite(lu) }
+      : { ok: false, message: lu?.message ?? `HTTP ${reponse.status}` };
+  } catch (erreur) {
+    issue = { ok: false, message: erreur.message };
+  }
+  if (etat.securite !== ui) return;
+  ui.donnees = await api('/v1/forge/analyses').catch(() => ui.donnees);
+  if (ui.rapportId) await lireRapport(ui.rapportId);
+  Object.assign(ui, { gesteQuarantaine: false, issueQuarantaine: issue, confirmerQuarantaine: null,
+                      confirmerRestauration: null });
+  if (etat.route !== 'securite') return;
+  peindre();
+  racine.querySelector('#issue-quarantaine')?.focus();
+}
+
 function brancherSecurite() {
+  const ui = etat.securite;
+  for (const bouton of racine.querySelectorAll('[data-action="demander-quarantaine"]')) {
+    bouton.addEventListener('click', () => {
+      Object.assign(ui, { confirmerQuarantaine: bouton.dataset.detection, issueQuarantaine: null });
+      peindre();
+      racine.querySelector('[data-action="confirmer-quarantaine"]')?.focus();
+    });
+  }
+  racine.querySelector('[data-action="annuler-quarantaine"]')?.addEventListener('click', () => {
+    const detection = ui.confirmerQuarantaine;
+    ui.confirmerQuarantaine = null;
+    peindre();
+    racine.querySelector(`[data-action="demander-quarantaine"][data-detection="${CSS.escape(detection ?? '')}"]`)?.focus();
+  });
+  racine.querySelector('[data-action="confirmer-quarantaine"]')?.addEventListener('click', () =>
+    gesteQuarantaine('/api/forge/analyses/quarantaine', { rapport: ui.rapportId, detection: ui.confirmerQuarantaine },
+      (lu) => `Mis en quarantaine : ${lu?.fiche?.chemin ?? 'le fichier'}. Il se restaure depuis la section Quarantaine.`));
+  for (const bouton of racine.querySelectorAll('[data-action="demander-restauration"]')) {
+    bouton.addEventListener('click', () => {
+      Object.assign(ui, { confirmerRestauration: bouton.dataset.quarantaine, issueQuarantaine: null });
+      peindre();
+      racine.querySelector('[data-action="confirmer-restauration"]')?.focus();
+    });
+  }
+  racine.querySelector('[data-action="annuler-restauration"]')?.addEventListener('click', () => {
+    const id = ui.confirmerRestauration;
+    ui.confirmerRestauration = null;
+    peindre();
+    racine.querySelector(`[data-action="demander-restauration"][data-quarantaine="${CSS.escape(id ?? '')}"]`)?.focus();
+  });
+  racine.querySelector('[data-action="confirmer-restauration"]')?.addEventListener('click', () =>
+    gesteQuarantaine('/api/forge/analyses/restauration', { quarantaine: ui.confirmerRestauration },
+      (lu) => `Restauré : ${lu?.fiche?.chemin ?? 'le fichier'} a repris son chemin.`));
+
   racine.querySelector('[data-action="relire-securite"]')?.addEventListener('click',
     () => chargerSecurite({ focus: '[data-action="relire-securite"]',
                             garder: { rapportId: etat.securite.rapportId } }));

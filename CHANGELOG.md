@@ -16,6 +16,7 @@
 - **Une copie récupérée (`<nom>-recupere`) ne démarrait pas : son `raw.lxc` portait les chemins de cgroup de l'original.** La récupération les réécrit sous le nom de la copie et garde les autres lignes (dont `cpu.max`) ; trouvé sur la machine virtuelle d'épreuve, prouvé là aussi (la copie démarre à côté de l'original en marche) ; `tests/test_cgroup_rebaser.py`.
 
 ### Ajouté
+- **SPK-200 — mettre en quarantaine un fichier détecté par ClamAV, et le restaurer** (`docs/DAT.md` §79.8). Dans l'onglet « Sécurité », une détection de ClamAV porte **Mettre en quarantaine**, avec une confirmation qui nomme le fichier. Le fichier quitte son chemin et devient illisible, sans être supprimé. La Forge refuse un fichier qui a changé depuis l'analyse, ou dont la cellule est arrêtée. **Restaurer** le remet à l'identique (contenu, propriétaire, mode, date), et refuse d'écraser un chemin occupé ou de recréer un dossier disparu. Le travail est fait sur la Forge par `sparkd.quarantaine`, lancé par la console en SSH. Chaque geste entre au journal, demande puis issue.
 - **SPK-201 — l'alerte d'une analyse de sécurité, à la transition seulement** (`docs/DAT.md` §79.9). Un fil de sparkd lit chaque nouveau rapport, l'inscrit au journal (`forge.scan_result`) et n'alerte hors bande qu'aux changements :
   - une détection absente du rapport précédent du même type (`forge.scan_detection`) ;
   - le retour au propre (`forge.scan_clean`) ;

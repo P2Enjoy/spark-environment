@@ -4,7 +4,9 @@
       l'analyse en cours, les rapports résumés, l'état des signatures, les
       échéances des minuteurs ; `GET /v1/forge/analyses/{id}` : le rapport
       complet, `404` hors forme ou inconnu), §79.3 (des signatures de moins de
-      3 jours), §79.12 (le seuil confirmé)
+      3 jours), §79.12 (le seuil confirmé) · docs/BACKLOG.md#SPK-200 · docs/DAT.md
+      §79.8 (ce qui est en quarantaine, et l'état de quarantaine de chaque
+      détection d'un rapport)
 
 L'analyseur (`sparkd.analyse`) écrit, en `root`, dans sa propre unité ; sparkd,
 durci, ne fait que lire ce qu'il a écrit. Une analyse dont le fichier « en
@@ -28,6 +30,10 @@ from pathlib import Path
 from typing import Callable
 
 from .analyse import RACINE, version_clamav
+from .quarantaine import identifiant as identifiant_quarantaine, lister as lister_quarantaine
+
+#: Ce qu'une fiche de quarantaine montre à la console : jamais le contenu, et pas les identifiants numériques.
+_CHAMPS_QUARANTAINE = ("id", "rapport", "detection", "cible", "chemin", "signature", "taille", "date", "acteur")
 
 #: §79.3, §79.12 : au-delà, les signatures sont périmées.
 SIGNATURES_PERIMEES_JOURS = 3
@@ -195,6 +201,7 @@ def releve(lecteur: Lecteur) -> dict:
         "rapports": rapports,
         "signatures": etat_signatures(lecteur),
         "minuteurs": minuteurs(lecteur),
+        "quarantaine": [{c: f.get(c) for c in _CHAMPS_QUARANTAINE} for f in lister_quarantaine(lecteur.racine)],
     }
 
 
@@ -203,4 +210,11 @@ def rapport(lecteur: Lecteur, identifiant: str) -> dict | None:
     if not _IDENTIFIANT.match(identifiant):
         return None
     vu = _lire_json(lecteur.racine / "rapports" / f"{identifiant}.json")
-    return vu if isinstance(vu, dict) else None
+    if not isinstance(vu, dict):
+        return None
+    # SPK-200 · §79.8 : l'état de quarantaine d'une détection est LU, jamais gardé dans le rapport.
+    en_quarantaine = {f.get("id"): f for f in lister_quarantaine(lecteur.racine)}
+    for constat in vu.get("detections") or []:
+        fiche = en_quarantaine.get(identifiant_quarantaine(identifiant, str(constat.get("id"))))
+        constat["quarantaine"] = {c: fiche.get(c) for c in ("id", "date", "acteur")} if fiche else None
+    return vu

@@ -16809,3 +16809,58 @@ composant (SPK-DS-61). L'épreuve est à rejouer pour les voir corrigés.
 déploiement groupé se préparera avec la session du lot 10, sur instruction.
 
 **Lot 10, passation (2026-12-01).** Le responsable consolide les sessions ; celle-ci se clôt. **Fait, poussé** : SPK-193 (le filtre, vérifié sur Incus réel), SPK-194 côté serveur (la paire `firewall.?`), SPK-202 (le parc existant filtré à la mise à jour, **vérifié sur Incus réel** par `spk195-sortie` : filtré sans geste, sortie hors socle refusée, `egress.reconcile` au journal), les décisions (§78.3, arbitrages 4 et 6 ; spark-experiment d'abord ; SPK-210). **Non committé, dans l'arbre de travail** : SPK-195, la facette « Sortie » (voir son état au backlog). Je ne l'ai pas committé pour une raison : au dernier passage, la console de l'arbre de travail n'a pas ouvert la fenêtre d'un Spark, **même face à un `sparkd` à jour**. La cause n'est pas établie, et elle peut être dans ce code. **Reste** : élucider ce blocage et vérifier SPK-195 à l'écran ; SPK-210 ; le déploiement d'OP-63 sur spark-experiment par le responsable ; puis SPK-203 (rétablir les sorties de chaque Spark depuis son contenu, et les déclarer dans le dépôt de chaque projet hébergé). Roue d'avant pour le banc : `git archive 099528b services/sparkd`, construite avec `SETUPTOOLS_SCM_PRETEND_VERSION=0.post1.dev0+g099528b`.
+
+**SPK-200, la quarantaine : codée, l'épreuve visuelle à jouer (2026-12-01).**
+
+**Décision : le travail est un module Python de sparkd**, lancé en root par l'hôte, et non un script shell. Il faut
+vérifier une empreinte, traverser un système de fichiers (du dataset ZFS d'une cellule vers la racine) et restaurer
+propriétaire, mode et date : en shell, cela ne se prouverait que sur la machine.
+
+**Un défaut de mon premier jet, trouvé par les preuves** : la copie était rendue illisible (mode `000`) **avant**
+d'être vérifiée. Sur la Forge, en root, cela passait ; les preuves, sans root, ont échoué à la relire. L'ordre était
+faux de toute façon : on vérifie, puis on ferme.
+
+**Le briefing nomme désormais la quarantaine**, qui existe. La phrase avait été retirée tant qu'elle ne l'était pas.
+
+**La session du lot 10 s'est close** sur décision du responsable. Elle laisse non committée la facette « Sortie »
+(SPK-195), avec un blocage à élucider : sur le banc, la console n'ouvrait pas la fenêtre d'un Spark. Ces hunks sont
+dans l'arbre de travail ; je n'ai committé que les miens.
+
+**Lots 11 et 12, PASSATION (2026-12-01).** Le responsable consolide le travail sur une seule session. Ce qui suit est
+l'état exact au moment de la passation.
+
+**Fait, vérifié et poussé :**
+
+- **SPK-198** `[~]` : l'analyseur, ses minuteurs, l'installation par l'amorce, la lecture par sparkd, trois
+  avertissements au préflight. Vérifié sur le banc (`spk198-analyse`, 32 sur 32), après deux défauts trouvés par la
+  machine (postfix tiré par chkrootkit ; un saut perdu). **Reste** : une analyse par l'unité sur une Forge réelle.
+- **SPK-199** `[x]` : l'onglet « Sécurité ». Vérifié à l'écran sur le banc, en deux passages : six défauts vus dans
+  les captures, puis corrigés.
+- **SPK-201** `[~]` : l'alerte de transition et la phrase du briefing. **Reste** : une alerte reçue par un vrai
+  récepteur sur le banc.
+- **Lot 12** : la spécification (DAT §80) et toutes ses décisions, confirmées. **Aucun code.**
+
+**Committé avec cette passation, non vérifié à l'écran :**
+
+- **SPK-200** `[~]` : la quarantaine et sa restauration (`sparkd.quarantaine`, les routes de l'hôte, la colonne, les
+  confirmations et la section de l'onglet). Unitaires verts. L'épreuve `spk200-quarantaine` est écrite, et se joue
+  **après** `spk199-securite`, dans le même passage du banc :
+  `make forge-vm ARGS="--travail <dossier sur disque> --epreuve spk199-securite,spk200-quarantaine"`.
+  Je l'ai **arrêtée moi-même** à 308 s, avant SPK-200, pour laisser la machine propre : aucun processus ne survit, et
+  le verrou est libre.
+
+**Ordre décidé par le responsable** : finir SPK-200 (l'épreuve, les captures), puis le lot 12 (SPK-204 à SPK-209).
+SPK-207 se code avec le filtre de sortie du lot 10 (DAT §80.6, les sept contraintes de la session du lot 10).
+
+**À ne pas oublier :**
+
+- **spark-experiment** : rien n'est déployé, sur décision du responsable. Elle exécute sparkd `b70e647` (migration
+  24). OP-56 à OP-64 se joueront ensemble, sur instruction.
+- **L'arbre de travail porte encore SPK-195 (facette « Sortie »)**, non committé, de la session du lot 10. Ce sont
+  ses fichiers `sortie-*`, `spk195-sortie.mjs`, `M16-sortie.md`, et des hunks dans `app.js`, `spark-detail.js`,
+  `spark-suggestions.js`, `forge-images.js`, `forge-propositions.js`, `DESIGN_SYSTEM_APP.md` (SPK-DS-60), M11 et le
+  README du manuel. Le blocage reste à élucider : sur le banc, la console n'ouvrait pas la fenêtre d'un Spark (voir
+  l'entrée « Lot 10, passation »). Mes commits n'ont **pris aucun** de ces hunks.
+- **pnpm** n'est pas dans le PATH de ce poste : le contrat d'API se régénère avec
+  `packages/contract/node_modules/.bin/openapi-typescript openapi/sparkd.json -o src/types.d.ts`, après
+  `make contract` (dont seule la partie Python passe).

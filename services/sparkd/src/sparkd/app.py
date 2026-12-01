@@ -2592,7 +2592,11 @@ def create_app(config: Config) -> FastAPI:
                            #: analyse de sécurité par SSH ; ni sparkd (durci) ni
                            #: le navigateur ne lancent l'unité. Il déclare la
                            #: demande, signée ; l'issue est le rapport lui-même.
-                           "forge.scan")
+                           "forge.scan",
+                           #: SPK-200 · §79.8 : la console déplace un fichier détecté
+                           #: en quarantaine, puis le restaure, par SSH. Demande puis
+                           #: issue, comme system.upgrade ; le chemin dans `path`.
+                           "forge.quarantine", "forge.quarantine_restore")
 
     #: Clés admises dans la charge. Un champ libre deviendrait le dépôt de
     #: secrets en clair que le §37.5 interdit précisément.

@@ -2516,6 +2516,28 @@ les autres un bouton compact **Ouvrir**, dont le nom accessible nomme le rapport
   24 caractères (le tableau défile, et le dit) ;
 - à 390 px, une date de l'historique tenait sur trois lignes : `.cellule-date` ne se coupe pas.
 
+### SPK-DS-62 · La quarantaine : un geste par détection, une confirmation sensible, une section qui restaure
+
+**Date** : 2026-12-01 · SPK-200 · `docs/DAT.md` §79.8 · `docs/manuel/M8-exploiter.md` ·
+**Règles communes appliquées** : §1.3 (l'état relu), §1.4 (pas de commande morte), §6.22, §6.23, §9.7, §10.2,
+§14.3, §14.4 · SPK-DS-08, SPK-DS-09, SPK-DS-61
+
+- **Une colonne « Quarantaine »** dans la table des détections. Une détection de ClamAV porte le bouton compact
+  **Mettre en quarantaine**, dont le nom accessible nomme le fichier. Une détection d'un autre outil dit
+  « sans objet » : déplacer un fichier de paquet ou un processus n'a pas de sens (§1.4). Une détection déjà en
+  quarantaine porte la pastille « en quarantaine » (`neutral`).
+- **La confirmation** vient **dans le flux**, sous la table (§6.22). Elle est en `confirmation--sensible` avec un
+  bouton ordinaire (SPK-DS-09) : le geste interrompt ce qui se servait du fichier, il ne détruit rien. Elle nomme le
+  fichier, la cible et la signature, dit qu'un service peut cesser de fonctionner, et dit que la restauration existe.
+  Le focus y entre ; *Annuler* le rend au bouton de la ligne (§14.3). Pas de frappe du nom : le geste est réversible
+  (§6.23).
+- **La section Quarantaine** n'existe que s'il y a un fichier (§14.4). Chaque fichier porte son chemin (replié,
+  SPK-DS-15), sa cible, sa signature, sa date, et **Restaurer**, avec la même forme de confirmation, qui dit que rien
+  n'est écrasé.
+- **L'issue** d'un geste vient sous la carte *Analyses* : `.succes` (`role="status"`) ou `.refus` (`role="alert"`), le
+  message de la Forge tel quel. Elle **reçoit le focus**, puisque le bouton a disparu. L'écran relit le relevé et le
+  rapport avant de l'afficher (§1.3).
+
 ### SPK-DS-E01 · Pas de Tailwind
 
 **Date** : 2026-08-19

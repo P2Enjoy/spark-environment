@@ -14,6 +14,10 @@
  *       · docs/DESIGN_SYSTEM_APP.md SPK-DS-61, SPK-DS-08 (trois blocs d'issue),
  *       SPK-DS-17 (un texte de tiers se replie), SPK-DS-46 (le patron de l'onglet)
  *       · docs/manuel/M8-exploiter.md
+ *
+ * @spec docs/BACKLOG.md#SPK-200 · docs/DAT.md §79.8 (mettre en quarantaine une détection de
+ *       ClamAV, la restaurer ; les deux confirmations dans le flux, qui nomment le fichier) ·
+ *       docs/DESIGN_SYSTEM.md §6.22, §6.23 · docs/DESIGN_SYSTEM_APP.md SPK-DS-62, SPK-DS-09
  */
 
 const echapper = (v) =>
@@ -26,6 +30,8 @@ export const SECURITE_VIDE = Object.freeze({
   rapport: null, rapportId: null, rapportErreur: null,
   // Le geste « Analyser maintenant » : en cours d'envoi, son issue, son refus.
   envoi: null, lancee: null, refus: null,
+  // SPK-200 : la confirmation ouverte (une détection, ou une fiche à restaurer), le geste en cours, son issue.
+  confirmerQuarantaine: null, confirmerRestauration: null, gesteQuarantaine: false, issueQuarantaine: null,
 });
 
 /** La minute, en UTC, telle que la Forge la date. */
@@ -155,7 +161,41 @@ function renderEtat(ui) {
 }
 
 /** Les détections d'abord (§79.7) : une table, cible et chemin relatifs à la cellule. */
-function renderDetections(r) {
+/** La cellule « Quarantaine » d'une détection : le geste pour ClamAV, l'état sinon (§79.8, §1.4). */
+function celluleQuarantaine(d, ui) {
+  if (d.quarantaine) return badge('neutral', 'en quarantaine');
+  if (d.outil !== 'clamav') return '<span class="note">sans objet</span>';
+  return `<button type="button" class="bouton bouton--compact" data-action="demander-quarantaine"
+    data-detection="${echapper(d.id)}"${ui.gesteQuarantaine ? ' disabled' : ''}
+    aria-label="Mettre en quarantaine ${echapper(d.chemin)}">Mettre en quarantaine</button>`;
+}
+
+/** La confirmation, dans le flux, sous la table (§6.22) : sensible, pas destructive (SPK-DS-09). */
+function confirmationQuarantaine(d, ui) {
+  const cible = d.cible === 'forge' ? 'la Forge' : `le Spark ${String(d.cible ?? '').replace(/^spark:/, '')}`;
+  return `<div class="confirmation confirmation--sensible" role="group" aria-labelledby="titre-confirmation-quarantaine">
+    <p id="titre-confirmation-quarantaine"><strong>Mettre en quarantaine <span class="technique">${echapper(d.chemin)}</span> ?</strong></p>
+    <p>Sur ${echapper(cible)}, signature <span class="technique">${echapper(d.signature)}</span>. Le fichier quitte son
+      chemin et devient illisible ; un service ${d.cible === 'forge' ? 'de la Forge' : 'du Spark'} qui s’en sert peut cesser
+      de fonctionner. Il se <strong>restaure</strong> à l’identique depuis la section Quarantaine.</p>
+    <p class="confirmation__actions">
+      <button type="button" class="bouton bouton--primaire" data-action="confirmer-quarantaine"${ui.gesteQuarantaine ? ' disabled' : ''}>${
+        ui.gesteQuarantaine ? 'Déplacement…' : 'Mettre en quarantaine'}</button>
+      <button type="button" class="bouton" data-action="annuler-quarantaine"${ui.gesteQuarantaine ? ' disabled' : ''}>Annuler</button>
+    </p>
+  </div>`;
+}
+
+/** L'issue d'un geste de quarantaine : relue, jamais espérée (§1.3). */
+function issueQuarantaine(ui) {
+  const i = ui.issueQuarantaine;
+  if (!i) return '';
+  return i.ok
+    ? `<p class="succes" role="status" tabindex="-1" id="issue-quarantaine">${echapper(i.message)}</p>`
+    : `<p class="refus" role="alert" tabindex="-1" id="issue-quarantaine">${echapper(i.message)}</p>`;
+}
+
+function renderDetections(r, ui = SECURITE_VIDE) {
   const n = r.nombres?.detections ?? (r.detections ?? []).length;
   const lignes = (r.detections ?? []).map((d) => `<tr>
       <td>${outil(d.outil)}</td>
@@ -163,22 +203,26 @@ function renderDetections(r) {
       <td class="technique cellule-repliee">${d.chemin ? echapper(d.chemin) : '<span class="note">sans chemin</span>'}</td>
       <td>${d.signature ? `<span class="technique">${echapper(d.signature)}</span>` : echapper(d.motif)}${
         d.ligne && !d.signature ? `<br><span class="note technique">${echapper(d.ligne)}</span>` : ''}</td>
+      <td class="cellule-action">${celluleQuarantaine(d, ui)}</td>
     </tr>`).join('');
+  const aConfirmer = (r.detections ?? []).find((d) => d.id === ui.confirmerQuarantaine && !d.quarantaine);
   const partiel = (r.detections ?? []).length < n
     ? `<p class="note">Les ${(r.detections ?? []).length} premières sur ${n}.</p>` : '';
   return `<section class="rapport__partie" aria-labelledby="titre-detections">
   <h3 id="titre-detections">Détections</h3>
   ${n === 0
     ? `<p>${badge('success', 'aucune')} Aucune détection dans ce rapport.</p>`
-    : `<p>${badge('danger', pluriel(n, 'détection', 'détections'))} Aucun fichier n’a été touché.</p>${partiel}
+    : `<p>${badge('danger', pluriel(n, 'détection', 'détections'))} ${(r.detections ?? []).some((d) => d.quarantaine)
+      ? 'Un fichier n’est touché que mis en quarantaine, par un geste.' : 'Aucun fichier n’a été touché.'}</p>${partiel}
   <div class="tableau-enveloppe">
     <p class="tableau-indice">Le tableau défile horizontalement.</p>
     <table>
       <thead><tr><th scope="col">Outil</th><th scope="col">Cible</th><th scope="col">Chemin</th>
-        <th scope="col">Signature ou motif</th></tr></thead>
+        <th scope="col">Signature ou motif</th><th scope="col">Quarantaine</th></tr></thead>
       <tbody>${lignes}</tbody>
     </table>
-  </div>`}
+  </div>
+  ${aConfirmer ? confirmationQuarantaine(aConfirmer, ui) : ''}`}
 </section>`;
 }
 
@@ -245,9 +289,41 @@ function renderRapport(ui) {
   const titre = `Rapport de l’analyse ${libelleType(r.type)} du ${date(r.fin ?? r.debut)}`;
   return `<section class="carte bloc" aria-labelledby="titre-rapport">
   <h2 id="titre-rapport" tabindex="-1">${echapper(titre)}</h2>
-  ${renderDetections(r)}
+  ${renderDetections(r, ui)}
   ${renderReplis(r)}
   ${renderPerimetre(r)}
+</section>`;
+}
+
+/** Ce qui est en quarantaine, chaque fichier avec « Restaurer » (§79.8). Absent s'il n'y a rien (§14.4). */
+function renderQuarantaine(ui) {
+  const fiches = ui.donnees.quarantaine ?? [];
+  if (!fiches.length) return '';
+  const lignes = fiches.map((f) => {
+    const confirmer = ui.confirmerRestauration === f.id;
+    return `<li>
+      <p><span class="technique cellule-repliee">${echapper(f.chemin)}</span>
+        <span class="note">— ${echapper(f.cible === 'forge' ? 'Forge' : String(f.cible ?? '').replace(/^spark:/, ''))},
+        <span class="technique">${echapper(f.signature)}</span>, depuis le <span class="technique">${echapper(date(f.date))}</span></span></p>
+      ${confirmer ? `<div class="confirmation confirmation--sensible" role="group" aria-labelledby="titre-restaurer-${echapper(f.id)}">
+        <p id="titre-restaurer-${echapper(f.id)}"><strong>Restaurer <span class="technique">${echapper(f.chemin)}</span> ?</strong></p>
+        <p>Il a été détecté par la signature <span class="technique">${echapper(f.signature)}</span>. Il reprend son chemin,
+          son propriétaire, son mode et sa date ; rien n’est écrasé si un fichier occupe déjà ce chemin.</p>
+        <p class="confirmation__actions">
+          <button type="button" class="bouton bouton--primaire" data-action="confirmer-restauration"${ui.gesteQuarantaine ? ' disabled' : ''}>${
+            ui.gesteQuarantaine ? 'Restauration…' : 'Restaurer'}</button>
+          <button type="button" class="bouton" data-action="annuler-restauration"${ui.gesteQuarantaine ? ' disabled' : ''}>Annuler</button>
+        </p></div>`
+        : `<p class="formulaire__actions"><button type="button" class="bouton bouton--compact" data-action="demander-restauration"
+          data-quarantaine="${echapper(f.id)}"${ui.gesteQuarantaine ? ' disabled' : ''}
+          aria-label="Restaurer ${echapper(f.chemin)}">Restaurer</button></p>`}
+    </li>`;
+  }).join('');
+  return `<section class="carte bloc" aria-labelledby="titre-quarantaine">
+  <h2 id="titre-quarantaine" tabindex="-1">Quarantaine</h2>
+  <p class="note">${pluriel(fiches.length, 'fichier mis de côté, illisible, jamais supprimé',
+    'fichiers mis de côté, illisibles, jamais supprimés')}.</p>
+  <ul class="constats">${lignes}</ul>
 </section>`;
 }
 
@@ -294,6 +370,8 @@ export function renderSecurite(ui = SECURITE_VIDE) {
   return `${entete()}
 <p class="note" role="status">Lu le <span class="technique">${echapper(date(ui.luA))}</span>.</p>
 ${renderEtat(ui)}
+${issueQuarantaine(ui)}
 ${renderRapport(ui)}
+${renderQuarantaine(ui)}
 ${renderHistorique(ui)}`;
 }
