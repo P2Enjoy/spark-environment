@@ -11218,8 +11218,8 @@ Ordre : SPK-193, SPK-194, SPK-195, puis SPK-197 pour le déploiement. SPK-196 vi
   (défauts `reject` en sortie et `allow` en entrée ; `ipv4_filtering` est déjà posé par SPK-109) ; la suppression de
   l'ACL avec le Spark ; l'API du §78.8 hors propositions ; le contrôle de préflight ; l'opération de
   `docs/PROD_MIGRATIONS.md` ; le §44.2 quinquies réécrit et le briefing.
-- **Premier livrable : les mesures M1 à M5 sur la machine du banc**, avant tout code d'application. Si M1, M2 ou M3
-  échoue, on s'arrête et on demande l'arbitrage du §78.6.
+- **Premier livrable : les mesures M1 à M5 sur la machine du banc.** **Fait le 2026-12-01, toutes vertes** (Incus 7.7,
+  `e2e/forge-vm/epreuves/spk193-mesures.mjs`) : les ACL d'Incus sont retenues, le repli du §78.6 n'est pas pris.
 - DoD : preuves unitaires du rendu ; API contre le vrai registre (audit, `423` par requête directe, `404`) ; M1 à M5
   rejouées par une épreuve de la machine ; le briefing nomme `firewall.?`, prouvé par un test.
 
@@ -11254,8 +11254,9 @@ Ordre : SPK-193, SPK-194, SPK-195, puis SPK-197 pour le déploiement. SPK-196 vi
 - Portée : une commande de `sparkd`, en lecture seule sur le trafic, avec la durée en **argument nommé** : elle relève
   les connexions sortantes de chaque Spark que le socle ne couvre pas, et les écrit dans son `firewall.?`, une
   étiquette par ligne qui dit d'où elle vient. Une ligne déjà proposée ou déjà ouverte n'est pas redite.
-- **À mesurer d'abord sur la machine du banc** : la source du relevé (`/proc/net/nf_conntrack` ou l'outil
-  `conntrack`, absent d'une installation Ubuntu par défaut).
+- **À mesurer d'abord sur la machine du banc** : la source du relevé. **Mesuré le 2026-12-01** : ni l'outil
+  `conntrack` ni `/proc/net/nf_conntrack` n'existent sur Ubuntu 26.04, et la cellule ne voit pas les connexions de
+  ses conteneurs (DAT §78.11). Piste : le paquet `conntrack`, posé par l'installation, en mode d'événements.
 - DoD : tests unitaires de l'agrégation ; sur la machine du banc, une sortie `tcp/587` d'une cellule non filtrée
   apparaît dans son `firewall.?`, s'accepte à la console, et le Spark filtré garde cette sortie.
 - **Jouée sur les Forges réelles après le déploiement, et seulement après la fin des scans de sécurité des deux

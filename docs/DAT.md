@@ -19666,8 +19666,8 @@ quand une autre modification le réapplique.
   `security.acls.default.egress.action=reject`, `security.acls.default.ingress.action=allow`.
   Nos deux ACL ne portent que des `allow`. Incus combine les règles des ACL attachées, selon sa documentation :
   le résultat est donc l'**union**, c'est-à-dire l'arbitrage 2 sans une ligne de logique de plus. M1 le vérifie.
-- **`reject`, pas `drop`.** Un agent qui teste une connexion refusée reçoit un refus immédiat, pas une attente de deux
-  minutes qui ressemble à une panne du distant.
+- **`reject`, pas `drop`.** Un agent qui teste une connexion refusée reçoit un refus en une seconde environ (mesuré,
+  M1), pas une attente de deux minutes qui ressemble à une panne du distant.
 - **`ingress.action=allow`, explicitement** : sans elle, Incus applique son défaut (`reject`, selon sa
   documentation), et l'entrée par les routes et les ports publiés tomberait (arbitrage 3 : la sortie seule). M3 le
   vérifie.
@@ -19695,7 +19695,16 @@ Les règles de sortie, elles, vivent avec le Spark, comme ses devices.
 - **M4** : une cellule qui pose une autre adresse sur son `eth0` ne sort plus.
 - **M5** : la table `spark_filter` et les ACL coexistent. L'entrée de la Forge et le latéral restent fermés.
 
-**Si M1, M2 ou M3 échoue**, l'ACL ne convient pas. Le repli est une table `inet spark_sortie` au produit, à
+**MESURÉ le 2026-12-01, Incus 7.7, Ubuntu 26.04 (machine du banc, `e2e/forge-vm/epreuves/spk193-mesures.mjs`) :
+M1 à M5 sont vertes.** Les ACL s'attachent sans refus à un `eth0` qui porte déjà `security.port_isolation` et
+`security.ipv4_filtering`. Avec le socle seul, 443, 22, 80 et l'ICMP sortent. Un port hors socle est refusé en une
+seconde environ (mesuré entre 1013 et 1054 ms), là où un `drop` aurait laissé la connexion expirer. Une règle du
+Spark l'ouvre (l'union est vérifiée) ; une règle bornée à une destination n'ouvre que celle-ci ; un `PUT` de l'ACL
+entière remplace ses règles. Le DNS résout, l'adresse revient après redémarrage. La Forge joint la cellule (le chemin
+de Caddy), et un port publié répond, en `nat=true` comme sans. Sous une adresse usurpée, la cellule ne sort plus. Le
+22 de la Forge et le voisin restent fermés. **Le repli ci-dessous n'est donc pas pris.**
+
+**Si M1, M2 ou M3 avait échoué**, l'ACL n'aurait pas convenu. Le repli est une table `inet spark_sortie` au produit, à
 `filter + 20` en `forward`, au prix du §39.4. **Ce repli exige un nouvel arbitrage du responsable**, consigné ici
 avant le code.
 
@@ -19793,6 +19802,12 @@ temps, dans cet ordre :
 3. **Décider.** Le propriétaire accepte ou écarte les propositions dans la facette « Sortie ». Une sortie que le
    relevé n'a pas vue s'ajoute à la main.
 4. **Filtrer.** Le propriétaire clique « Filtrer la sortie », Spark par Spark.
+
+**La source du relevé n'existe pas d'office : MESURÉ le 2026-12-01** sur Ubuntu 26.04, ni l'outil `conntrack` ni
+`/proc/net/nf_conntrack` ne sont présents. Lire les connexions depuis la cellule (`/proc/net/tcp`) ne suffirait pas :
+celles des conteneurs Docker vivent dans leur propre espace réseau, et sortent masquées derrière la cellule. La source
+est donc à décider par SPK-197, qui la mesure d'abord. La piste est le paquet `conntrack` d'Ubuntu, posé par
+l'installation, et son mode d'événements (`conntrack -E`), qui voit aussi les connexions brèves.
 
 Ce qui se voit d'un relevé est ce qui a eu lieu **pendant** le relevé : une tâche mensuelle peut lui échapper. C'est
 la raison pour laquelle le filtre reste un geste du propriétaire, et pas une conséquence du relevé.
