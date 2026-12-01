@@ -329,7 +329,32 @@ def test_une_analyse_demandee_pendant_une_autre_est_sautee_puis_nommee(tmp_path)
     rapport = json.loads(analyse.rapports(tmp_path)[0].read_text())
     assert [(s["type"], s["declenchement"]) for s in rapport["sautees"]] == [
         ("complete", "console")]
-    assert not (tmp_path / "sautees.json").exists()
+    assert list((tmp_path / "sautees").glob("*.json")) == []
+
+
+def test_une_analyse_sautee_PENDANT_le_passage_est_nommee_et_jamais_perdue(tmp_path):
+    """Trouvé par le banc le 2026-12-01 (`spk198-analyse`) : la demande sautée pendant les
+    20 minutes d'une analyse complète était écrite, puis effacée à la fin sans avoir été lue."""
+    machine = Machine()
+    origine = machine.executer
+    sautes: list[int] = []
+
+    def espion(commande, delai):
+        if commande[0] == "chkrootkit" and not sautes:
+            # Le minuteur de la nuit tombe pendant le passage : il est sauté.
+            sautes.append(analyse.executer("rapide", Machine().systeme(), racine=tmp_path))
+        return origine(commande, delai)
+
+    machine.executer = espion
+    assert analyse.executer("complete-console", machine.systeme(), racine=tmp_path) == 0
+    assert sautes == [75]
+    rapport = json.loads(analyse.rapports(tmp_path)[0].read_text())
+    assert [(s["type"], s["declenchement"]) for s in rapport["sautees"]] == [
+        ("rapide", "minuteur")]
+    # Prise une fois : le rapport suivant ne la renomme pas.
+    analyse.executer("rapide", Machine(debut=datetime(2026, 12, 7, tzinfo=timezone.utc)
+                                       ).systeme(), racine=tmp_path)
+    assert json.loads(analyse.rapports(tmp_path)[0].read_text())["sautees"] == []
 
 
 def test_l_analyse_en_cours_dit_sa_phase(tmp_path):

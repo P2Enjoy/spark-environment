@@ -11343,8 +11343,23 @@ Ordre interne : SPK-198, puis SPK-199, puis SPK-200 et SPK-201.
     24 réels).
   - **Le fichier EICAR** se pose dans l'épreuve du banc (`e2e/forge-vm/epreuves/spk198-analyse.mjs`), par `incus
     exec`, et non dans le seed de la pile factice, où rien ne le verrait (DAT §79.6, révisé).
-  - **Reste** : l'épreuve du banc jouée verte, une analyse réelle sur `spark-experiment` (sur instruction du
-    responsable : c'est une Forge qui sert des sites publics). L'E2E par l'écran passe par l'onglet (SPK-199).
+- **Prouvé sur la machine du banc le 2026-12-01** (`spk198-analyse`, 32 verdicts sur 32, troisième passage),
+  sur une Ubuntu 26.04 neuve montée par le cloud-init.
+  - **L'installation** : les quatre outils posés par l'amorce, préflight vert (24 contrôles), minuteurs et
+    `freshclam` actifs.
+  - **Les analyses** : la rapide est propre en 56 s, les 8 constats de chkrootkit reconnus sur preuve. Le fichier
+    EICAR, posé dans la cellule `temoin`, est détecté par l'analyse complète (20,9 min, 102 429 fichiers),
+    attribué à son Spark, avec son empreinte, et laissé intact.
+  - **Le verrou** : une analyse demandée pendant une autre est sautée, puis nommée par le rapport.
+  - **Deux défauts trouvés par le banc, corrigés avec une preuve rouge d'abord** :
+    - `chkrootkit` installait postfix (port 25, SEC-PORTS rouge) ; corrigé par `--no-install-recommends` ;
+    - un saut survenu pendant une analyse était perdu ; corrigé par un fichier par saut, ramassé à la fin du
+      passage.
+- **Reste** :
+  - une analyse par l'unité sur `spark-experiment`, sur instruction du responsable (OP-64) : c'est une Forge qui
+    sert des sites publics. L'analyse manuelle du même jour (ClamAV, 376 452 fichiers, aucune détection) ne
+    l'éprouve pas ;
+  - l'E2E par l'écran passe par l'onglet (SPK-199).
 
 ### [ ] SPK-199 · L'onglet « Sécurité » de la Forge, et « Analyser maintenant »
 

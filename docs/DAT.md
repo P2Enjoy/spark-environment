@@ -19919,7 +19919,10 @@ installées et gardées à jour, plus des scans réguliers avec des rapports dan
 ### 79.3 L'installation, et ce qui la garde à jour (SPK-198)
 
 - **Paquets.** `clamav`, `clamav-freshclam`, `chkrootkit` et `debsums` entrent dans la phase `dependencies` de
-  l'exécuteur (`forge_install`), à côté d'Incus. Ce sont les paquets d'Ubuntu, sans dépôt tiers. La liste des
+  l'exécuteur (`forge_install`), à côté d'Incus. Ce sont les paquets d'Ubuntu, sans dépôt tiers. Ils s'installent
+  **sans leurs recommandations** (`--no-install-recommends`) : `chkrootkit` recommande `default-mta`, donc postfix,
+  qui écoute sur le port 25. Trouvé par le banc le 2026-12-01 : SEC-PORTS rougissait au préflight final de
+  l'amorce. La liste des
   binaires requis de la phase s'étend à `clamscan`, `freshclam`, `chkrootkit` et `debsums` : une Forge déjà installée
   les reçoit au prochain rejeu de l'amorce (`sudo /opt/spark-amorce.sh`) ou au prochain passage de l'installation
   depuis la console (§50), et pas autrement.
@@ -19963,8 +19966,10 @@ que le nom de l'unité.
 - **Pas de `PrivateTmp=`** : le `/tmp` de la Forge doit être analysé. Les fichiers de travail des outils vont dans
   `/var/lib/spark-analyse/tmp` (`--tempdir` pour ClamAV, `TMPDIR` passé par le module à chkrootkit).
 - **Une seule analyse à la fois** : un verrou dans `/var/lib/spark-analyse`. Une analyse demandée pendant qu'une autre
-  tourne est refusée (§79.7), et un minuteur qui tombe pendant une analyse est sauté et consigné dans le rapport
-  suivant.
+  tourne est refusée (§79.7), et un minuteur qui tombe pendant une analyse est sauté. Chaque saut écrit son propre
+  fichier sous `/var/lib/spark-analyse/sautees/`. Le rapport qui se termine les ramasse à **sa fin**, et ne retire
+  que ceux qu'il a lus : le rapport de l'analyse en cours nomme donc les sauts survenus pendant elle. Révisé le
+  2026-12-01 : lus au début et effacés à la fin, ces sauts étaient perdus (trouvé par le banc).
 - **ClamAV** : `clamscan -r -i --cross-fs=yes` sur `/`, avec ces exclusions : `/proc`, `/sys`, `/dev`, `/run`,
   `/var/lib/clamav`, `/var/lib/incus-lxcfs` (le système de fichiers virtuel qui imite `/proc` pour les cellules, relevé
   le 2026-12-01) et `/var/lib/spark-analyse`, quarantaine comprise (§79.8). Plafonds : `--max-filesize=200M`,
@@ -20044,8 +20049,10 @@ dossier que sur une Forge. Une pile sans analyseur rend donc « jamais analysée
 rapport serait fabriquer la trace d'une analyse qui n'a pas eu lieu (CLAUDE.md §8).
 
 **Pile de développement.** La pile tourne sur la Forge réelle de la machine du banc (§28.8). L'analyseur y est le
-vrai. Le seed y pose le **fichier de test EICAR** dans un Spark de démonstration, et une vraie analyse le détecte. Les
-signatures y sont téléchargées par `freshclam`, comme sur une Forge ; la machine joint déjà Internet pour ses paquets.
+vrai. **L'épreuve du banc** (`spk198-analyse`) pose le **fichier de test EICAR** dans une cellule par `incus exec`,
+comme un locataire qui l'aurait téléchargé, et une vraie analyse le détecte. Révisé au code, le 2026-12-01 : le seed
+de la pile factice ne le pose pas, car il n'a ni disque de cellule ni ClamAV, et rien n'y verrait le fichier. Les
+signatures sont téléchargées par `freshclam`, comme sur une Forge ; la machine joint déjà Internet pour ses paquets.
 
 ### 79.7 L'onglet « Sécurité » de la Forge (SPK-199)
 

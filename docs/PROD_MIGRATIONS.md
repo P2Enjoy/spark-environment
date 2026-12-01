@@ -128,7 +128,8 @@ ce qui n'a pas encore été reversé (`docs/CONTINGENCE.md` §2.2).
 
 ```
 État          : EN ATTENTE — à jouer sur instruction du responsable. Indépendante d'OP-63.
-                Prouvée par les tests (analyseur sur les sorties réelles de spark-experiment, installation, dépendances) ; PAS encore jouée sur une Forge ni sur la machine du banc.
+                Prouvée par les tests et sur la machine du banc (`spk198-analyse`, vert le 2026-12-01 : installation par l'amorce, analyses rapide et complète, EICAR détecté) ;
+                PAS encore jouée sur une Forge réelle.
 Quoi          : les paquets clamav, clamav-freshclam, chkrootkit, debsums (phase `dependencies`, avec `clamav-freshclam.service` activée) ; le module `sparkd.analyse` ;
                 les unités `spark-analyse@.service`, `spark-analyse-rapide.timer` (chaque nuit 03:30), `spark-analyse-complete.timer` (dimanche 02:00) ; les rapports sous
                 `/var/lib/spark-analyse/rapports/` (DAT §79.4 à §79.6) ; la lecture `GET /v1/forge/analyses` et `GET /v1/forge/analyses/{id}` ;
@@ -144,7 +145,7 @@ Vérifier      : au préflight, SEC-ANALYSE-OUTILS, SEC-ANALYSE-MINUTEURS et SEC
                 `systemctl list-timers 'spark-analyse*'` montre les deux échéances ; `sudo systemctl start spark-analyse@rapide.service` puis
                 `sudo ls /var/lib/spark-analyse/rapports/` : un rapport `…-rapide.json`, statut `propre` (ou les détections à lire) ; `freshclam` actif (`systemctl is-active clamav-freshclam`).
 Retour arrière: `systemctl disable --now spark-analyse-rapide.timer spark-analyse-complete.timer` ; les paquets peuvent rester. Les rapports se suppriment avec `/var/lib/spark-analyse`.
-Risques       : la durée réelle d'une analyse complète sur la Forge de production n'est pas encore mesurée (celle du 2026-12-01 sur spark-experiment, lancée à la main, sert de première mesure) ;
+Risques       : durée d'une analyse complète : 20,9 min sur la machine du banc (102 429 fichiers) ; 100 min pour l'analyse manuelle de spark-experiment le 2026-12-01 (376 452 fichiers, 26,9 Gio, lxcfs non exclu) ;
                 l'onglet, la quarantaine et l'alerte sont les unités suivantes (SPK-199 à SPK-201) ; d'ici là, un rapport se lit par `curl -s http://127.0.0.1:9876/v1/forge/analyses`.
 ```
 

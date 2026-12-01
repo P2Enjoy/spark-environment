@@ -271,11 +271,28 @@ def test_une_forge_sans_outils_d_analyse_les_recoit_avec_la_mise_a_jour_des_sign
         monkeypatch, tmp_path):
     machine = _dependances(monkeypatch, tmp_path, {"clamscan", "chkrootkit"})
     assert forge_install.phase_dependencies()["changed"] is True
-    installation = next(a for a in machine.appels if a.startswith("apt-get install -y incus"))
+    installation = next(a for a in machine.appels if a.startswith("apt-get install")
+                        and "chkrootkit" in a)
     for paquet in forge_install.PAQUETS_ANALYSE:
         assert f" {paquet}" in installation, paquet
     assert "clamav-daemon" not in installation
     assert "systemctl enable --now clamav-freshclam.service" in machine.appels
+
+
+def test_les_outils_d_analyse_s_installent_sans_leurs_recommandations(monkeypatch, tmp_path):
+    """@verifies docs/BACKLOG.md#SPK-198 · docs/DAT.md §79.3
+
+    Trouvé par le banc le 2026-12-01 : `chkrootkit` RECOMMANDE `default-mta`, donc
+    postfix, qui écoute sur le port 25. Installé avec ses recommandations, il
+    faisait rougir SEC-PORTS au préflight final de l'amorce, sur une VM neuve.
+    """
+    machine = _dependances(monkeypatch, tmp_path, {"chkrootkit"})
+    forge_install.phase_dependencies()
+    installation = next(a for a in machine.appels if a.startswith("apt-get install")
+                        and "chkrootkit" in a)
+    assert "--no-install-recommends" in installation.split(), installation
+    for paquet in ("incus", "caddy", "nftables"):
+        assert f" {paquet}" not in installation, "le socle garde son installation habituelle"
 
 
 def test_une_forge_qui_a_deja_tout_n_est_pas_touchee(monkeypatch, tmp_path):

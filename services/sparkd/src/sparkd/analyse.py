@@ -488,11 +488,31 @@ def faire_tourner(racine: Path = RACINE, garder: int = RAPPORTS_GARDES) -> list[
     return retires
 
 
-def _lire_sautees(racine: Path) -> list[dict]:
-    try:
-        return json.loads((racine / "sautees.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
+def _consigner_sautee(racine: Path, sautee: dict) -> None:
+    """Une analyse sautée écrit SON fichier : deux sauts simultanés ne s'écrasent pas."""
+    dossier = racine / "sautees"
+    dossier.mkdir(exist_ok=True, mode=0o700)
+    _ecrire_atomique(dossier / f"{sautee['a']}-{os.getpid()}.json", sautee)
+
+
+def _prendre_sautees(racine: Path) -> list[dict]:
+    """Les sauts consignés JUSQU'ICI, retirés une fois pris (§79.4).
+
+    Lus à la FIN du passage, pas au début : le minuteur de la nuit tombe
+    justement pendant les heures d'une analyse complète. Trouvé par le banc le
+    2026-12-01 : lus au début et effacés à la fin, ces sauts étaient perdus.
+    Seuls les fichiers lus sont retirés : un saut consigné après la lecture
+    attend le rapport suivant.
+    """
+    dossier = racine / "sautees"
+    pris = []
+    for chemin in sorted(dossier.glob("*.json")) if dossier.is_dir() else []:
+        try:
+            pris.append(json.loads(chemin.read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            continue
+        chemin.unlink(missing_ok=True)
+    return pris
 
 
 def executer(nom_instance: str, systeme: Systeme, racine: Path = RACINE) -> int:
@@ -510,10 +530,8 @@ def executer(nom_instance: str, systeme: Systeme, racine: Path = RACINE) -> int:
         try:
             fcntl.flock(verrou, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            sautees = _lire_sautees(racine)
-            sautees.append({"type": type_, "declenchement": declenchement,
-                            "a": _iso(systeme.maintenant())})
-            _ecrire_atomique(racine / "sautees.json", sautees[-CONSTATS_MAX:])
+            _consigner_sautee(racine, {"type": type_, "declenchement": declenchement,
+                                       "a": _iso(systeme.maintenant())})
             print(f"spark-analyse : une analyse tourne déjà, {nom_instance} est sautée.",
                   file=sys.stderr)
             return 75
@@ -526,11 +544,10 @@ def executer(nom_instance: str, systeme: Systeme, racine: Path = RACINE) -> int:
             _ecrire_atomique(racine / "en-cours.json", en_cours)
 
         phase("debut")
-        sautees = _lire_sautees(racine)
         try:
-            rapport = analyser(type_, declenchement, systeme, phase, sautees)
+            rapport = analyser(type_, declenchement, systeme, phase)
+            rapport["sautees"] = _prendre_sautees(racine)[-CONSTATS_MAX:]
             _ecrire_atomique(racine / "rapports" / f"{rapport['id']}.json", rapport)
-            (racine / "sautees.json").unlink(missing_ok=True)
             faire_tourner(racine)
         finally:
             (racine / "en-cours.json").unlink(missing_ok=True)

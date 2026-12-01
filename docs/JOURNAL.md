@@ -16683,6 +16683,34 @@ code.
 
 **SPK-194, le côté serveur (2026-12-01).** La huitième paire suit la septième (`health`) trait pour trait. Il y a deux écarts, et ils sont voulus. (1) L'effet dit dans l'en-tête n'est pas « ajouté ou remplace » : une sortie n'a pas de nom, rien ne se remplace. L'en-tête et le canal `.?` du dossier disent « ajoute, ne retire jamais ». (2) Le socle figure dans `/etc/spark/firewall` en **commentaire** : il appartient à la Forge, et le recopier dans `firewall.?` ne demanderait rien. Les seules lignes actives du fichier réel sont les règles du Spark, dans la grammaire même de la proposition. Un refus de l'ACL par Incus pendant l'acceptation se rend en `502 incus_failed`, et non par le chemin « cellule perdue » des autres paires, qui aurait dit une cause fausse. **Constat qui décide du découpage** : chaque facette de la console ne montre que les propositions qu'elle nomme. Un `firewall.?` n'apparaît donc nulle part tant que la facette « Sortie » n'existe pas ; il n'est pas pour autant lu de travers. La relecture console vit avec la facette (SPK-195), qui commence par la lecture intégrale du design system. **Concurrence** : la session du lot 11 tient le verrou des épreuves lourdes (son banc ClamAV) ; aucune épreuve lourde n'est lancée d'ici là.
 
+**SPK-198 sur le banc, second passage : 32 verdicts verts sur 33, et un défaut de l'analyseur (2026-12-01).**
+
+**Ce qui est vert, sur une Ubuntu 26.04 neuve montée par le cloud-init :**
+
+- les quatre outils installés par l'amorce, sans postfix, et le préflight vert (24 contrôles, 0 signalé) ;
+- les minuteurs actifs, `freshclam` actif et les signatures téléchargées ;
+- l'analyse rapide en 59 s, **propre** : les 8 constats de chkrootkit sont tous reconnus sur preuve ;
+- le fichier EICAR posé dans la cellule `temoin`, puis **détecté** par l'analyse complète (20,9 min, 102 429
+  fichiers). La détection est attribuée à `spark:temoin`, au chemin `/root/spk198-eicar.com` relatif à la cellule, avec
+  la bonne empreinte ;
+- la seule détection est celle-là, et le fichier est resté intact : l'analyseur ne touche à rien.
+
+**Le défaut.** Une analyse rapide demandée pendant la complète a bien été sautée (verrou, code 1), mais le rapport ne
+la nommait pas. L'analyseur lisait la liste des sauts au **début** de son passage et l'effaçait à la **fin** : un saut
+survenu entre les deux était perdu sans avoir été lu. Ma preuve unitaire ne couvrait qu'un saut antérieur au passage.
+C'est pourtant le cas courant : le minuteur de 03:30 tombe pendant une complète.
+
+**Correction, selon le §18** : une preuve rouge (un saut pendant le passage), puis un fichier par saut, ramassé à la
+fin du passage. Seuls les fichiers lus sont retirés, et deux sauts simultanés ne s'écrasent plus. DAT §79.4 révisé.
+Le banc est rejoué pour prouver la correction sur la machine.
+
 **Lot 10 : les scans de sécurité sont terminés (2026-12-01).** La session du lot 11 rend spark-experiment propre : ClamAV ne trouve aucun fichier infecté sur 376 452 (26,9 Gio, la Forge et les disques des 9 Sparks, 100 min), debsums est propre, et chkrootkit ne rend que des faux positifs vérifiés. Le responsable confirme pour l'ensemble : « everything is clean … go on ». La condition de l'arbitrage 5 (DAT §78.3) est levée, et retirée du backlog et d'OP-63. Le déploiement reste l'OP-63, et chaque geste sur une Forge reste soumis à l'instruction du responsable (CLAUDE.md §9).
 
 **SPK-193, une correction venue du design system (2026-12-01).** En lisant `DESIGN_SYSTEM.md` en entier avant la facette « Sortie », j'ai trouvé une règle que mon API contredisait. Le §6.23 dit qu'« une protection ne bloque jamais un geste qui réduit un risque » : ajouter un accès à un objet protégé se refuse, en retirer un se confirme. Or l'API refusait en `423`, sur un Spark protégé, les trois gestes de sortie. **Décision** : ouvrir une sortie reste refusé, puisque cela élargit ce que le Spark peut joindre ; refermer une sortie et filtrer aboutissent, puisque cela réduit l'exposition. La protection n'est pas levée, l'audit porte `protected: true`, et l'écran confirmera en la nommant. Les preuves par requête directe sont réécrites selon cette règle. DAT §78.5 bis et §78.8 corrigés.
+
+**SPK-198, troisième passage du banc : vert, 32 sur 32 (2026-12-01).** Le saut survenu pendant l'analyse complète est
+maintenant nommé par son rapport. L'analyse manuelle de `spark-experiment`, lancée le matin, s'est terminée dans
+l'intervalle : aucune détection sur 376 452 fichiers. Ses 1 401 avertissements `fmap_readpage: pread fail` viennent
+très probablement de `/var/lib/incus-lxcfs`, que l'analyse manuelle n'excluait pas et que l'analyseur exclut. ClamAV
+n'imprime pas le chemin de ces avertissements : c'est une explication, pas une preuve. SPK-198 reste `[~]` : la DoD
+demande une analyse par l'unité sur une Forge réelle, qui attend l'instruction du responsable.

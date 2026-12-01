@@ -270,7 +270,12 @@ def phase_dependencies() -> dict[str, object]:
         "Signed-By: /etc/apt/keyrings/zabbly.asc", "")), 0o644)
     _run(["apt-get", "update"], timeout=900)
     _run(["apt-get", "install", "-y", "incus", "zfsutils-linux", "python3", "python3-venv",
-          "python3-pip", "caddy", "nftables", "curl", *PAQUETS_ANALYSE], timeout=1800)
+          "python3-pip", "caddy", "nftables", "curl"], timeout=1800)
+    # §79.3 : SANS leurs recommandations. `chkrootkit` recommande `default-mta`,
+    # donc postfix, qui écoute sur le port 25 : trouvé par le banc le 2026-12-01,
+    # SEC-PORTS rougissait au préflight final de l'amorce.
+    _run(["apt-get", "install", "-y", "--no-install-recommends", *PAQUETS_ANALYSE],
+         timeout=1800)
     # §79.3 : les signatures se tiennent à jour par l'unité du paquet.
     _run(["systemctl", "enable", "--now", "clamav-freshclam.service"])
     version = _incus_version()
