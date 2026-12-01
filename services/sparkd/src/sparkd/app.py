@@ -67,6 +67,7 @@ from . import protection as protection_service
 from . import isolation as isolation_service
 from . import sortie as sortie_service
 from . import systeme as systeme_service
+from . import analyses as analyses_service
 from . import reseaux as reseaux_service
 from . import projets as projets_service
 from . import environnement as env_service
@@ -984,6 +985,32 @@ def create_app(config: Config) -> FastAPI:
         if config.driver == "fake":
             return systeme_service.releve_factice()
         return systeme_service.releve(systeme_service.lecteur_local())
+
+    @app.get("/v1/forge/analyses", tags=["forge"])
+    def forge_analyses() -> dict:
+        """Les analyses de sécurité de la Forge, lues sans rien écrire.
+
+        @spec docs/BACKLOG.md#SPK-198 · docs/DAT.md §79.6
+
+        L'analyse en cours (ou interrompue), les rapports résumés, l'état des
+        signatures de ClamAV et les échéances des deux minuteurs. L'analyseur
+        écrit dans sa propre unité ; sparkd ne fait que lire. Sous le pilote
+        factice aussi : il n'y a pas de relevé de démonstration, une pile sans
+        analyseur rend « jamais analysée ».
+        """
+        return analyses_service.releve(analyses_service.Lecteur())
+
+    @app.get("/v1/forge/analyses/{identifiant}", tags=["forge"])
+    def forge_analyse(identifiant: str) -> dict:
+        """Un rapport d'analyse complet ; `404` pour un identifiant hors forme ou inconnu.
+
+        @spec docs/BACKLOG.md#SPK-198 · docs/DAT.md §79.6
+        """
+        vu = analyses_service.rapport(analyses_service.Lecteur(), identifiant)
+        if vu is None:
+            raise HTTPException(status_code=404, detail={
+                "error": "not_found", "message": f"aucun rapport d'analyse « {identifiant} »"})
+        return vu
 
     @app.get("/v1/forge/sla", tags=["forge"])
     def forge_sla() -> dict:

@@ -131,7 +131,8 @@ ce qui n'a pas encore été reversé (`docs/CONTINGENCE.md` §2.2).
                 Prouvée par les tests (analyseur sur les sorties réelles de spark-experiment, installation, dépendances) ; PAS encore jouée sur une Forge ni sur la machine du banc.
 Quoi          : les paquets clamav, clamav-freshclam, chkrootkit, debsums (phase `dependencies`, avec `clamav-freshclam.service` activée) ; le module `sparkd.analyse` ;
                 les unités `spark-analyse@.service`, `spark-analyse-rapide.timer` (chaque nuit 03:30), `spark-analyse-complete.timer` (dimanche 02:00) ; les rapports sous
-                `/var/lib/spark-analyse/rapports/` (DAT §79.4 à §79.6).
+                `/var/lib/spark-analyse/rapports/` (DAT §79.4 à §79.6) ; la lecture `GET /v1/forge/analyses` et `GET /v1/forge/analyses/{id}` ;
+                les contrôles de préflight SEC-ANALYSE-OUTILS, SEC-ANALYSE-MINUTEURS, SEC-ANALYSE-SIGNATURES (avertissements).
 Migration     : aucune.
 À redéployer  : sparkd (bloc « Code déployé » ou `python -m sparkd.install`) : il pose et active les deux minuteurs.
                 PUIS rejouer l'amorce (`sudo /opt/spark-amorce.sh`) pour installer les quatre paquets : une mise à jour de sparkd seule ne les installe pas.
@@ -139,11 +140,12 @@ Migration     : aucune.
 Variables     : AUCUNE.
 Effet à connaître : une analyse complète lit tout le disque de la Forge et des Sparks en service, en priorité basse, pendant plusieurs heures la nuit du dimanche ; jusqu'à 3 Gio de mémoire.
                 Tant que les paquets manquent, chaque analyse rend un rapport `echec` (outil absent) : rien ne casse, mais rien n'est analysé.
-Vérifier      : `systemctl list-timers 'spark-analyse*'` montre les deux échéances ; `sudo systemctl start spark-analyse@rapide.service` puis
+Vérifier      : au préflight, SEC-ANALYSE-OUTILS, SEC-ANALYSE-MINUTEURS et SEC-ANALYSE-SIGNATURES verts (avant le rejeu de l'amorce, OUTILS est en avertissement et le dit) ;
+                `systemctl list-timers 'spark-analyse*'` montre les deux échéances ; `sudo systemctl start spark-analyse@rapide.service` puis
                 `sudo ls /var/lib/spark-analyse/rapports/` : un rapport `…-rapide.json`, statut `propre` (ou les détections à lire) ; `freshclam` actif (`systemctl is-active clamav-freshclam`).
 Retour arrière: `systemctl disable --now spark-analyse-rapide.timer spark-analyse-complete.timer` ; les paquets peuvent rester. Les rapports se suppriment avec `/var/lib/spark-analyse`.
 Risques       : la durée réelle d'une analyse complète sur la Forge de production n'est pas encore mesurée (celle du 2026-12-01 sur spark-experiment, lancée à la main, sert de première mesure) ;
-                la lecture des rapports par sparkd, l'onglet, la quarantaine et l'alerte sont les tranches suivantes (SPK-198 fin, SPK-199 à SPK-201).
+                l'onglet, la quarantaine et l'alerte sont les unités suivantes (SPK-199 à SPK-201) ; d'ici là, un rapport se lit par `curl -s http://127.0.0.1:9876/v1/forge/analyses`.
 ```
 
 ### OP-63 · La sortie des Sparks : migration 032, ACL d'Incus, relevé avant le filtre (SPK-193)

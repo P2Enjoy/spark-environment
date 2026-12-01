@@ -1242,6 +1242,75 @@
         ]
       }
     },
+    "/v1/forge/analyses": {
+      "get": {
+        "description": "Les analyses de sécurité de la Forge, lues sans rien écrire.\n\n@spec docs/BACKLOG.md#SPK-198 · docs/DAT.md §79.6\n\nL'analyse en cours (ou interrompue), les rapports résumés, l'état des\nsignatures de ClamAV et les échéances des deux minuteurs. L'analyseur\nécrit dans sa propre unité ; sparkd ne fait que lire. Sous le pilote\nfactice aussi : il n'y a pas de relevé de démonstration, une pile sans\nanalyseur rend « jamais analysée ».",
+        "operationId": "forge_analyses_v1_forge_analyses_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Forge Analyses V1 Forge Analyses Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Forge Analyses",
+        "tags": [
+          "forge"
+        ]
+      }
+    },
+    "/v1/forge/analyses/{identifiant}": {
+      "get": {
+        "description": "Un rapport d'analyse complet ; `404` pour un identifiant hors forme ou inconnu.\n\n@spec docs/BACKLOG.md#SPK-198 · docs/DAT.md §79.6",
+        "operationId": "forge_analyse_v1_forge_analyses__identifiant__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "identifiant",
+            "required": true,
+            "schema": {
+              "title": "Identifiant",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Forge Analyse V1 Forge Analyses  Identifiant  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Forge Analyse",
+        "tags": [
+          "forge"
+        ]
+      }
+    },
     "/v1/forge/cores": {
       "get": {
         "description": "Partage des cœurs entre pool commun et Sparks dédiés.",

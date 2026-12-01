@@ -16650,3 +16650,21 @@ qui faisait échouer toute détection de ClamAV, et une erreur de mon propre tes
 cette tranche touche (`install.py`, `forge_install.py`, `pyproject.toml`, leurs tests, les nouveaux fichiers) ne sont
 pas les siens. La route de lecture et le préflight attendent la fin de ses changements dans `app.py` et
 `preflight.py`.
+
+**SPK-198, deuxième tranche : la lecture par sparkd et le préflight (2026-12-01).**
+
+**Une décision de la spécification révisée en l'écrivant.** Le §79.3 voulait des contrôles « rouges ». Or
+`python -m sparkd.install` finit par le préflight, et un échec y fait refuser la mise à jour. Une Forge mise à jour
+sans rejeu de son amorce, chemin normal d'OP-64, aurait donc refusé la nouvelle version de sparkd à cause des outils
+que seul ce rejeu pose. Les trois contrôles sont des avertissements, comme NET-SORTIE, et le DAT le dit.
+
+**Pas de relevé de démonstration sous le pilote factice.** L'écran des mises à jour en a un (§70.5). Ici, ce serait
+la trace d'une analyse qui n'a pas eu lieu (CLAUDE.md §8). La pile factice dit donc « jamais analysée », ce qui est
+vrai.
+
+**Une interruption se distingue d'une analyse en cours.** Le fichier « en cours » survit à une unité tuée ; sparkd
+relit le verrou sans le prendre (un verrou partagé refusé veut dire qu'une analyse tient l'exclusif).
+
+**Ce que l'écriture des docs a trouvé, au-delà de l'unité.** Le runbook et le manuel M2 donnaient « 19 contrôles »
+alors que la série en comptait 24 avant celle-ci. Le nombre est retiré au profit d'une règle stable (« aucun
+échec »). La table du manuel M2 n'a pas `NET-SORTIE` : signalé à la session du lot 10, qui le porte.

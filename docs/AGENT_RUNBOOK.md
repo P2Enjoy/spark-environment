@@ -16,7 +16,8 @@ porte `sparkd` ; un **Spark** est une cellule d'exécution de cette Forge.
 **Entrée** : un accès SSH root sans mot de passe — `ssh root@<hôte>` — ou un
 compte à `sudo` sans mot de passe.
 
-**Sortie** : `sparkd` actif, estampillé, et les 19 contrôles du préflight verts.
+**Sortie** : `sparkd` actif, estampillé, et un préflight sans aucun échec ; chaque
+avertissement est lu, et son remède appliqué ou consigné.
 
 ### A.1 Ce que la machine doit avoir AVANT
 
@@ -69,7 +70,7 @@ Le préflight se rejoue seul, en lecture seule :
 ssh <compte>@<forge> 'sudo /opt/sparkd/venv/bin/python -m sparkd.preflight'
 ```
 
-Les 19 contrôles doivent être verts — `ING-UNITE` et `ING-CONCORDE` compris : Caddy
+Aucun contrôle ne doit être en échec — `ING-UNITE` et `ING-CONCORDE` compris : Caddy
 porté par `caddy-api.service`, et servant la configuration du registre
 (`docs/DAT.md` §51.5). `SEC-PORTS` doit ne rapporter que **22, 80,
 443** en TCP, et **68** en UDP — le client DHCP de la Forge (`docs/DAT.md`
@@ -86,6 +87,13 @@ main :
 ssh <compte>@<forge> "systemctl list-timers 'spark-analyse*'"
 ssh <compte>@<forge> 'sudo systemctl start --no-block spark-analyse@rapide.service'
 ```
+
+Le préflight le vérifie par trois avertissements, jamais bloquants :
+`SEC-ANALYSE-OUTILS` (les outils, posés par le rejeu de l'amorce),
+`SEC-ANALYSE-MINUTEURS` et `SEC-ANALYSE-SIGNATURES` (moins de 3 jours). Un rapport se
+lit aussi sans `root`, par sparkd :
+`curl -s http://127.0.0.1:9876/v1/forge/analyses` (le relevé) puis
+`…/v1/forge/analyses/<id>` (le rapport complet).
 
 Un constat de chkrootkit marqué « reconnu » a été **prouvé** faux positif par la
 Forge elle-même (paquet propriétaire conforme) : ne pas le réanalyser à la main. Une
@@ -133,7 +141,7 @@ ni aux Sparks ; deux pièges l'ont arrêtée, et ils sont tous les deux traités
    Elle reconstruit l'environnement de sparkd s'il est lié à l'ancien Python et le dit
    (l'ancien reste sous `/opt/sparkd/venv.avant-<version>`). Elle réécrit aussi le dépôt
    Incus pour la nouvelle version.
-4. Relire le préflight : 19 contrôles verts.
+4. Relire le préflight : aucun échec.
 5. **Ne pas lancer `zpool upgrade`.** Il est irréversible : après lui, le pool ne
    s'importe plus avec un ZFS plus ancien. Il est proposé, décoché, dans l'installation
    de la Forge (`docs/DAT.md` §70.6).

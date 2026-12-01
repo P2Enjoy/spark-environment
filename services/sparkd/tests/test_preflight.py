@@ -6,6 +6,9 @@ Les relevés sont INJECTÉS : ces preuves n'ont besoin d'aucun serveur. Ceux du
 montré que le contrôle de surface réseau était faux.
 
 @verifies docs/BACKLOG.md#SPK-134 · docs/DAT.md §31.6 (SEC-PORTS relève aussi l'UDP)
+
+@verifies docs/BACKLOG.md#SPK-198 · docs/DAT.md §79.3 (les trois contrôles des
+          analyses de sécurité, en avertissement et jamais en échec)
 """
 
 from __future__ import annotations
@@ -330,6 +333,8 @@ def test_chaque_controle_porte_un_code_stable_et_unique():
         "STO-MIROIR", "SYS-RAID",
         # SPK-119 · §46.8 : la configuration effective des comptes de rebond et de secours.
         "SSH-COMPTES",
+        # SPK-198 · §79.3 : les outils, les minuteurs et les signatures des analyses.
+        "SEC-ANALYSE-OUTILS", "SEC-ANALYSE-MINUTEURS", "SEC-ANALYSE-SIGNATURES",
     }
 
 
@@ -1177,3 +1182,44 @@ def test_SYS_RAID_sans_RAID_logiciel_n_est_pas_une_faute():
     for fichiers in ({}, {"/proc/mdstat": "Personalities : \nunused devices: <none>"}):
         verdict = preflight.raid_logiciel(hote(fichiers=fichiers))
         assert verdict.etat == OK and "aucun RAID logiciel" in verdict.releve
+
+
+# --- SPK-198 · §79.3 : les analyses de sécurité -----------------------------
+
+MINUTEURS_ACTIFS = ("Id=spark-analyse-rapide.timer\nActiveState=active\n\n"
+                    "Id=spark-analyse-complete.timer\nActiveState=active")
+MINUTEURS_CMD = ("systemctl show spark-analyse-rapide.timer spark-analyse-complete.timer "
+                 "-p Id -p ActiveState")
+OUTILS = {"clamscan", "freshclam", "chkrootkit", "debsums"}
+
+
+def test_les_outils_d_analyse_absents_sont_nommes_sans_bloquer():
+    assert preflight.outils_d_analyse(hote(binaires=OUTILS)).etat == OK
+    verdict = preflight.outils_d_analyse(hote(binaires={"debsums"}))
+    assert verdict.etat == AVERTISSEMENT and not verdict.bloquant
+    assert verdict.releve == "absents : clamscan, freshclam, chkrootkit"
+    assert "spark-amorce.sh" in verdict.remede and "OP-64" in verdict.remede
+
+
+def test_un_minuteur_inactif_est_nomme():
+    assert preflight.minuteurs_d_analyse(
+        hote({MINUTEURS_CMD: MINUTEURS_ACTIFS})).etat == OK
+    verdict = preflight.minuteurs_d_analyse(
+        hote({MINUTEURS_CMD: MINUTEURS_ACTIFS.replace("active\n\n", "inactive\n\n")}))
+    assert verdict.etat == AVERTISSEMENT
+    assert verdict.releve == "inactifs : spark-analyse-rapide.timer"
+    assert preflight.minuteurs_d_analyse(hote()).etat == INCONNU
+
+
+def test_des_signatures_de_plus_de_trois_jours_sont_signalees():
+    maintenant = 1_796_600_000
+    fraiche = {"stat -c %Y /var/lib/clamav/daily.cvd": str(maintenant - 86400)}
+    assert preflight.signatures_d_analyse(hote(fraiche, binaires=OUTILS),
+                                          maintenant).etat == OK
+    vieille = {"stat -c %Y /var/lib/clamav/daily.cld": str(maintenant - 4 * 86400)}
+    verdict = preflight.signatures_d_analyse(hote(vieille, binaires=OUTILS), maintenant)
+    assert verdict.etat == AVERTISSEMENT and "4.0 jour(s)" in verdict.releve
+    assert "clamav-freshclam" in verdict.remede
+    assert preflight.signatures_d_analyse(hote(binaires=OUTILS), maintenant).etat == AVERTISSEMENT
+    # Sans ClamAV, rien à mesurer : SEC-ANALYSE-OUTILS le dit déjà.
+    assert preflight.signatures_d_analyse(hote(vieille), maintenant).etat == INCONNU

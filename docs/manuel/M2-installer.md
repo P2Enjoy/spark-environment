@@ -143,7 +143,7 @@ en service sans vous demander ce qu'elle va faire.
 sudo /opt/sparkd/venv/bin/python -m sparkd.preflight
 ```
 
-Elle rend dix-neuf contrôles. Chacun dit son verdict, **la valeur qu'il a relevée**,
+Elle rend une série de contrôles. Chacun dit son verdict, **la valeur qu'il a relevée**,
 et la commande qui corrige — pour vous éviter d'aller remesurer à la main ce que
 le programme venait de mesurer.
 
@@ -169,9 +169,16 @@ le programme venait de mesurer.
 | `RUN-SPARKD` | `sparkd` survivra à un redémarrage |
 | `RUN-SLICE` | la tranche systemd parente des Sparks existe et est paramétrée |
 | `REG-FANTOME` | chaque cellule déclarée existe réellement dans Incus |
+| `SEC-ANALYSE-OUTILS` | les outils d'analyse de sécurité (ClamAV, freshclam, chkrootkit, debsums) sont installés ; absents, l'avertissement dit de rejouer l'amorce |
+| `SEC-ANALYSE-MINUTEURS` | les deux analyses planifiées, rapide chaque nuit et complète chaque dimanche, sont actives |
+| `SEC-ANALYSE-SIGNATURES` | les signatures de l'antivirus ont moins de 3 jours |
 
 Un verdict **inconnu** n'est pas un échec : il veut dire que la mesure n'a pas
 pu être faite. Les confondre vous ferait « corriger » un serveur correct.
+
+Les trois contrôles `SEC-ANALYSE-…` ne sont jamais des échecs : ils signalent, en
+avertissement, une Forge qui n'analyse pas ou mal ses fichiers. Une mise à jour du
+plan de contrôle seule ne pose pas les outils ; c'est le rejeu de l'amorce qui le fait.
 
 ### Pourquoi Incus ≥ 6.19
 

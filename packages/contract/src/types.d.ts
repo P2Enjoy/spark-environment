@@ -540,6 +540,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/forge/analyses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Forge Analyses
+         * @description Les analyses de sécurité de la Forge, lues sans rien écrire.
+         *
+         *     @spec docs/BACKLOG.md#SPK-198 · docs/DAT.md §79.6
+         *
+         *     L'analyse en cours (ou interrompue), les rapports résumés, l'état des
+         *     signatures de ClamAV et les échéances des deux minuteurs. L'analyseur
+         *     écrit dans sa propre unité ; sparkd ne fait que lire. Sous le pilote
+         *     factice aussi : il n'y a pas de relevé de démonstration, une pile sans
+         *     analyseur rend « jamais analysée ».
+         */
+        get: operations["forge_analyses_v1_forge_analyses_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/forge/analyses/{identifiant}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Forge Analyse
+         * @description Un rapport d'analyse complet ; `404` pour un identifiant hors forme ou inconnu.
+         *
+         *     @spec docs/BACKLOG.md#SPK-198 · docs/DAT.md §79.6
+         */
+        get: operations["forge_analyse_v1_forge_analyses__identifiant__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/forge/cores": {
         parameters: {
             query?: never;
@@ -3264,6 +3314,61 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+        };
+    };
+    forge_analyses_v1_forge_analyses_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    forge_analyse_v1_forge_analyses__identifiant__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifiant: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -11320,8 +11320,18 @@ Ordre interne : SPK-198, puis SPK-199, puis SPK-200 et SPK-201.
   - **Ce que la mesure a corrigé dans la spécification** : le point de montage d'une cellule (`containers/<nom>`),
     `/var/lib/incus-lxcfs` à exclure, `IPAddressDeny=any` au lieu de `PrivateNetwork=yes`, le lien
     `coreutils-from-uutils` (DAT §79.4, §79.5).
-  - **Reste** : `GET /v1/forge/analyses` et `/{id}`, les trois contrôles du préflight (fichiers du lot 10 en cours dans
-    l'autre session : `app.py`, `preflight.py`), le fichier EICAR du seed, une analyse réelle par l'unité.
+- **Deuxième tranche codée le 2026-12-01** : la lecture et le préflight.
+  - `GET /v1/forge/analyses` (analyse en cours ou interrompue, rapports résumés, signatures, minuteurs) et
+    `GET /v1/forge/analyses/{id}` (`404` hors forme ou inconnu). Le contrat d'API est régénéré.
+  - `SEC-ANALYSE-OUTILS`, `SEC-ANALYSE-MINUTEURS` et `SEC-ANALYSE-SIGNATURES`, en avertissement : un échec ferait
+    refuser une mise à jour de sparkd sur une Forge qui n'attend que le rejeu de son amorce (DAT §79.3, révisé).
+  - **API et unitaires** : 11 preuves de lecture, dont l'API sur de vrais rapports écrits par l'analyseur (aucune
+    écriture, pas même au journal) ; 3 preuves de préflight et la liste fermée des codes.
+  - Le manuel M2 et le runbook ne donnent plus de nombre de contrôles, déjà faux avant cette unité (19 annoncés,
+    24 réels).
+  - **Reste** : le fichier EICAR du seed (`seed.py` est en cours de modification par la session du lot 10), une
+    analyse réelle par l'unité sur la machine du banc et sur `spark-experiment`. L'E2E de cette unité passe par
+    l'onglet (SPK-199).
 
 ### [ ] SPK-199 · L'onglet « Sécurité » de la Forge, et « Analyser maintenant »
 

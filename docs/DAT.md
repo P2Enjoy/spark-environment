@@ -19921,9 +19921,14 @@ installées et gardées à jour, plus des scans réguliers avec des rapports dan
 - **Les signatures** sont tenues à jour par `clamav-freshclam.service`, l'unité du paquet, activée par la phase.
 - **Les paquets eux-mêmes** sont tenus à jour par le chemin de tous les autres paquets : le minuteur d'apt du
   système et l'onglet *Mises à jour* (§70.5, §73). Aucun mécanisme de plus.
-- **Ce qui se vérifie** : le préflight gagne trois contrôles. Les quatre binaires sont présents. Les deux minuteurs
-  d'analyse (§79.4) sont actifs. Les signatures ont **moins de 3 jours** (date de `daily.cld` ou `daily.cvd`, lue
-  dans `/var/lib/clamav`). Un contrôle rouge dit lequel, et ce qu'il faut rejouer.
+- **Ce qui se vérifie** : le préflight gagne trois contrôles. `SEC-ANALYSE-OUTILS` : les quatre binaires sont présents.
+  `SEC-ANALYSE-MINUTEURS` : les deux minuteurs d'analyse (§79.4) sont actifs. `SEC-ANALYSE-SIGNATURES` : les
+  signatures ont **moins de 3 jours** (date de `daily.cld` ou `daily.cvd`, lue dans `/var/lib/clamav`) ; sans ClamAV,
+  ce dernier est « inconnu », pas en défaut. Chacun nomme ce qui manque et ce qu'il faut rejouer.
+- **Ce sont des avertissements, jamais des échecs** (révisé au code, le 2026-12-01). Une mise à jour de sparkd seule
+  ne pose pas les paquets, et elle se termine par le préflight : un échec ferait refuser la mise à jour elle-même, sur
+  une Forge qui n'attend que le rejeu de son amorce (OP-64). L'analyse, de son côté, rend un rapport `echec` qui nomme
+  l'outil absent.
 
 ### 79.4 L'analyseur, ses unités et ses minuteurs (SPK-198)
 
@@ -20025,6 +20030,10 @@ l'analyse, son type, son début et sa phase.
 - `GET /v1/forge/analyses` : l'analyse en cours s'il y en a une, la liste des rapports résumés, l'état des
   signatures, les prochaines échéances des deux minuteurs (`systemctl show … NextElapseUSecRealtime`) ;
 - `GET /v1/forge/analyses/{id}` : le rapport complet, `404` pour un `id` inconnu ou hors forme.
+
+**Le pilote factice n'a pas de relevé de démonstration.** Sous `SPARKD_DRIVER=fake`, les routes lisent le même
+dossier que sur une Forge. Une pile sans analyseur rend donc « jamais analysée », ce qui est vrai ; fabriquer un
+rapport serait fabriquer la trace d'une analyse qui n'a pas eu lieu (CLAUDE.md §8).
 
 **Pile de développement.** La pile tourne sur la Forge réelle de la machine du banc (§28.8). L'analyseur y est le
 vrai. Le seed y pose le **fichier de test EICAR** dans un Spark de démonstration, et une vraie analyse le détecte. Les

@@ -31,6 +31,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from dataclasses import dataclass, field
 from typing import Callable, NamedTuple
 
@@ -947,6 +948,86 @@ def sortie_des_sparks(hote: Hote) -> Verdict:
                    f"{filtrees} cellule(s) filtrée(s) sur {len(noms)} ; sortie libre : {', '.join(libres)}", remede)
 
 
+#: SPK-198 · docs/DAT.md §79.3 : les binaires des analyses de sécurité, et leurs minuteurs.
+OUTILS_ANALYSE = ("clamscan", "freshclam", "chkrootkit", "debsums")
+MINUTEURS_ANALYSE = ("spark-analyse-rapide.timer", "spark-analyse-complete.timer")
+SIGNATURES_ANALYSE = ("/var/lib/clamav/daily.cld", "/var/lib/clamav/daily.cvd")
+SIGNATURES_PERIMEES_S = 3 * 86400
+_REMEDE_AMORCE = ("Rejouer l'amorce (`sudo /opt/spark-amorce.sh`), qui installe les outils et active "
+                  "`clamav-freshclam` (docs/DAT.md §79.3, docs/PROD_MIGRATIONS.md OP-64).")
+
+
+def outils_d_analyse(hote: Hote) -> Verdict:
+    """Contrôle SEC-ANALYSE-OUTILS : ClamAV, freshclam, chkrootkit et debsums sont installés.
+
+    @spec docs/BACKLOG.md#SPK-198 · docs/DAT.md §79.3 (ce que le préflight vérifie)
+
+    Un AVERTISSEMENT, pas un échec : une mise à jour de sparkd seule ne pose
+    pas les paquets (seul le rejeu de l'amorce le fait, OP-64), et un échec
+    ferait refuser la mise à jour elle-même. L'analyse, elle, rend alors un
+    rapport en échec qui nomme l'outil absent.
+    """
+    absents = [binaire for binaire in OUTILS_ANALYSE if not hote.presence(binaire)]
+    titre = "Les outils d'analyse de sécurité sont installés"
+    if not absents:
+        return Verdict("SEC-ANALYSE-OUTILS", titre, OK, ", ".join(OUTILS_ANALYSE))
+    return Verdict("SEC-ANALYSE-OUTILS", titre, AVERTISSEMENT,
+                   f"absents : {', '.join(absents)}", _REMEDE_AMORCE)
+
+
+def minuteurs_d_analyse(hote: Hote) -> Verdict:
+    """Contrôle SEC-ANALYSE-MINUTEURS : les deux minuteurs d'analyse sont actifs.
+
+    @spec docs/BACKLOG.md#SPK-198 · docs/DAT.md §79.3, §79.4
+    """
+    titre = "Les analyses de sécurité sont planifiées"
+    brut = hote.executer(["systemctl", "show", *MINUTEURS_ANALYSE, "-p", "Id", "-p", "ActiveState"])
+    if brut is None:
+        return Verdict("SEC-ANALYSE-MINUTEURS", titre, INCONNU, "systemctl illisible")
+    actifs = set()
+    for bloc in brut.split("\n\n"):
+        champs = dict(l.split("=", 1) for l in bloc.splitlines() if "=" in l)
+        if champs.get("ActiveState") == "active":
+            actifs.add(champs.get("Id"))
+    inactifs = [m for m in MINUTEURS_ANALYSE if m not in actifs]
+    if not inactifs:
+        return Verdict("SEC-ANALYSE-MINUTEURS", titre, OK, ", ".join(MINUTEURS_ANALYSE) + " actifs")
+    return Verdict("SEC-ANALYSE-MINUTEURS", titre, AVERTISSEMENT,
+                   f"inactifs : {', '.join(inactifs)}",
+                   "Réinstaller sparkd (`python -m sparkd.install`), qui pose et active les deux minuteurs "
+                   "(docs/DAT.md §79.4, docs/PROD_MIGRATIONS.md OP-64).")
+
+
+def signatures_d_analyse(hote: Hote, maintenant: float | None = None) -> Verdict:
+    """Contrôle SEC-ANALYSE-SIGNATURES : les signatures de ClamAV ont moins de 3 jours.
+
+    @spec docs/BACKLOG.md#SPK-198 · docs/DAT.md §79.3, §79.12 (le seuil confirmé)
+
+    L'âge se lit sur `daily.cld` ou `daily.cvd`, que `freshclam` réécrit à chaque
+    mise à jour. Sans ClamAV, ce contrôle n'a rien à mesurer : SEC-ANALYSE-OUTILS
+    le dit déjà, et « pas mesuré » n'est pas « mesuré fautif » (§31.2).
+    """
+    titre = "Les signatures de l'antivirus sont à jour"
+    if not hote.presence("clamscan"):
+        return Verdict("SEC-ANALYSE-SIGNATURES", titre, INCONNU, "ClamAV absent")
+    dates = []
+    for chemin in SIGNATURES_ANALYSE:
+        brut = hote.executer(["stat", "-c", "%Y", chemin])
+        if brut and brut.strip().isdigit():
+            dates.append(int(brut.strip()))
+    if not dates:
+        return Verdict("SEC-ANALYSE-SIGNATURES", titre, AVERTISSEMENT,
+                       "aucune base de signatures (daily.cld, daily.cvd)", _REMEDE_AMORCE)
+    age = (time.time() if maintenant is None else maintenant) - max(dates)
+    jours = f"{age / 86400:.1f} jour(s)"
+    if age <= SIGNATURES_PERIMEES_S:
+        return Verdict("SEC-ANALYSE-SIGNATURES", titre, OK, f"mises à jour il y a {jours}")
+    return Verdict("SEC-ANALYSE-SIGNATURES", titre, AVERTISSEMENT,
+                   f"mises à jour il y a {jours}, au-delà de 3 jours",
+                   "Lire `journalctl -u clamav-freshclam` : la Forge joint-elle database.clamav.net ? "
+                   "`sudo systemctl restart clamav-freshclam` relance la mise à jour (docs/DAT.md §79.3).")
+
+
 def _x11_effectif(hote: Hote) -> bool | None:
     """Ce que `sshd` applique VRAIMENT, fragments et préséance compris.
 
@@ -1287,6 +1368,10 @@ CONTROLES: tuple[Callable[[Hote], Verdict], ...] = (
     sparkd_survit_au_redemarrage,
     tranche_des_sparks,
     registre_sans_fantome,
+    # SPK-198 · §79.3 : les analyses de sécurité de la Forge.
+    outils_d_analyse,
+    minuteurs_d_analyse,
+    signatures_d_analyse,
 )
 
 
