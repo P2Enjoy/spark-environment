@@ -719,12 +719,11 @@ une garde qui n'existe que dans un fichier de workflow.
   est pas un confort mais une condition de temps de création acceptable.
 - **La sortie d'un Spark se borne par adresse et par port, pas par nom** (SPK-193,
   `docs/DAT.md` §78). Un Spark créé par le produit naît filtré : il ne sort que par le
-  socle de la Forge (TCP 22, 80, 443 et l'ICMP) et ses propres règles. Un Spark qui
-  existait avant reste **non filtré** jusqu'au geste « Filtrer la sortie » de son
-  propriétaire. « Autoriser github.com » ne s'écrit pas, ouvrir 443 ouvre tout ce qui
-  passe par 443, et le résolveur DNS de la Forge reste un canal de sortie. La facette
-  « Sortie » de la console (SPK-195) et la proposition par `firewall.?` (SPK-194) ne
-  sont pas encore livrées : jusque-là, les règles se posent par l'API.
+  socle de la Forge (TCP 22, 80, 443 et l'ICMP) et ses propres règles. Les Sparks qui
+  existaient avant sont filtrés eux aussi à la mise à jour (SPK-202) : ce qu'ils
+  joignaient d'autre est coupé jusqu'à ce qu'une sortie l'ouvre (OP-63). « Autoriser
+  github.com » ne s'écrit pas, ouvrir 443 ouvre tout ce qui passe par 443, et le
+  résolveur DNS de la Forge reste un canal de sortie.
 - **Le réseau entre Sparks se limite à une Forge.** Chaque Spark est isolé du
   réseau des autres (SPK-109) ; les réseaux privés (SPK-110, `docs/DAT.md`
   §58) et les liens privés (SPK-111, §59) les relient à dessein, déployés et

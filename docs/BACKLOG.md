@@ -11206,7 +11206,13 @@ pour chaque Spark et Forge afin de ne pas disrupter les fonctionnements actuels 
 Les scans de sécurité des Forges, qui conditionnaient tout geste sur une Forge (§78.3, arbitrage 5), sont terminés et
 propres : le responsable l'a confirmé le 2026-12-01.
 
-Ordre : SPK-193, SPK-194, SPK-195, puis SPK-197 pour le déploiement. SPK-196 vient ensuite.
+**Précisé le même jour, troisième message** : « après mon déploiement, tu ajoutes les suggestions egress pour
+récupérer la connectivité perdue en fonction du contenu de chaque Spark, et tu rétroportes le changement sur chaque
+sous-dossier projet du parent ». Arbitré : le parc existant est **filtré au déploiement** (SPK-202) ; l'agent rétablit
+ensuite ce que chaque Spark emploie, depuis son contenu, **sans attendre d'acceptation**, et déclare ces sorties dans le
+dépôt de chaque projet (SPK-203). DAT §78.3, arbitrages 4 et 6.
+
+Ordre : SPK-193, SPK-194, SPK-195, SPK-202, puis le déploiement (OP-63) et SPK-203. SPK-196 vient ensuite.
 
 ### [~] SPK-193 · Le registre des sorties et son application par les ACL d'Incus
 
@@ -11231,7 +11237,7 @@ Ordre : SPK-193, SPK-194, SPK-195, puis SPK-197 pour le déploiement. SPK-196 vi
   réel** (machine du banc, roue construite depuis `efcc62a`, `spk193-produit`, vert) : un Spark créé par l'API naît
   filtré et sa cellule porte le socle et son ACL ; 443 sort ; `tcp/18587` est refusé en 1019 ms ; une règle posée par
   l'API l'ouvre, la retirer le referme ; `NET-SORTIE` est vert au préflight de la Forge ; supprimer le Spark retire son
-  ACL et garde le socle. **Ce qui reste** : le déploiement (OP-63) ;
+  ACL et garde le socle. **Ce qui reste** : le déploiement (OP-63), après SPK-202 qui filtre le parc existant ;
   le geste « Filtrer la sortie » sur Incus réel (un Spark non filtré n'existe que sur une Forge migrée : il sera joué au
   déploiement) ; le parcours à la souris avec la facette (SPK-195). Le briefing nommera `firewall.?` avec SPK-194.
 
@@ -11268,7 +11274,33 @@ Ordre : SPK-193, SPK-194, SPK-195, puis SPK-197 pour le déploiement. SPK-196 vi
   une proposition) ; états vide, erreur et refus ; captures observées ; manuel à jour ; seed qui montre un Spark avec
   une règle propre et une proposition en attente.
 
+### [ ] SPK-202 · Le parc existant filtré au déploiement : la migration 033 et la réconciliation au démarrage
+
+- Spécification : `docs/DAT.md` **§78.5 bis**, §78.11 (temps 1) · §78.3, arbitrage 4.
+- Dépend de : SPK-193.
+- Portée : la migration 033 (`egress_filtered = 1` pour tout Spark) ; au démarrage de `sparkd`, pour chaque Spark filtré
+  qui a une cellule, le socle et son ACL posés puis attachés à son `eth0` s'ils n'y sont pas, une entrée d'audit par
+  Spark rattrapé, un échec dit et non masqué ; `NET-SORTIE` et OP-63 mis à jour.
+- DoD : preuves de la migration (un registre d'avant devient filtré) ; API (le démarrage rattrape une cellule sans
+  clés, ne touche pas une cellule à jour, journalise, dit un échec d'Incus) ; sur la machine du banc, un Spark créé
+  avant la mise à jour est filtré après elle, sans geste, et sa sortie hors socle est refusée.
+
+### [ ] SPK-203 · Après le déploiement : rétablir la sortie de chaque Spark depuis son contenu, et la déclarer dans le dépôt de son projet
+
+- Spécification : `docs/DAT.md` **§78.11** (temps 2 et 3) · §78.3, arbitrages 4 et 6.
+- Dépend de : SPK-202, et le déploiement d'OP-63 par le responsable.
+- Portée : une **opération** de l'agent, sur instruction du responsable, Forge par Forge — pas un code du produit.
+  Lecture seule de chaque cellule (pile Compose, noms des variables, routes, notes) ; chaque sortie déduite ouverte par
+  `POST …/egress` (origine `suggestion`, étiquette qui dit la source) ; puis, pour chaque projet du dossier parent
+  hébergé par un Spark, ses sorties déclarées dans sa documentation de déploiement et ses consignes d'agent, committées
+  dans son dépôt.
+- DoD : pour chaque Spark, la liste de ce qui a été ouvert et pourquoi, consignée au journal ; dans chaque cellule,
+  chaque sortie ouverte vérifiée (une connexion de la pile vers elle aboutit) ; un commit par dépôt de projet.
+
 ### [ ] SPK-197 · Le relevé des sorties en cours, proposé dans `firewall.?`
+
+**Abandonnée le 2026-12-01** : remplacée par la lecture du contenu de chaque Spark (SPK-203, arbitrage 4 du DAT §78.3).
+Un relevé du trafic ne voit pas ce qu'un filtre posé au déploiement refuse déjà. Ce qui suit est conservé pour mémoire.
 
 - Spécification : `docs/DAT.md` **§78.11** (les quatre temps du déploiement) · §55 (le relevé propose, il ne pose
   rien).

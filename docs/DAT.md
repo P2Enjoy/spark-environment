@@ -19601,14 +19601,22 @@ même système des `.?` pour les suggérer ». Il croyait la sortie déjà born�
    de règles sur les mêmes déclarations. C'est l'ambiguïté que le §48.3 refuse pour `ufw` : le jour où l'un bloque ce
    que l'autre autorise, personne ne sait lequel a tranché. L'entrée reste réglée par les routes, les ports publiés
    et les liens privés, et leurs propositions par `routes.?`.
-4. **Le déploiement ne doit rien interrompre** (second message du même jour) : « code-le, et une fois déployé tu peux
-   suggérer les egress pour chaque Spark et Forge afin de ne pas disrupter les fonctionnements actuels ». Le §78.11
-   en tire la séquence : un Spark existant reste **non filtré**, visiblement, jusqu'au geste de son propriétaire.
+4. **Le parc existant est filtré au déploiement, et l'agent rétablit ce que chaque Spark emploie** (troisième
+   message du même jour, qui précise le second) : « après mon déploiement, tu ajoutes les suggestions egress pour
+   récupérer la connectivité perdue en fonction du contenu de chaque Spark ». Arbitré : les Sparks existants sont
+   **filtrés d'office**, et les sorties déduites du contenu sont **posées par l'agent**, sans attendre d'acceptation.
+   Le second message (« ne pas disrupter ») avait d'abord été lu comme « garder le parc non filtré jusqu'au geste du
+   propriétaire » ; cette lecture est remplacée : la coupure courte est acceptée, et le rétablissement est le travail
+   de l'agent (§78.11).
 5. **Les scans de sécurité des Forges d'abord.** Le responsable avait demandé de ne rien faire sur une Forge avant la
    fin des scans menés par deux autres sessions. **Levé le 2026-12-01** : « everything is clean ». Sur spark-experiment,
    ClamAV n'a trouvé aucun fichier infecté sur 376 452, debsums est propre, et chkrootkit ne rend que des faux positifs
    vérifiés ; le responsable confirme que spark-010 est propre aussi. Le déploiement reste une opération du
    `docs/PROD_MIGRATIONS.md` (OP-63).
+6. **Chaque projet déployé sur un Spark déclare ses sorties dans son dépôt** (même message : « et tu rétroportes le
+   changement sur chaque sous-dossier projet du parent »). Arbitré : pour chaque projet du dossier parent hébergé par un
+   Spark, la documentation de déploiement et les consignes d'agent du dépôt reçoivent les sorties dont il a besoin, et
+   la consigne de les écrire dans `/etc/spark/firewall.?` à chaque déploiement ; l'agent committe dans ce dépôt.
 
 ### 78.4 La règle
 
@@ -19652,8 +19660,10 @@ Une proposition qui redit une règle existante n'en crée pas une seconde.
 Une colonne `egress_filtered` sur le Spark, au registre :
 
 - **un Spark créé après le déploiement naît filtré** (`1`) ;
-- **un Spark qui existait au déploiement est posé à `0` par la migration** : sa sortie reste libre, exactement comme
-  avant. C'est l'arbitrage 4 du §78.3 ;
+- **un Spark qui existait au déploiement est filtré lui aussi** : la migration 032 l'avait posé à `0`, la migration
+  033 le passe à `1` (arbitrage 4 du §78.3). Au démarrage, `sparkd` attache ses ACL à son `eth0` (SPK-202) ;
+- **un Spark peut encore être non filtré** : récupéré d'une fiche d'avant la sortie (§78.15), il l'est, et son
+  propriétaire le filtre par le geste ci-dessous ;
 - **le geste « Filtrer la sortie »** (`POST /v1/sparks/{name}/egress/filter`) le passe à `1` et attache les ACL.
   C'est une écriture, journalisée ; elle **réduit** l'exposition, et reste donc ouverte sur un Spark protégé (§78.8).
   Le geste inverse n'existe pas : une sortie qui manque s'ouvre par une règle, pas en levant le filtre.
@@ -19812,30 +19822,27 @@ se proposera dans `/etc/spark/firewall.?`.
 
 ### 78.11 Le parc existant, et le déploiement
 
-L'arbitrage 1 vaut pour les Sparks existants, et l'arbitrage 4 interdit de les couper au déploiement. D'où quatre
-temps, dans cet ordre :
+L'arbitrage 1 vaut pour les Sparks existants, et l'arbitrage 4 les **filtre au déploiement** : ce qui leur manque est
+rétabli ensuite, par l'agent, depuis leur contenu. Quatre temps, dans cet ordre :
 
-1. **Déployer.** La migration pose le socle et marque chaque Spark existant **non filtré** (§78.5 bis). Rien ne
-   change dans sa sortie. Les nouveaux Sparks naissent filtrés.
-2. **Relever.** Une commande de `sparkd` lit, en lecture seule, les connexions sortantes de chaque Spark pendant une
-   durée donnée en argument nommé. Elle écrit dans le `firewall.?` de chaque Spark ce que le socle ne couvre pas
-   (SPK-197). Le relevé ne pose aucune règle : il propose, par le canal du §55.
-3. **Décider.** Le propriétaire accepte ou écarte les propositions dans la facette « Sortie ». Une sortie que le
-   relevé n'a pas vue s'ajoute à la main.
-4. **Filtrer.** Le propriétaire clique « Filtrer la sortie », Spark par Spark.
+1. **Déployer.** La migration 033 marque **filtré** chaque Spark (§78.5 bis). Au démarrage, `sparkd` attache le socle
+   et l'ACL de chaque Spark à son `eth0` (la réconciliation de SPK-202, journalisée Spark par Spark). La sortie de
+   chaque Spark se réduit alors au socle : **la coupure de ce qu'il employait d'autre est acceptée**.
+2. **Rétablir, depuis le contenu de chaque Spark** (SPK-203, joué par l'agent sur instruction du responsable). L'agent
+   lit, en lecture seule, ce que la cellule porte — la pile Compose et ses fichiers, les **noms** des variables (jamais
+   leurs valeurs), les routes, les trois notes — et en déduit ce que la pile joint : un relais SMTP, une base gérée,
+   une API sur un port inhabituel. Il **ouvre** chaque sortie par l'API (`POST …/egress`, origine `suggestion`),
+   l'étiquette disant d'où il la tient (« compose : SMTP_PORT=587 »). Il n'attend pas d'acceptation : c'est l'arbitrage
+   4. Une destination qui n'a pas d'adresse fixe s'ouvre pour toute adresse, et l'étiquette le dit.
+3. **Déclarer dans le dépôt de chaque projet** (arbitrage 6) : la sortie rétablie est écrite dans la documentation de
+   déploiement et les consignes d'agent du projet que le Spark héberge, pour que le prochain déploiement la propose
+   lui-même dans `firewall.?`.
+4. **Relire.** Le propriétaire relit la facette « Sortie » de chaque Spark : il referme ce qui ne sert pas, il ajoute ce
+   que le contenu ne disait pas. Une sortie employée sans être écrite nulle part (une tâche mensuelle) se découvre à
+   son premier refus, immédiat : le briefing apprend à l'agent à la reconnaître et à la proposer.
 
-**La source du relevé n'existe pas d'office : MESURÉ le 2026-12-01** sur Ubuntu 26.04, ni l'outil `conntrack` ni
-`/proc/net/nf_conntrack` ne sont présents. Lire les connexions depuis la cellule (`/proc/net/tcp`) ne suffirait pas :
-celles des conteneurs Docker vivent dans leur propre espace réseau, et sortent masquées derrière la cellule. La source
-est donc à décider par SPK-197, qui la mesure d'abord. La piste est le paquet `conntrack` d'Ubuntu, posé par
-l'installation, et son mode d'événements (`conntrack -E`), qui voit aussi les connexions brèves.
-
-Ce qui se voit d'un relevé est ce qui a eu lieu **pendant** le relevé : une tâche mensuelle peut lui échapper. C'est
-la raison pour laquelle le filtre reste un geste du propriétaire, et pas une conséquence du relevé.
-
-`docs/PROD_MIGRATIONS.md` reçoit l'opération correspondante. Le préflight gagne un contrôle : chaque Spark filtré
-porte `spark-socle` et sa propre ACL, avec le défaut `reject` en sortie ; chaque Spark non filtré est signalé en
-`AVERTISSEMENT`.
+`docs/PROD_MIGRATIONS.md` (OP-63) porte la marche à suivre. Le préflight compte en `AVERTISSEMENT` un Spark que le
+registre dit filtré et dont la cellule ne porte pas le filtre.
 
 ### 78.12 Limites écrites d'avance
 
@@ -19856,8 +19863,8 @@ Proposées par le rédacteur et confirmées le même jour (« oui c'est bon, cod
 2. **`reject` plutôt que `drop`** (§78.6).
 3. **Une destination IPv4 en CIDR, facultative**, et pas de nom de domaine (§78.7, §78.12).
 4. **La facette s'appelle « Sortie »** (§78.9).
-5. **Un relevé avant le filtre** sur une Forge en service (§78.11), devenu, avec l'arbitrage 4, des propositions dans
-   `firewall.?`.
+5. ~~Un relevé avant le filtre~~ : **remplacé** par l'arbitrage 4 — le parc est filtré au déploiement, et l'agent
+   rétablit chaque sortie depuis le contenu du Spark (§78.11).
 
 ### 78.14 Preuves attendues
 
