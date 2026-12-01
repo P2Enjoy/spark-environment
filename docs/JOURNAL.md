@@ -16619,3 +16619,7 @@ sparkd une lecture de tout le système. La quarantaine passe par l'hôte console
 
 **Conséquences.** DAT §79 ; lot 11 du backlog (SPK-198 à SPK-201). L'ordre de ce lot par rapport au lot 10 reste à
 arbitrer.
+
+**Lot 11, les décisions confirmées (2026-12-01).** Le responsable a confirmé toutes les décisions du rédacteur
+(DAT §79.12). Le lot 11 avance en parallèle du lot 10, codé par une autre session dans le même dépôt : chacune ne
+committe que ses propres fichiers. `spark-010` reste à la session qui l'a auditée. Prochaine étape : SPK-198.

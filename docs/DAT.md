@@ -19850,8 +19850,8 @@ observées.
 
 ## 79. Les analyses de sécurité de la Forge : ClamAV, chkrootkit, debsums, rapports et quarantaine : contrat (SPK-198 à SPK-201)
 
-*Contrat écrit le 2026-12-01, avant le code. Les arbitrages du responsable sont au §79.2 ; les décisions qui sont du
-rédacteur, et non du responsable, sont rassemblées au §79.12 et restent à confirmer.*
+*Contrat écrit le 2026-12-01, avant le code. Les arbitrages du responsable sont au §79.2. Les décisions du rédacteur,
+rassemblées au §79.12, ont été confirmées par le responsable le même jour.*
 
 ### 79.1 D'où vient la demande
 
@@ -20081,7 +20081,9 @@ texte rendu la porte.
   même propriétaire, même mode), l'alerte reçue par un vrai récepteur, et un nouveau rapport qui ne réalerte pas.
 - **Machine réelle** : une analyse complète sur `spark-experiment` et sur `spark-010`, rapport lu dans l'onglet.
 
-### 79.12 Décisions du rédacteur, à confirmer
+### 79.12 Décisions du rédacteur, confirmées par le responsable (2026-12-01)
+
+Proposées par le rédacteur et confirmées le même jour, toutes, sans modification :
 
 1. **Un module de sparkd, lancé par ses propres unités**, plutôt qu'un script shell de l'amorce : l'analyse des
    sorties se teste, et l'installation suit le chemin de `sparkd.service`.

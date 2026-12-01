@@ -11282,8 +11282,8 @@ avant le code. Quatre arbitrages du responsable le même jour (§79.2) :
 - un rapport et une alerte, plus une quarantaine manuelle avec restauration ;
 - une liste fermée et vérifiée des faux positifs de chkrootkit.
 
-Les décisions du rédacteur (§79.12) restent à confirmer, et **l'ordre de ce lot par rapport au lot 10 reste à
-arbitrer**.
+**Confirmé le même jour** : les décisions du rédacteur (§79.12), toutes. Ce lot avance **en parallèle du lot 10**,
+dans une autre session ; chacune ne committe que ses fichiers. `spark-010` est laissée à la session qui l'a auditée.
 
 Ordre interne : SPK-198, puis SPK-199, puis SPK-200 et SPK-201.
 
