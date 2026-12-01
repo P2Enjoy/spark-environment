@@ -11222,15 +11222,17 @@ Ordre : SPK-193, SPK-194, SPK-195, puis SPK-197 pour le déploiement. SPK-196 vi
   `e2e/forge-vm/epreuves/spk193-mesures.mjs`) : les ACL d'Incus sont retenues, le repli du §78.6 n'est pas pris.
 - DoD : preuves unitaires du rendu ; API contre le vrai registre (audit, `423` par requête directe, `404`) ; M1 à M5
   rejouées par une épreuve de la machine ; le briefing nomme `firewall.?`, prouvé par un test.
-- **État au 2026-12-01 : implémenté, `[~]`.** Fait et prouvé : la migration 032 (le socle, `egress_filtered` à 0 sur un
-  registre existant, à 1 pour un Spark neuf), `sortie.py` (validation, couverture « déjà ouverte », rendu de l'ACL),
-  les ACL posées AVANT l'instance et retirées avec le Spark, l'API du §78.8, `NET-SORTIE`, la section « Sortie » du
-  briefing et du dossier (§44.2 quinquies réécrit), la fiche de sauvegarde et la récupération (§78.15), le seed —
-  83 preuves nouvelles, suite Python entière verte. **Ce qui manque pour `[x]`** : l'épreuve du PRODUIT sur la machine
-  du banc (un Spark créé par l'API, refusé hors socle, ouvert par une règle de l'API, un Spark non filtré filtré par le
-  geste) — les mesures M1 à M5 ont éprouvé les primitives d'Incus, pas le code de `sparkd` ; le parcours E2E à la
-  souris viendra avec la facette (SPK-195). Le briefing nomme la section « Sortie » ; il nommera `firewall.?` avec
-  SPK-194.
+- **État au 2026-12-01 : implémenté et vérifié hors production, `[~]` jusqu'au déploiement (OP-63).** Prouvé : la
+  migration 032 (le socle, `egress_filtered` à 0 sur un registre existant, à 1 pour un Spark neuf), `sortie.py`
+  (validation, couverture « déjà ouverte », rendu de l'ACL), les ACL posées AVANT l'instance et retirées avec le Spark,
+  l'API du §78.8, `NET-SORTIE`, la section « Sortie » du briefing et du dossier (§44.2 quinquies réécrit), la fiche de
+  sauvegarde et la récupération (§78.15), le seed — 83 preuves nouvelles, suite Python entière verte. **Sur Incus 7.7
+  réel** (machine du banc, roue construite depuis `efcc62a`, `spk193-produit`, vert) : un Spark créé par l'API naît
+  filtré et sa cellule porte le socle et son ACL ; 443 sort ; `tcp/18587` est refusé en 1019 ms ; une règle posée par
+  l'API l'ouvre, la retirer le referme ; `NET-SORTIE` est vert au préflight de la Forge ; supprimer le Spark retire son
+  ACL et garde le socle. **Ce qui reste** : le déploiement (OP-63, après la fin des scans de sécurité, arbitrage 5) ;
+  le geste « Filtrer la sortie » sur Incus réel (un Spark non filtré n'existe que sur une Forge migrée : il sera joué au
+  déploiement) ; le parcours à la souris avec la facette (SPK-195). Le briefing nommera `firewall.?` avec SPK-194.
 
 ### [ ] SPK-194 · La paire `firewall` / `firewall.?` : l'agent propose une ouverture
 
