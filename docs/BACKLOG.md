@@ -11200,18 +11200,24 @@ socle de sortie TCP 22, 80, 443 et ICMP pour tous les Sparks, y compris ceux qui
 au-delà (union) ; **aucun filtre d'entrée par Spark**, car l'entrée se fait déjà uniquement par les routes, les ports
 publiés et les liens privés. Ce lot reprend `docs/EXPLORATION_EGRESS.md`.
 
-Ordre : SPK-193, puis SPK-194 et SPK-195. SPK-196 vient ensuite.
+**Confirmé le même jour** : les décisions du DAT §78.13, et « code-le, et une fois déployé tu peux suggérer les egress
+pour chaque Spark et Forge afin de ne pas disrupter les fonctionnements actuels ». D'où l'état « sortie filtrée »
+(§78.5 bis) : un Spark existant reste non filtré jusqu'au geste de son propriétaire, et le relevé propose (SPK-197).
+**Rien n'est fait sur une Forge avant la fin des scans de sécurité de deux autres sessions** (§78.3, arbitrage 5).
+
+Ordre : SPK-193, SPK-194, SPK-195, puis SPK-197 pour le déploiement. SPK-196 vient ensuite.
 
 ### [ ] SPK-193 · Le registre des sorties et son application par les ACL d'Incus
 
 - Spécification : `docs/DAT.md` **§78.2 à §78.6**, §78.8, §78.10, §78.11 · `docs/SCHEMA.md` (table `egress_rule`, à
   écrire avec la migration).
 - Dépend de : SPK-109 (isolation), SPK-111 (ports publiés en `nat=true`).
-- Portée : la table et sa migration, le socle posé par la migration ; le rendu de l'ACL du socle et de l'ACL de chaque
-  Spark, régénérées en entier ; les clés de l'`eth0` (`security.acls`, défauts `reject` en sortie et `allow` en
-  entrée, `ipv4_filtering`, `mac_filtering`) ; la suppression de l'ACL avec le Spark ; l'API du §78.8 hors
-  propositions ; le contrôle de préflight ; l'opération de `docs/PROD_MIGRATIONS.md` avec son relevé `conntrack` ; le
-  §44.2 quinquies réécrit et le briefing.
+- Portée : la table et sa migration, le socle posé par la migration ; l'état `egress_filtered` (§78.5 bis : les
+  Sparks existants à `0`, les nouveaux à `1`) et le geste « Filtrer la sortie » ; le rendu de l'ACL du socle et de
+  l'ACL de chaque Spark, régénérées en entier ; les clés `security.acls*` de l'`eth0` d'un Spark filtré seulement
+  (défauts `reject` en sortie et `allow` en entrée ; `ipv4_filtering` est déjà posé par SPK-109) ; la suppression de
+  l'ACL avec le Spark ; l'API du §78.8 hors propositions ; le contrôle de préflight ; l'opération de
+  `docs/PROD_MIGRATIONS.md` ; le §44.2 quinquies réécrit et le briefing.
 - **Premier livrable : les mesures M1 à M5 sur la machine du banc**, avant tout code d'application. Si M1, M2 ou M3
   échoue, on s'arrête et on demande l'arbitrage du §78.6.
 - DoD : preuves unitaires du rendu ; API contre le vrai registre (audit, `423` par requête directe, `404`) ; M1 à M5
@@ -11239,6 +11245,21 @@ Ordre : SPK-193, puis SPK-194 et SPK-195. SPK-196 vient ensuite.
 - DoD : E2E depuis l'accueil, à la souris et au clavier (ajouter, voir dans `/etc/spark/firewall`, retirer ; accepter
   une proposition) ; états vide, erreur et refus ; captures observées ; manuel à jour ; seed qui montre un Spark avec
   une règle propre et une proposition en attente.
+
+### [ ] SPK-197 · Le relevé des sorties en cours, proposé dans `firewall.?`
+
+- Spécification : `docs/DAT.md` **§78.11** (les quatre temps du déploiement) · §55 (le relevé propose, il ne pose
+  rien).
+- Dépend de : SPK-193, SPK-194.
+- Portée : une commande de `sparkd`, en lecture seule sur le trafic, avec la durée en **argument nommé** : elle relève
+  les connexions sortantes de chaque Spark que le socle ne couvre pas, et les écrit dans son `firewall.?`, une
+  étiquette par ligne qui dit d'où elle vient. Une ligne déjà proposée ou déjà ouverte n'est pas redite.
+- **À mesurer d'abord sur la machine du banc** : la source du relevé (`/proc/net/nf_conntrack` ou l'outil
+  `conntrack`, absent d'une installation Ubuntu par défaut).
+- DoD : tests unitaires de l'agrégation ; sur la machine du banc, une sortie `tcp/587` d'une cellule non filtrée
+  apparaît dans son `firewall.?`, s'accepte à la console, et le Spark filtré garde cette sortie.
+- **Jouée sur les Forges réelles après le déploiement, et seulement après la fin des scans de sécurité des deux
+  autres sessions.**
 
 ### [ ] SPK-196 · Modifier le socle de sortie de la Forge depuis la console
 

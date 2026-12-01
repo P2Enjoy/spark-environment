@@ -19559,8 +19559,8 @@ ces commandes.
 
 ## 78. Ce qui sort d'un Spark : une liste blanche par Spark, et la paire `firewall` / `firewall.?` : contrat (SPK-193 à SPK-196)
 
-*Contrat écrit le 2026-12-01, avant le code, sur la demande du responsable (§78.1). Les trois arbitrages du §78.3 sont
-du responsable, le même jour. Ce qui est du rédacteur, et à confirmer, est au §78.11.*
+*Contrat écrit le 2026-12-01, avant le code, sur la demande du responsable (§78.1). Les arbitrages du §78.3 et les
+décisions du §78.13 sont du responsable, le même jour.*
 
 ### 78.1 La demande
 
@@ -19596,6 +19596,11 @@ même système des `.?` pour les suggérer ». Il croyait la sortie déjà born�
    de règles sur les mêmes déclarations. C'est l'ambiguïté que le §48.3 refuse pour `ufw` : le jour où l'un bloque ce
    que l'autre autorise, personne ne sait lequel a tranché. L'entrée reste réglée par les routes, les ports publiés
    et les liens privés, et leurs propositions par `routes.?`.
+4. **Le déploiement ne doit rien interrompre** (second message du même jour) : « code-le, et une fois déployé tu peux
+   suggérer les egress pour chaque Spark et Forge afin de ne pas disrupter les fonctionnements actuels ». Le §78.11
+   en tire la séquence : un Spark existant reste **non filtré**, visiblement, jusqu'au geste de son propriétaire.
+5. **Rien n'est fait sur une Forge** (la production comme la Forge de validation) **avant la fin des scans de sécurité
+   menés par deux autres sessions**. La machine du banc, locale et jetable, n'en est pas une.
 
 ### 78.4 La règle
 
@@ -19634,6 +19639,22 @@ Le socle est **une donnée du registre**, pas une constante du code : la migrati
 **L'unicité** : deux règles identiques (portée, Spark, protocole, ports, destination) sont refusées par la base.
 Une proposition qui redit une règle existante n'en crée pas une seconde.
 
+#### 78.5 bis L'état « sortie filtrée » d'un Spark
+
+Une colonne `egress_filtered` sur le Spark, au registre :
+
+- **un Spark créé après le déploiement naît filtré** (`1`) ;
+- **un Spark qui existait au déploiement est posé à `0` par la migration** : sa sortie reste libre, exactement comme
+  avant. C'est l'arbitrage 4 du §78.3 ;
+- **le geste « Filtrer la sortie »** (`POST /v1/sparks/{name}/egress/filter`) le passe à `1` et attache les ACL.
+  C'est une écriture : journalisée, refusée sur un Spark protégé (`423`). Le geste inverse n'existe pas : une sortie
+  qui manque s'ouvre par une règle, pas en levant le filtre.
+
+Ce n'est **pas une option cachée** (CLAUDE.md §3) : c'est un état du Spark, rendu par l'API, montré dans la facette
+« Sortie » (« Sortie non filtrée : tout sort ») et compté par le préflight en `AVERTISSEMENT` tant qu'il en reste un.
+Le rendu de l'`eth0` (`translate`) lit cet état : un Spark non filtré ne reçoit aucune clé `security.acls*`, même
+quand une autre modification le réapplique.
+
 ### 78.6 Le mécanisme : les ACL réseau d'Incus
 
 **Retenu : une ACL d'Incus par Spark, plus une ACL du socle, posées par `sparkd` par l'API d'Incus.**
@@ -19652,8 +19673,11 @@ Une proposition qui redit une règle existante n'en crée pas une seconde.
   vérifie.
 - **On régénère l'ACL d'un Spark en entier, on ne la rapièce pas** (la règle du §39.4).
 - L'ACL d'un Spark est **supprimée** avec lui.
-- **Anti-usurpation** : `security.ipv4_filtering=true` et `security.mac_filtering=true` sur l'`eth0`, au même geste.
-  Sans eux, rien ne garantit qu'une cellule sort sous sa propre adresse (`docs/EXPLORATION_EGRESS.md` §3).
+- **Anti-usurpation** : `security.ipv4_filtering=true` est **déjà** posé sur l'`eth0` de tout Spark, depuis SPK-109
+  (§57.2, `CLES_ISOLATION`). Le préalable du `docs/EXPLORATION_EGRESS.md` §3 est donc rempli. M4 vérifie qu'il tient
+  avec les ACL.
+- **Les ACL ne sont attachées qu'à un Spark FILTRÉ** (§78.5 bis). Les ACL elles-mêmes existent pour tout Spark ;
+  seules les trois clés `security.acls*` de l'`eth0` dépendent de l'état.
 
 **Pourquoi Incus, et pas une table `nftables` au produit** (la piste de `docs/EXPLORATION_EGRESS.md` §5). Les règles
 changent **à l'exécution**, à chaque geste du propriétaire. Une table au produit obligerait `sparkd` à jouer `nft`
@@ -19717,10 +19741,11 @@ vide pas le fichier (§75.9). La grammaire est lue par la console, comme celle d
 ### 78.8 La surface d'API (SPK-193, SPK-194)
 
     GET    /v1/forge/egress                    → 200 { "rules": [ … ] }            (le socle)
-    GET    /v1/sparks/{name}/egress            → 200 { "socle": [ … ], "rules": [ … ] }
+    GET    /v1/sparks/{name}/egress            → 200 { "filtered", "socle": [ … ], "rules": [ … ] }
     POST   /v1/sparks/{name}/egress            → 201 | 409 | 422 | 423
     DELETE /v1/sparks/{name}/egress/{id}       → 204 | 404 | 423
     POST   /v1/sparks/{name}/egress/validate   → 200 (aucune écriture)
+    POST   /v1/sparks/{name}/egress/filter     → 200 | 409 | 423                (§78.5 bis)
 
 - Chaque écriture est **journalisée** à l'audit, et **refusée sur un Spark protégé** (`423`), comme toute écriture
   sur un Spark.
@@ -19733,6 +19758,8 @@ vide pas le fichier (§75.9). La grammaire est lue par la console, comme celle d
 
 Une facette **« Sortie »** dans la fenêtre d'un Spark. Elle montre :
 
+- **l'état du Spark** : « Sortie filtrée » ou « Sortie non filtrée : tout sort », avec le bouton « Filtrer la
+  sortie » dans le second cas (§78.5 bis) ;
 - **le socle de la Forge**, en lecture seule, nommé comme tel ;
 - **les règles du Spark** : protocole, ports, destination (« toute adresse » en clair), étiquette, origine, date ;
   chacune peut être ajoutée ou retirée ;
@@ -19755,14 +19782,24 @@ l'hébergeur, qui laisse la connexion expirer. Un test prouve que le texte rendu
 
 ### 78.11 Le parc existant, et le déploiement
 
-L'arbitrage 1 vaut **pour les Sparks existants** : au déploiement, tout ce qui sort par un autre port que 22, 80 et
-443 est coupé, jusqu'à ce qu'une règle l'ouvre. Pour que personne ne le découvre par une panne :
+L'arbitrage 1 vaut pour les Sparks existants, et l'arbitrage 4 interdit de les couper au déploiement. D'où quatre
+temps, dans cet ordre :
 
-- `docs/PROD_MIGRATIONS.md` reçoit une opération qui commence par un **relevé en lecture seule** des connexions
-  sortantes de chaque Spark (`conntrack -L` sur la Forge, avant l'activation). Le propriétaire ouvre ce qui doit
-  l'être **avant** d'attacher les ACL ;
-- le préflight gagne un contrôle : chaque cellule porte bien `spark-socle` et sa propre ACL, avec le défaut
-  `reject` en sortie.
+1. **Déployer.** La migration pose le socle et marque chaque Spark existant **non filtré** (§78.5 bis). Rien ne
+   change dans sa sortie. Les nouveaux Sparks naissent filtrés.
+2. **Relever.** Une commande de `sparkd` lit, en lecture seule, les connexions sortantes de chaque Spark pendant une
+   durée donnée en argument nommé. Elle écrit dans le `firewall.?` de chaque Spark ce que le socle ne couvre pas
+   (SPK-197). Le relevé ne pose aucune règle : il propose, par le canal du §55.
+3. **Décider.** Le propriétaire accepte ou écarte les propositions dans la facette « Sortie ». Une sortie que le
+   relevé n'a pas vue s'ajoute à la main.
+4. **Filtrer.** Le propriétaire clique « Filtrer la sortie », Spark par Spark.
+
+Ce qui se voit d'un relevé est ce qui a eu lieu **pendant** le relevé : une tâche mensuelle peut lui échapper. C'est
+la raison pour laquelle le filtre reste un geste du propriétaire, et pas une conséquence du relevé.
+
+`docs/PROD_MIGRATIONS.md` reçoit l'opération correspondante. Le préflight gagne un contrôle : chaque Spark filtré
+porte `spark-socle` et sa propre ACL, avec le défaut `reject` en sortie ; chaque Spark non filtré est signalé en
+`AVERTISSEMENT`.
 
 ### 78.12 Limites écrites d'avance
 
@@ -19775,13 +19812,16 @@ L'arbitrage 1 vaut **pour les Sparks existants** : au déploiement, tout ce qui 
 - **IPv6 est absent** du bridge. Le jour où il apparaît, ces règles sont à refaire pour lui.
 - **Aucune protection contre `root` sur la Forge** (§35.1), ni contre l'évasion d'un *system container* (§11).
 
-### 78.13 Décisions du rédacteur, à confirmer par le responsable
+### 78.13 Décisions confirmées par le responsable (2026-12-01)
+
+Proposées par le rédacteur et confirmées le même jour (« oui c'est bon, code-le ») :
 
 1. **Le mécanisme** : les ACL d'Incus plutôt qu'une table au produit (§78.6), sous réserve des mesures M1 à M5.
 2. **`reject` plutôt que `drop`** (§78.6).
 3. **Une destination IPv4 en CIDR, facultative**, et pas de nom de domaine (§78.7, §78.12).
 4. **La facette s'appelle « Sortie »** (§78.9).
-5. **Le relevé `conntrack` avant l'activation** sur une Forge en service (§78.11).
+5. **Un relevé avant le filtre** sur une Forge en service (§78.11), devenu, avec l'arbitrage 4, des propositions dans
+   `firewall.?`.
 
 ### 78.14 Preuves attendues
 
