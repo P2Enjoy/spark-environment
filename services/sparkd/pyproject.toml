@@ -51,7 +51,7 @@ where = ["src"]
 # Le paquet doit porter tout ce dont une Forge a besoin. Les unités systemd
 # n'habitent donc pas seulement dans l'arbre du poste : une installation directe
 # depuis GitHub n'a, par définition, aucune copie du dépôt à consulter.
-sparkd = ["schema/*.sql", "systemd/*.service", "systemd/*.slice"]
+sparkd = ["schema/*.sql", "systemd/*.service", "systemd/*.slice", "systemd/*.timer"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -16625,3 +16625,28 @@ arbitrer.
 committe que ses propres fichiers. `spark-010` reste à la session qui l'a auditée. Prochaine étape : SPK-198.
 
 **SPK-193, le code (2026-12-01).** Implémenté selon le DAT §78, sur les mesures M1 à M5. **Ce que l'écriture a appris, et qui est entré au DAT** : (1) une ACL nommée d'après le Spark aurait pu dépasser la longueur d'un nom d'Incus (un nom de Spark fait jusqu'à 63 caractères) : elle porte l'identifiant (`spark-sortie-<id>`), le nom va dans sa description ; (2) la garde de complétude de la fiche de sauvegarde a désigné `egress_rule` : les règles d'un Spark sont un réglage et voyagent avec lui ; (3) d'où un cas que la spécification n'avait pas vu : une archive d'un Spark filtré porte un `eth0` qui nomme l'ACL de l'ORIGINAL, détruite avec lui. La récupération la repose avant l'import, remet l'`eth0` au registre après, et retire l'ACL provisoire (§78.15). Le refus d'Incus pour une ACL inconnue à l'import n'est **pas mesuré** : le doublon prend le cas le plus strict ; (4) une fiche d'avant la sortie rend un Spark NON filtré, pour ne rien couper (arbitrage 4) ; (5) le dossier disait « le plan de contrôle ne filtre AUCUN port sortant » : réécrit avec ce qui distingue les deux causes (refus sur-le-champ : le produit ; expiration : l'hébergeur), dans le briefing, le dossier, le manuel M8 et le parcours E2E qui l'assertait. **Ordre des écritures** : une règle est écrite dans une transaction, et l'ACL reposée avant qu'elle ne soit validée ; « Filtrer la sortie » attache les ACL avant d'écrire l'état. Un refus d'Incus rend `502` et le registre ne change pas. **Concurrence** : une autre session (lot 11, les analyses de sécurité) travaille dans le même arbre ; ses fichiers ne sont pas dans ce commit, et un échec de `test_install` pendant ma suite, non reproduit seul, venait très probablement de ses écritures en cours. **Reste pour `[x]`** : l'épreuve du produit sur la machine du banc.
+
+**SPK-198, première tranche : l'analyseur et ses minuteurs (2026-12-01).**
+
+**Ce que la machine a corrigé dans la spécification avant le code** (relevé sur `spark-experiment`) :
+
+- le dataset d'une cellule est monté sur `containers/<nom>`, et son système de fichiers est `rootfs` dessous ;
+- `/var/lib/incus-lxcfs` est un système de fichiers FUSE qui imite `/proc` : ClamAV l'aurait parcouru ;
+- `/usr/bin/date` est un lien de `coreutils-from-uutils`, dont la cible appartient à `rust-coreutils` : la preuve se
+  fait sur la cible résolue.
+
+**Une décision révisée en écrivant l'unité.** `PrivateNetwork=yes` aurait caché à chkrootkit les interfaces de la
+Forge : son contrôle des écoutes brutes n'aurait vu que `lo`, et son silence aurait passé pour un résultat.
+`IPAddressDeny=any` garde l'espace réseau de l'hôte, sans émission possible. De même, pas de `PrivateTmp=`, qui aurait
+soustrait `/tmp` à l'analyse.
+
+**Le déclenchement** passe par le nom de l'instance (`complete-console`), seul canal que `systemctl start` transmet, et
+non par une variable.
+
+**Deux défauts trouvés par les preuves, avant tout commit** : un argument nommé en double dans la fabrique de constats,
+qui faisait échouer toute détection de ClamAV, et une erreur de mon propre test (debsums est appelé deux fois).
+
+**Coordination.** Le lot 10 avance en parallèle dans une autre session, dans le même répertoire. Les fichiers que
+cette tranche touche (`install.py`, `forge_install.py`, `pyproject.toml`, leurs tests, les nouveaux fichiers) ne sont
+pas les siens. La route de lecture et le préflight attendent la fin de ses changements dans `app.py` et
+`preflight.py`.

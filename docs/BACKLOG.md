@@ -11296,7 +11296,7 @@ dans une autre session ; chacune ne committe que ses fichiers. `spark-010` est l
 
 Ordre interne : SPK-198, puis SPK-199, puis SPK-200 et SPK-201.
 
-### [ ] SPK-198 · Installer et tenir à jour les outils d'analyse, et analyser selon deux minuteurs
+### [~] SPK-198 · Installer et tenir à jour les outils d'analyse, et analyser selon deux minuteurs
 
 - Spécification : `docs/DAT.md` **§79.3 à §79.6**, §79.11, §79.13 · §66 (l'amorce et l'exécuteur), §50 ·
   `docs/PROD_MIGRATIONS.md` (rejeu de l'amorce sur les Forges existantes, à écrire avec le code) ·
@@ -11310,6 +11310,18 @@ Ordre interne : SPK-198, puis SPK-199, puis SPK-200 et SPK-201.
   - les trois contrôles du préflight ;
   - le fichier EICAR du seed.
 - DoD : §79.11, plus une analyse complète réelle sur `spark-experiment`.
+- **Première tranche codée le 2026-12-01** : l'analyseur, ses unités, l'installation (OP-64).
+  - `sparkd.analyse` : debsums, chkrootkit et ClamAV, les trois catégories, la liste fermée et ses preuves, le
+    rapport borné, le verrou et l'analyse sautée, l'analyse en cours, la rotation des 30.
+  - `spark-analyse@.service` et ses deux minuteurs, posés et activés par `python -m sparkd.install` ; les quatre
+    paquets et `clamav-freshclam` par la phase `dependencies`.
+  - **Unitaires** : 26 preuves de l'analyseur, sur les sorties réelles de `spark-experiment` (chaque entrée de la
+    liste fermée, preuve réussie puis manquante) ; l'installation et la phase `dependencies`. Suite sparkd : 3 043.
+  - **Ce que la mesure a corrigé dans la spécification** : le point de montage d'une cellule (`containers/<nom>`),
+    `/var/lib/incus-lxcfs` à exclure, `IPAddressDeny=any` au lieu de `PrivateNetwork=yes`, le lien
+    `coreutils-from-uutils` (DAT §79.4, §79.5).
+  - **Reste** : `GET /v1/forge/analyses` et `/{id}`, les trois contrôles du préflight (fichiers du lot 10 en cours dans
+    l'autre session : `app.py`, `preflight.py`), le fichier EICAR du seed, une analyse réelle par l'unité.
 
 ### [ ] SPK-199 · L'onglet « Sécurité » de la Forge, et « Analyser maintenant »
 

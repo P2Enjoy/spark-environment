@@ -2,6 +2,8 @@
 
 @verifies docs/BACKLOG.md#SPK-129 · docs/DAT.md §51.5 (la mise à jour aligne
           l'unité qui porte Caddy, avant de redémarrer sparkd)
+          · docs/BACKLOG.md#SPK-198 · docs/DAT.md §79.4 (l'unité d'analyse rendue
+          avec le Python du paquet, ses deux minuteurs posés et activés)
 """
 
 from __future__ import annotations
@@ -155,9 +157,18 @@ def test_l_installateur_pose_les_unites_du_paquet_et_le_commit(monkeypatch, tmp_
         ["systemctl", "disable", "caddy.service"],
         ["systemctl", "mask", "--now", "caddy.service"],
         ["systemctl", "enable", "--now", "caddy-api.service"],
+        # SPK-198 · §79.4 : les minuteurs des analyses de sécurité.
+        ["systemctl", "enable", "--now", "spark-analyse-rapide.timer",
+         "spark-analyse-complete.timer"],
         ["systemctl", "enable", "sparkd"],
         ["systemctl", "restart", "sparkd"],
     ]
+    analyse = (cible.systemd / "spark-analyse@.service").read_text(encoding="utf-8")
+    assert f"ExecStart={cible.python} -m sparkd.analyse %i" in analyse
+    assert "@SPARKD_PYTHON@ -m" not in "\n".join(
+        l for l in analyse.splitlines() if not l.startswith("#"))
+    for minuteur in install.ANALYSE_TIMERS:
+        assert (cible.systemd / minuteur).is_file()
     assert (cible.racine / "etc/sparkd/firewall.nft").is_file()
     assert "Restart=on-failure" in (
         cible.racine / "etc/systemd/system/caddy-api.service.d/spark.conf").read_text()

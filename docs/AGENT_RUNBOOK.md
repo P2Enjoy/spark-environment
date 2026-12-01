@@ -75,6 +75,24 @@ porté par `caddy-api.service`, et servant la configuration du registre
 443** en TCP, et **68** en UDP — le client DHCP de la Forge (`docs/DAT.md`
 §31.6).
 
+**Les analyses de sécurité** (`docs/DAT.md` §79). La Forge analyse ses propres
+fichiers, et les disques de ses Sparks en service, selon deux minuteurs : une analyse
+rapide chaque nuit (debsums, chkrootkit) et une complète chaque dimanche (plus ClamAV).
+Les rapports sont des fichiers JSON en lecture pour `root`, sous
+`/var/lib/spark-analyse/rapports/`. Pour lire les échéances et lancer une analyse à la
+main :
+
+```bash
+ssh <compte>@<forge> "systemctl list-timers 'spark-analyse*'"
+ssh <compte>@<forge> 'sudo systemctl start --no-block spark-analyse@rapide.service'
+```
+
+Un constat de chkrootkit marqué « reconnu » a été **prouvé** faux positif par la
+Forge elle-même (paquet propriétaire conforme) : ne pas le réanalyser à la main. Une
+« détection » se lit avec son motif, et **aucun fichier n'est touché d'office** : la
+quarantaine est un geste de l'exploitant (§79.8), qu'un agent ne fait pas sans
+instruction explicite (§G).
+
 ### A.4 Inscrire la Forge au catalogue du poste
 
 Le catalogue vit dans `~/.config/spark/servers.json` et ne contient **aucun

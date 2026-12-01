@@ -7,7 +7,9 @@
       · docs/DAT.md §5.3 bis (le débit déclaré, facultatif dans le plan) ·
       docs/BACKLOG.md#SPK-170, docs/DAT.md §70.2 (un zpool importable non sain
       n'est pas importé) · docs/BACKLOG.md#SPK-176, docs/DAT.md §70.6 (la mise
-      à niveau ZFS, facultative et demandée) · docs/PROD_MIGRATIONS.md
+      à niveau ZFS, facultative et demandée) · docs/BACKLOG.md#SPK-198,
+      docs/DAT.md §79.3 (les outils d'analyse de sécurité, des dépendances de la
+      Forge) · docs/PROD_MIGRATIONS.md
 
 Le navigateur ne fournit jamais une commande. Il fournit le plan versionné du
 §50.4 ; ce module revalide chaque valeur et chaque invariant sur la Forge avant
@@ -41,6 +43,9 @@ NAME = re.compile(r"^[a-z][a-z0-9-]{0,30}$")
 PHASES = ("access", "dependencies", "storage", "foundation", "control", "verification")
 ZABBLY_FINGERPRINT = "4EFC590696CB15B87C73A3AD82CC8797C838DCFD"
 ZABBLY_KEY = "https://pkgs.zabbly.com/key.asc"
+#: SPK-198 · docs/DAT.md §79.3 : les paquets d'Ubuntu des analyses de sécurité. Pas
+#: `clamav-daemon` : l'analyse lance `clamscan`, un démon garderait 1,5 Gio toute la semaine.
+PAQUETS_ANALYSE = ("clamav", "clamav-freshclam", "chkrootkit", "debsums")
 
 
 class ForgeInstallationError(RuntimeError):
@@ -228,7 +233,10 @@ def _incus_version() -> tuple[int, int] | None:
 
 
 def phase_dependencies() -> dict[str, object]:
-    required = ("incus", "zfs", "python3", "caddy", "nft")
+    # SPK-198 · §79.3 : les outils d'analyse sont des dépendances de la Forge.
+    # Une Forge qui ne les a pas encore les reçoit au prochain passage.
+    required = ("incus", "zfs", "python3", "caddy", "nft",
+                "clamscan", "freshclam", "chkrootkit", "debsums")
     missing = [binary for binary in required if shutil.which(binary) is None]
     if not missing and (_incus_version() or (0, 0)) >= INCUS_MINIMUM:
         return {"changed": False, "incus": ".".join(map(str, _incus_version() or ())) }
@@ -262,7 +270,9 @@ def phase_dependencies() -> dict[str, object]:
         "Signed-By: /etc/apt/keyrings/zabbly.asc", "")), 0o644)
     _run(["apt-get", "update"], timeout=900)
     _run(["apt-get", "install", "-y", "incus", "zfsutils-linux", "python3", "python3-venv",
-          "python3-pip", "caddy", "nftables", "curl"], timeout=1800)
+          "python3-pip", "caddy", "nftables", "curl", *PAQUETS_ANALYSE], timeout=1800)
+    # §79.3 : les signatures se tiennent à jour par l'unité du paquet.
+    _run(["systemctl", "enable", "--now", "clamav-freshclam.service"])
     version = _incus_version()
     if version is None or version < INCUS_MINIMUM:
         raise ForgeInstallationError("Incus reste plus ancien que 6.19 après installation")

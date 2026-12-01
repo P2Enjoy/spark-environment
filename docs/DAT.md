@@ -19935,20 +19935,34 @@ installées par la phase `control`, comme `sparkd.service` (`UNIT_NAMES`) :
 | `spark-analyse@rapide.service` | `spark-analyse-rapide.timer` : chaque nuit, 03:30, `RandomizedDelaySec=30min`, `Persistent=true` | debsums, chkrootkit |
 | `spark-analyse@complete.service` | `spark-analyse-complete.timer` : dimanche, 02:00, mêmes options | debsums, chkrootkit, puis ClamAV |
 
+C'est un seul gabarit, `spark-analyse@.service`. Son instance porte le type et, pour un geste de la console, son
+déclenchement : `rapide`, `complete`, `rapide-console`, `complete-console`. Le module refuse toute autre instance, sans
+rien écrire. Le déclenchement ne passe donc ni par un argument libre ni par une variable : `systemctl start` ne transmet
+que le nom de l'unité.
+
 - **Pourquoi pas sparkd.** sparkd est durci (§73.2) et ne lit pas `/home` (`ProtectHome=yes`). Une analyse doit tout
   lire. L'analyseur tourne donc en `root` dans sa propre unité : `ProtectSystem=strict`,
-  `ReadWritePaths=/var/lib/spark-analyse`, `NoNewPrivileges=yes`, `PrivateNetwork=yes`, `Nice=19`,
+  `ReadWritePaths=/var/lib/spark-analyse`, `NoNewPrivileges=yes`, `IPAddressDeny=any`, `Nice=19`,
   `IOSchedulingClass=idle`, `MemoryMax=3G`, `TimeoutStartSec=12h`. Il lit tout et n'écrit que ses rapports.
+- **`IPAddressDeny=any` et non `PrivateNetwork=yes`** (révisé au code, le 2026-12-01). chkrootkit lit les interfaces et
+  les sockets de la Forge ; un espace réseau privé ne lui montrerait que `lo`, et son contrôle des interfaces en écoute
+  brute serait vide. L'unité reste dans l'espace réseau de l'hôte, sans pouvoir émettre.
+- **Pas de `PrivateTmp=`** : le `/tmp` de la Forge doit être analysé. Les fichiers de travail des outils vont dans
+  `/var/lib/spark-analyse/tmp` (`--tempdir` pour ClamAV, `TMPDIR` passé par le module à chkrootkit).
 - **Une seule analyse à la fois** : un verrou dans `/var/lib/spark-analyse`. Une analyse demandée pendant qu'une autre
   tourne est refusée (§79.7), et un minuteur qui tombe pendant une analyse est sauté et consigné dans le rapport
   suivant.
 - **ClamAV** : `clamscan -r -i --cross-fs=yes` sur `/`, avec ces exclusions : `/proc`, `/sys`, `/dev`, `/run`,
-  `/var/lib/clamav` et la quarantaine (§79.8). Plafonds : `--max-filesize=200M`, `--max-scansize=400M`. Un fichier
-  plus gros est compté « non analysé », pas « propre ».
-- **Les disques des Sparks** sont lus **à travers l'hôte**, sous `/var/lib/incus/storage-pools/<pool>/containers/<nom>/rootfs`.
-  Mesuré le 2026-12-01 sur `spark-experiment` : les neuf cellules en service y sont montées et lisibles. Une cellule
-  **arrêtée** n'est pas montée : elle n'est pas analysée, et le rapport la nomme « arrêté, non analysé ». Les couches
-  Docker d'une cellule sont des fichiers de son disque : elles sont analysées comme le reste.
+  `/var/lib/clamav`, `/var/lib/incus-lxcfs` (le système de fichiers virtuel qui imite `/proc` pour les cellules, relevé
+  le 2026-12-01) et `/var/lib/spark-analyse`, quarantaine comprise (§79.8). Plafonds : `--max-filesize=200M`,
+  `--max-scansize=400M`, avec `--alert-exceeds-max=yes` : un fichier plus gros est rapporté
+  (`Heuristics.Limits.Exceeded…`) et compté « non analysé », pas « propre ».
+- **Les disques des Sparks** sont lus **à travers l'hôte**. Mesuré le 2026-12-01 sur `spark-experiment` : le dataset
+  ZFS de chaque cellule en service est monté sur `/var/lib/incus/storage-pools/<pool>/containers/<nom>`, et son
+  système de fichiers est le sous-dossier `rootfs` ; les neuf cellules y étaient lisibles. Une cellule **arrêtée** n'est
+  pas montée : elle n'est pas analysée, et le rapport la nomme « arrêté, non analysé ». C'est le point de montage qui
+  le dit, pas Incus : l'analyseur n'interroge pas Incus. Les couches Docker d'une cellule sont des fichiers de son
+  disque : elles sont analysées comme le reste.
 - **Attribution** : chaque chemin est rattaché à sa cible, `forge` ou `spark:<nom>`, par son préfixe, et le chemin
   rendu est relatif à la cellule (`/home/…` plutôt que `/var/lib/incus/…/rootfs/home/…`).
 
@@ -19964,15 +19978,19 @@ Chaque constat est rangé dans une catégorie et une seule :
 |---|---|---|
 | ClamAV | un fichier `FOUND` | détection, avec la signature et l'empreinte `sha256` du fichier |
 | ClamAV | un fichier au-delà des plafonds, illisible | information, comptée |
-| debsums | `debsums -s` : un fichier d'un paquet (hors conffile) modifié | détection |
-| debsums | `debsums -ec` : un conffile modifié | information (une configuration se modifie, c'est son rôle) |
-| chkrootkit | une ligne `INFECTED`, `WARNING` ou `Possible …` qui n'entre pas dans la liste ci-dessous | détection |
+| debsums | `debsums -c` : un fichier d'un paquet (hors conffile) modifié | détection |
+| debsums | `debsums -c` : un fichier d'un paquet absent (« missing file ») | information (`dpkg` exclut souvent la documentation ; rien n'a été remplacé) |
+| debsums | `debsums -ce` : un conffile modifié | information (une configuration se modifie, c'est son rôle) |
+| chkrootkit | toute ligne de sa sortie (`-q` n'écrit que ce qui le suspecte) qui n'entre pas dans la liste ci-dessous | détection |
+| chkrootkit | sa sortie d'erreur (le bruit de ses `find` et `ps`), 20 lignes au plus | information |
 
 **La liste fermée**, mesurée sur Ubuntu 26.04 le 2026-12-01. Elle est écrite dans le code, jamais déduite d'un motif :
 
 1. **`Checking 'X'... INFECTED`** pour `basename`, `date`, `dirname`, `echo`, `env` (la liste est fermée). La
    preuve : `/usr/bin/X` se résout dans un fichier du paquet `rust-coreutils`, et ce paquet passe
-   `dpkg --verify`. chkrootkit ne reconnaît pas ces binaires réécrits en Rust.
+   `dpkg --verify`. chkrootkit ne reconnaît pas ces binaires réécrits en Rust. Relevé le 2026-12-01 : `/usr/bin/date`
+   lui-même est un lien du paquet `coreutils-from-uutils` ; c'est sa **cible résolue**
+   (`/usr/lib/cargo/bin/coreutils/date`) qui appartient à `rust-coreutils`.
 2. **`Possible Linux BPFDoor Malware installed: /proc/<pid>/stack`**. La preuve : l'exécutable du processus
    appartient à un paquet qui passe `dpkg --verify`. Mesuré avec `chronyd` (paquet `chrony`). Un processus déjà
    disparu ne prouve rien : le constat reste une **détection**, avec le motif « processus disparu avant
@@ -19982,8 +20000,9 @@ Chaque constat est rangé dans une catégorie et une seule :
 4. **Les fichiers cachés « suspects »** que chkrootkit marque lui-même `[From Debian package: P]`. La preuve : `dpkg -S`
    rend bien `P`.
 
-Une preuve qui échoue fait du constat une détection, avec la preuve manquante dans son motif. La liste ne grandit
-que par une mesure consignée ici.
+Une preuve qui échoue fait du constat une détection, avec la preuve manquante dans son motif. « Passer
+`dpkg --verify` » veut dire : aucune ligne hors conffile. Un conffile modifié ne fait pas tomber la preuve (§79.12
+point 4) ; un fichier invérifiable (`?`) la fait tomber. La liste ne grandit que par une mesure consignée ici.
 
 ### 79.6 Le rapport (SPK-198)
 
@@ -20025,7 +20044,7 @@ analysée, analyse en cours, propre, détection, échec. Il montre :
 
 **Analyser maintenant.** Deux boutons, *Analyse rapide* et *Analyse complète*. Le geste passe par **l'hôte console**,
 en SSH, comme l'application des mises à jour (§73.2) : `POST /api/forge/analyses` avec `{"server", "type"}` lance
-`sudo -n systemctl start --no-block spark-analyse@<type>.service`. Les réponses :
+`sudo -n systemctl start --no-block spark-analyse@<type>-console.service` (§79.4). Les réponses :
 
 - `422` pour un type hors liste ;
 - `409` si une analyse tourne déjà ;

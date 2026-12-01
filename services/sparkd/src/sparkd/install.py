@@ -5,7 +5,9 @@
       aussi le pare-feu du bridge, par comparaison) ·
       docs/PROD_MIGRATIONS.md#OP-04, docs/PROD_MIGRATIONS.md#OP-21 ·
       docs/BACKLOG.md#SPK-129 · docs/DAT.md §51.5 (la mise à jour aligne aussi
-      l'unité qui porte Caddy) · docs/PROD_MIGRATIONS.md#OP-28
+      l'unité qui porte Caddy) · docs/PROD_MIGRATIONS.md#OP-28 ·
+      docs/BACKLOG.md#SPK-198 · docs/DAT.md §79.4 (l'unité d'analyse et ses deux
+      minuteurs, posés et activés à chaque installation)
 
 Le dépôt n'est volontairement pas une entrée de ce module. Une Forge reçoit le
 paquet Python directement depuis la source publique ; les migrations et les
@@ -39,7 +41,13 @@ DEFAULT_SYSTEMD = Path("/etc/systemd/system")
 #: `spark-delegation.service` n'est pas un service : c'est ce qui fait tenir
 #: la délégation des contrôleurs à la tranche (docs/DAT.md §32.4 ter). Il se
 #: pose avec la tranche, avant `sparkd`.
-UNIT_NAMES = ("spark.slice", "spark-delegation.service", "sparkd.service")
+UNIT_NAMES = ("spark.slice", "spark-delegation.service", "sparkd.service",
+              "spark-analyse@.service", "spark-analyse-rapide.timer",
+              "spark-analyse-complete.timer")
+#: SPK-198 · docs/DAT.md §79.4 : les analyses de sécurité. Les minuteurs sont
+#: activés à chaque installation ; l'unité de service n'a pas à l'être, ce sont
+#: eux (ou un geste de la console) qui la lancent.
+ANALYSE_TIMERS = ("spark-analyse-rapide.timer", "spark-analyse-complete.timer")
 DELEGATION_UNIT = "spark-delegation.service"
 
 
@@ -170,13 +178,17 @@ def _render_unit(name: str, python: Path) -> str:
     if not python.is_absolute() or "\n" in value:
         raise InstallationError("interpréteur du paquet invalide")
     content = packaged_unit(name)
-    if name == "sparkd.service":
-        directive = "ExecStart=@SPARKD_PYTHON@ -m sparkd"
+    # SPK-198 · §79.4 : l'analyseur est, comme sparkd, un module du paquet installé.
+    modules = {"sparkd.service": "sparkd", "spark-analyse@.service": "sparkd.analyse"}
+    if name in modules:
+        directive = f"ExecStart=@SPARKD_PYTHON@ -m {modules[name]}"
+        if name == "spark-analyse@.service":
+            directive += " %i"
         if content.count(directive) != 1:
-            raise InstallationError("gabarit sparkd.service invalide")
+            raise InstallationError(f"gabarit {name} invalide")
         # Le marqueur peut être cité dans le commentaire explicatif de l'unité :
         # seule la directive systemd est une interpolation, jamais le commentaire.
-        content = content.replace(directive, f"ExecStart={value} -m sparkd")
+        content = content.replace(directive, directive.replace("@SPARKD_PYTHON@", value))
     return content
 
 
@@ -280,6 +292,9 @@ def install(paths: Paths | None = None, *, runner: Runner = _run,
     caddy_unite.aligner(runner, lire, complement_change=caddy_complement_change,
                         daemon_recharge=True)
 
+    # SPK-198 · §79.4 : les minuteurs des analyses de sécurité. `enable --now`
+    # est idempotent ; une Forge mise à jour les reçoit par ce chemin.
+    runner(["systemctl", "enable", "--now", *ANALYSE_TIMERS])
     runner(["systemctl", "enable", "sparkd"])
     announce("restart", "in_progress")
     runner(["systemctl", "restart", "sparkd"])

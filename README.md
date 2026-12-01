@@ -352,6 +352,10 @@ le **crée** que quand on lui donne `--pool-source`, ce que fait le cloud-init (
 il appelle alors `creer-pool.sh`, qui refuse tout support déjà écrit —, pose le paquet `sparkd`, puis laisse l'exécuteur
 `sparkd.forge_install` poser Caddy, `nftables`, l'ARC, le bridge, le durcissement SSH
 et les unités systemd, et finir par la recette `préflight` / `healthz` / `readyz`.
+Il pose aussi les outils d'analyse de sécurité, `clamav` (signatures tenues à jour par
+`clamav-freshclam`), `chkrootkit` et `debsums`, et leurs deux minuteurs : une analyse rapide
+chaque nuit, une complète chaque dimanche, qui couvre aussi les disques des Sparks en
+service. Les rapports sont dans `/var/lib/spark-analyse/rapports/` ([DAT §79](docs/DAT.md)).
 
 Ses réglages sont des **arguments nommés**, lus dans `--help` — ni variable
 d'environnement, ni texte à éditer :

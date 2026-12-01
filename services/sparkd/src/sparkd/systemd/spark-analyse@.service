@@ -1,0 +1,43 @@
+# Une analyse de sécurité de la Forge : rapide (debsums, chkrootkit) ou complète
+# (les mêmes, puis ClamAV sur la Forge et les disques des Sparks en service).
+#
+# @spec docs/BACKLOG.md#SPK-198 · docs/DAT.md §79.4 (l'unité, son bac à sable,
+#       ses plafonds), §79.6 (le rapport, seule écriture de l'unité)
+#
+# L'instance porte le type et, pour un geste de la console, son déclenchement :
+# `rapide`, `complete` (minuteurs), `rapide-console`, `complete-console` (§79.7).
+# Le module refuse toute autre instance.
+#
+# `@SPARKD_PYTHON@` est rendu par `python -m sparkd.install`, comme pour
+# `sparkd.service` : l'analyseur est le module du paquet installé.
+#
+# POURQUOI PAS sparkd (§79.4) : sparkd ne lit pas `/home` (`ProtectHome=yes`),
+# et desserrer son unité ferait de toute faille de sparkd une lecture du système
+# entier. L'analyse doit TOUT lire ; elle n'écrit que dans son état.
+#
+# `IPAddressDeny=any` et pas `PrivateNetwork=yes` : chkrootkit lit les interfaces
+# et les sockets de la Forge, qu'un espace réseau privé lui cacherait (il n'y
+# verrait que `lo`). L'unité reste dans l'espace de l'hôte, sans pouvoir émettre.
+# Pas de `PrivateTmp=` : `/tmp` de la Forge doit être analysé. Les fichiers de
+# travail des outils vont dans `/var/lib/spark-analyse/tmp`.
+
+[Unit]
+Description=Analyse de sécurité de la Forge (%i)
+Documentation=https://github.com/P2Enjoy/spark-environment
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=@SPARKD_PYTHON@ -m sparkd.analyse %i
+User=root
+StateDirectory=spark-analyse
+StateDirectoryMode=0700
+Nice=19
+IOSchedulingClass=idle
+CPUSchedulingPolicy=batch
+MemoryMax=3G
+TimeoutStartSec=12h
+ProtectSystem=strict
+ReadWritePaths=/var/lib/spark-analyse
+NoNewPrivileges=yes
+IPAddressDeny=any

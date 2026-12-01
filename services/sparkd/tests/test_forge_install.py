@@ -3,7 +3,10 @@
 @verifies docs/BACKLOG.md#SPK-170 · docs/DAT.md §70.2 (un zpool importable qui
           n'est pas sain n'est jamais importé, par la console non plus) · §50.3
           (l'adoption d'un zpool existant) · docs/BACKLOG.md#SPK-176 · docs/DAT.md
-          §70.6 (la mise à niveau ZFS, facultative et vérifiée)
+          §70.6 (la mise à niveau ZFS, facultative et vérifiée) ·
+          docs/BACKLOG.md#SPK-198 · docs/DAT.md §79.3 (les outils d'analyse de
+          sécurité sont des dépendances : une Forge qui ne les a pas les reçoit,
+          avec l'unité de mise à jour des signatures)
 
 Aucune de ces preuves ne touche la machine : `_run` est remplacé par un double
 qui rend, commande par commande, la sortie qu'une Forge rendrait, et qui
@@ -238,3 +241,44 @@ def test_un_pool_qui_ne_liste_que_des_ETOILEES_n_est_pas_relance(monkeypatch):
     monkeypatch.setattr(forge_install, "_run", machine)
     assert forge_install.mettre_a_niveau_zfs("spark")["zfsUpgrade"] == "deja"
     assert "zpool upgrade spark" not in machine.appels
+
+
+# --- SPK-198 · §79.3 : les outils d'analyse sont des dépendances ------------
+
+def _dependances(monkeypatch, tmp_path, absents: set[str]) -> Machine:
+    machine = Machine({
+        "incus --version": (0, "7.7\n"),
+        f"gpg --show-keys --with-colons {tmp_path}/etc/apt/keyrings/.zabbly.asc.tmp": (
+            0, f"fpr:::::::::{forge_install.ZABBLY_FINGERPRINT}:\n"),
+        "dpkg --print-architecture": (0, "amd64\n"),
+    })
+    monkeypatch.setattr(forge_install, "_run", machine)
+    monkeypatch.setattr(forge_install.shutil, "which",
+                        lambda binaire: None if binaire in absents else f"/usr/bin/{binaire}")
+    monkeypatch.setattr(forge_install, "Path", lambda chemin: tmp_path / str(chemin).lstrip("/"))
+
+    class Reponse:
+        def read(self):
+            return b"cle"
+
+    monkeypatch.setattr(forge_install.urllib.request, "urlopen", lambda *_a, **_k: Reponse())
+    (tmp_path / "etc").mkdir()
+    (tmp_path / "etc/os-release").write_text('VERSION_CODENAME="resolute"\n')
+    return machine
+
+
+def test_une_forge_sans_outils_d_analyse_les_recoit_avec_la_mise_a_jour_des_signatures(
+        monkeypatch, tmp_path):
+    machine = _dependances(monkeypatch, tmp_path, {"clamscan", "chkrootkit"})
+    assert forge_install.phase_dependencies()["changed"] is True
+    installation = next(a for a in machine.appels if a.startswith("apt-get install -y incus"))
+    for paquet in forge_install.PAQUETS_ANALYSE:
+        assert f" {paquet}" in installation, paquet
+    assert "clamav-daemon" not in installation
+    assert "systemctl enable --now clamav-freshclam.service" in machine.appels
+
+
+def test_une_forge_qui_a_deja_tout_n_est_pas_touchee(monkeypatch, tmp_path):
+    machine = _dependances(monkeypatch, tmp_path, set())
+    assert forge_install.phase_dependencies()["changed"] is False
+    assert not any(a.startswith("apt-get") for a in machine.appels)

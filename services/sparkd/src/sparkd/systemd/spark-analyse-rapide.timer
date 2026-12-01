@@ -1,0 +1,16 @@
+# L'analyse rapide de la Forge, chaque nuit.
+#
+# @spec docs/BACKLOG.md#SPK-198 · docs/DAT.md §79.4, §79.12 (03:30, délai
+#       aléatoire de 30 min, rattrapée au démarrage si la Forge était éteinte)
+
+[Unit]
+Description=Analyse de sécurité rapide de la Forge, chaque nuit
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+RandomizedDelaySec=30min
+Persistent=true
+Unit=spark-analyse@rapide.service
+
+[Install]
+WantedBy=timers.target
