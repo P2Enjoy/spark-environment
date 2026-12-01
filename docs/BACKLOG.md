@@ -11269,6 +11269,74 @@ Ordre : SPK-193, SPK-194, SPK-195, puis SPK-197 pour le déploiement. SPK-196 vi
 - Dépend de : SPK-193.
 - Portée : jusque-là, le socle se lit (API, facette « Sortie ») mais ne se modifie pas.
 
+## Lot 11 — Les analyses de sécurité de la Forge
+
+**Demandé par le responsable le 2026-12-01**, après un signalement de l'ANSSI relayé par Scaleway sur deux IP
+flexibles du compte. Les audits à la main de `spark-010` et `spark-experiment` n'ont trouvé aucune compromission. La
+demande : installer les outils d'analyse dès l'amorçage, vérifier qu'ils sont présents et tenus à jour, analyser
+régulièrement, et lire les rapports dans un onglet de la Forge. Contrat : `docs/DAT.md` **§79**, écrit et committé
+avant le code. Quatre arbitrages du responsable le même jour (§79.2) :
+
+- la Forge et les disques des Sparks ;
+- une analyse rapide chaque nuit, une complète chaque semaine, et un geste à la demande ;
+- un rapport et une alerte, plus une quarantaine manuelle avec restauration ;
+- une liste fermée et vérifiée des faux positifs de chkrootkit.
+
+Les décisions du rédacteur (§79.12) restent à confirmer, et **l'ordre de ce lot par rapport au lot 10 reste à
+arbitrer**.
+
+Ordre interne : SPK-198, puis SPK-199, puis SPK-200 et SPK-201.
+
+### [ ] SPK-198 · Installer et tenir à jour les outils d'analyse, et analyser selon deux minuteurs
+
+- Spécification : `docs/DAT.md` **§79.3 à §79.6**, §79.11, §79.13 · §66 (l'amorce et l'exécuteur), §50 ·
+  `docs/PROD_MIGRATIONS.md` (rejeu de l'amorce sur les Forges existantes, à écrire avec le code) ·
+  `docs/manuel/M8-exploiter.md`.
+- Portée :
+  - la phase `dependencies` installe `clamav`, `clamav-freshclam`, `chkrootkit` et `debsums` ;
+  - le module `sparkd.analyse`, ses deux unités et ses deux minuteurs ;
+  - la liste fermée des faux positifs ;
+  - le rapport et sa rotation ;
+  - `GET /v1/forge/analyses` et `GET /v1/forge/analyses/{id}` ;
+  - les trois contrôles du préflight ;
+  - le fichier EICAR du seed.
+- DoD : §79.11, plus une analyse complète réelle sur `spark-experiment`.
+
+### [ ] SPK-199 · L'onglet « Sécurité » de la Forge, et « Analyser maintenant »
+
+- Spécification : `docs/DAT.md` **§79.7** · `docs/DESIGN_SYSTEM.md` (à lire intégralement avant le code) ·
+  `docs/DESIGN_SYSTEM_APP.md` SPK-DS-18 · `docs/manuel/M8-exploiter.md`.
+- Dépend de : SPK-198.
+- Portée : l'onglet `#/forge/securite` et ses sept états ; `POST /api/forge/analyses` par l'hôte console (`422`,
+  `409`, `202`) ; l'audit `forge.scan` signé.
+- DoD : §79.11, E2E depuis l'accueil, captures observées.
+
+### [ ] SPK-200 · Mettre en quarantaine un fichier détecté, et le restaurer
+
+- Spécification : `docs/DAT.md` **§79.8** · `docs/DESIGN_SYSTEM.md` §6.22, §6.23 · §37.4.6 (les listes fermées du
+  journal) · `docs/manuel/M8-exploiter.md`.
+- Dépend de : SPK-199.
+- Portée :
+  - les deux gestes par l'hôte console, avec leurs refus `404` et `409` (fichier changé, chemin occupé, cellule
+    arrêtée) ;
+  - la fiche de quarantaine ;
+  - les confirmations ;
+  - l'audit signé, demande puis issue.
+- DoD : §79.11, dont l'E2E sur le fichier EICAR, déplacé puis restauré à l'identique.
+
+### [ ] SPK-201 · L'alerte d'une analyse : une transition, pas un relevé
+
+- Spécification : `docs/DAT.md` **§79.9**, §79.10 · §47.2, §47.4, §47.5 · §75.7 (le patron) · §44.12 (le
+  briefing).
+- Dépend de : SPK-198. SPK-62 est encore `[~]` : les preuves de cette unité s'arrêtent là où s'arrêtent celles du
+  canal.
+- Portée :
+  - le fil de sparkd qui lit les nouveaux rapports ;
+  - `forge.scan_result` au journal ;
+  - les quatre alertes de transition, sans chemin de fichier d'un Spark ;
+  - la phrase du briefing, et son test.
+- DoD : §79.11, dont l'alerte reçue par un vrai récepteur, puis l'absence de nouvelle alerte au rapport suivant.
+
 ## Réservé, non planifié
 
 - **Serveur MCP sur un Spark** : piste étudiée le 2026-09-02 et laissée hors

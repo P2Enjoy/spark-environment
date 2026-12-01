@@ -19847,3 +19847,258 @@ ne vide pas le fichier ; **refus par requête directe** d'un Spark protégé (`4
 réel** (machine du banc) : M1 à M5. E2E depuis l'accueil, à la souris **et** au clavier : ajouter une règle, la voir
 dans `/etc/spark/firewall`, la retirer ; accepter une proposition écrite dans `firewall.?` par la cellule ; captures
 observées.
+
+## 79. Les analyses de sécurité de la Forge : ClamAV, chkrootkit, debsums, rapports et quarantaine : contrat (SPK-198 à SPK-201)
+
+*Contrat écrit le 2026-12-01, avant le code. Les arbitrages du responsable sont au §79.2 ; les décisions qui sont du
+rédacteur, et non du responsable, sont rassemblées au §79.12 et restent à confirmer.*
+
+### 79.1 D'où vient la demande
+
+Le 2026-12-01, Scaleway a relayé deux signalements de l'ANSSI : deux IP flexibles du compte, 62.210.102.51 et .52,
+classées « C2 » des chevaux de Troie Tinba et Nymaim. Elles étaient routées vers `spark-010`, sans y être configurées
+sur aucune interface. Deux sessions ont audité les deux Forges à la main, en lecture seule : `spark-010`, puis
+`spark-experiment`. Elles ont installé ClamAV, chkrootkit et debsums à la main. Aucune trace de compromission n'a été
+trouvée ; chkrootkit a rendu trois familles de faux positifs propres à Ubuntu 26.04 (§79.5). Le responsable a ensuite
+demandé : « on devrait les installer et configurer avec l'amorçage initial (cloud-init), vérifier qu'elles sont
+installées et gardées à jour, plus des scans réguliers avec des rapports dans les onglets de la Forge ».
+
+### 79.2 Les arbitrages du responsable (2026-12-01)
+
+1. **Périmètre** : la Forge **et les disques des Sparks**. ClamAV parcourt, depuis la Forge, les systèmes de fichiers
+   des cellules ; rien n'est installé dans une cellule. chkrootkit et debsums ne portent que sur la Forge.
+2. **Fréquence** : une analyse **rapide chaque nuit** (debsums, chkrootkit), une analyse **complète chaque semaine**
+   (la rapide, plus ClamAV), en priorité basse. Un geste « Analyser maintenant » dans l'onglet.
+3. **Détection** : un **rapport et une alerte**. Aucun fichier n'est touché d'office. Un **bouton de mise en
+   quarantaine** est offert sur chaque fichier détecté par ClamAV, **avec sa restauration**.
+4. **Faux positifs de chkrootkit** : une **liste fermée et vérifiée**. Chaque exception est conditionnée à une preuve ;
+   elle reste visible dans le rapport, marquée « reconnue ».
+
+### 79.3 L'installation, et ce qui la garde à jour (SPK-198)
+
+- **Paquets.** `clamav`, `clamav-freshclam`, `chkrootkit` et `debsums` entrent dans la phase `dependencies` de
+  l'exécuteur (`forge_install`), à côté d'Incus. Ce sont les paquets d'Ubuntu, sans dépôt tiers. La liste des
+  binaires requis de la phase s'étend à `clamscan`, `freshclam`, `chkrootkit` et `debsums` : une Forge déjà installée
+  les reçoit au prochain rejeu de l'amorce (`sudo /opt/spark-amorce.sh`) ou au prochain passage de l'installation
+  depuis la console (§50), et pas autrement.
+- **Le démon `clamd` n'est pas installé.** L'analyse lance `clamscan`, qui charge les signatures à chaque passage
+  (environ 1,5 Gio de mémoire pendant l'analyse seulement). Un démon garderait cette mémoire toute la semaine pour une
+  analyse hebdomadaire.
+- **Les signatures** sont tenues à jour par `clamav-freshclam.service`, l'unité du paquet, activée par la phase.
+- **Les paquets eux-mêmes** sont tenus à jour par le chemin de tous les autres paquets : le minuteur d'apt du
+  système et l'onglet *Mises à jour* (§70.5, §73). Aucun mécanisme de plus.
+- **Ce qui se vérifie** : le préflight gagne trois contrôles. Les quatre binaires sont présents. Les deux minuteurs
+  d'analyse (§79.4) sont actifs. Les signatures ont **moins de 3 jours** (date de `daily.cld` ou `daily.cvd`, lue
+  dans `/var/lib/clamav`). Un contrôle rouge dit lequel, et ce qu'il faut rejouer.
+
+### 79.4 L'analyseur, ses unités et ses minuteurs (SPK-198)
+
+L'analyseur est un module du paquet sparkd, `python -m sparkd.analyse`. Il est lancé par deux unités `oneshot`
+installées par la phase `control`, comme `sparkd.service` (`UNIT_NAMES`) :
+
+| Unité | Minuteur | Ce qu'elle fait |
+|---|---|---|
+| `spark-analyse@rapide.service` | `spark-analyse-rapide.timer` : chaque nuit, 03:30, `RandomizedDelaySec=30min`, `Persistent=true` | debsums, chkrootkit |
+| `spark-analyse@complete.service` | `spark-analyse-complete.timer` : dimanche, 02:00, mêmes options | debsums, chkrootkit, puis ClamAV |
+
+- **Pourquoi pas sparkd.** sparkd est durci (§73.2) et ne lit pas `/home` (`ProtectHome=yes`). Une analyse doit tout
+  lire. L'analyseur tourne donc en `root` dans sa propre unité : `ProtectSystem=strict`,
+  `ReadWritePaths=/var/lib/spark-analyse`, `NoNewPrivileges=yes`, `PrivateNetwork=yes`, `Nice=19`,
+  `IOSchedulingClass=idle`, `MemoryMax=3G`, `TimeoutStartSec=12h`. Il lit tout et n'écrit que ses rapports.
+- **Une seule analyse à la fois** : un verrou dans `/var/lib/spark-analyse`. Une analyse demandée pendant qu'une autre
+  tourne est refusée (§79.7), et un minuteur qui tombe pendant une analyse est sauté et consigné dans le rapport
+  suivant.
+- **ClamAV** : `clamscan -r -i --cross-fs=yes` sur `/`, avec ces exclusions : `/proc`, `/sys`, `/dev`, `/run`,
+  `/var/lib/clamav` et la quarantaine (§79.8). Plafonds : `--max-filesize=200M`, `--max-scansize=400M`. Un fichier
+  plus gros est compté « non analysé », pas « propre ».
+- **Les disques des Sparks** sont lus **à travers l'hôte**, sous `/var/lib/incus/storage-pools/<pool>/containers/<nom>/rootfs`.
+  Mesuré le 2026-12-01 sur `spark-experiment` : les neuf cellules en service y sont montées et lisibles. Une cellule
+  **arrêtée** n'est pas montée : elle n'est pas analysée, et le rapport la nomme « arrêté, non analysé ». Les couches
+  Docker d'une cellule sont des fichiers de son disque : elles sont analysées comme le reste.
+- **Attribution** : chaque chemin est rattaché à sa cible, `forge` ou `spark:<nom>`, par son préfixe, et le chemin
+  rendu est relatif à la cellule (`/home/…` plutôt que `/var/lib/incus/…/rootfs/home/…`).
+
+### 79.5 Ce qui compte comme détection, et la liste fermée des faux positifs (SPK-198)
+
+Chaque constat est rangé dans une catégorie et une seule :
+
+- **détection** : à traiter, et alertée (§79.9) ;
+- **reconnu** : le motif d'un faux positif de la liste, **avec sa preuve relue au moment de l'analyse** ;
+- **information** : un fait utile, qui n'est pas un signal de compromission.
+
+| Outil | Constat | Catégorie |
+|---|---|---|
+| ClamAV | un fichier `FOUND` | détection, avec la signature et l'empreinte `sha256` du fichier |
+| ClamAV | un fichier au-delà des plafonds, illisible | information, comptée |
+| debsums | `debsums -s` : un fichier d'un paquet (hors conffile) modifié | détection |
+| debsums | `debsums -ec` : un conffile modifié | information (une configuration se modifie, c'est son rôle) |
+| chkrootkit | une ligne `INFECTED`, `WARNING` ou `Possible …` qui n'entre pas dans la liste ci-dessous | détection |
+
+**La liste fermée**, mesurée sur Ubuntu 26.04 le 2026-12-01. Elle est écrite dans le code, jamais déduite d'un motif :
+
+1. **`Checking 'X'... INFECTED`** pour `basename`, `date`, `dirname`, `echo`, `env` (la liste est fermée). La
+   preuve : `/usr/bin/X` se résout dans un fichier du paquet `rust-coreutils`, et ce paquet passe
+   `dpkg --verify`. chkrootkit ne reconnaît pas ces binaires réécrits en Rust.
+2. **`Possible Linux BPFDoor Malware installed: /proc/<pid>/stack`**. La preuve : l'exécutable du processus
+   appartient à un paquet qui passe `dpkg --verify`. Mesuré avec `chronyd` (paquet `chrony`). Un processus déjà
+   disparu ne prouve rien : le constat reste une **détection**, avec le motif « processus disparu avant
+   vérification ».
+3. **`PACKET SNIFFER(<chemin>[<pid>])`** sur `systemd-networkd` (sa socket brute de DHCP). La preuve : le chemin
+   appartient au paquet `systemd`, qui passe `dpkg --verify`.
+4. **Les fichiers cachés « suspects »** que chkrootkit marque lui-même `[From Debian package: P]`. La preuve : `dpkg -S`
+   rend bien `P`.
+
+Une preuve qui échoue fait du constat une détection, avec la preuve manquante dans son motif. La liste ne grandit
+que par une mesure consignée ici.
+
+### 79.6 Le rapport (SPK-198)
+
+Un fichier JSON par analyse, dans `/var/lib/spark-analyse/rapports/<début>-<type>.json` (`0640 root:root`) ; les
+**30 derniers** sont gardés. Il est écrit à la fin de façon atomique. Un fichier `en-cours.json` dit, pendant
+l'analyse, son type, son début et sa phase.
+
+- `id`, `type` (`rapide` ou `complete`), `declenchement` (`minuteur` ou `console`), `debut`, `fin` ;
+- `statut` : `propre`, `detection` ou `echec` ;
+- `outils` : la version de chaque outil, et pour ClamAV la version et la date des signatures ;
+- `perimetre` : la Forge, les Sparks analysés, les Sparks non analysés avec leur motif ;
+- `detections`, `reconnus`, `informations` : au plus **500** constats par catégorie, le nombre réel donné à côté ;
+- chaque détection ClamAV porte un `id` stable dans le rapport, sa cible, son chemin, sa signature, son `sha256`, sa
+  taille, son propriétaire, son mode et son état de quarantaine (§79.8) ;
+- `erreurs` : un outil absent, une sortie illisible, un délai dépassé. Une erreur d'un outil n'empêche pas les autres
+  de tourner, et elle met le statut à `echec`.
+
+**Lecture par sparkd**, sans rien écrire :
+
+- `GET /v1/forge/analyses` : l'analyse en cours s'il y en a une, la liste des rapports résumés, l'état des
+  signatures, les prochaines échéances des deux minuteurs (`systemctl show … NextElapseUSecRealtime`) ;
+- `GET /v1/forge/analyses/{id}` : le rapport complet, `404` pour un `id` inconnu ou hors forme.
+
+**Pile de développement.** La pile tourne sur la Forge réelle de la machine du banc (§28.8). L'analyseur y est le
+vrai. Le seed y pose le **fichier de test EICAR** dans un Spark de démonstration, et une vraie analyse le détecte. Les
+signatures y sont téléchargées par `freshclam`, comme sur une Forge ; la machine joint déjà Internet pour ses paquets.
+
+### 79.7 L'onglet « Sécurité » de la Forge (SPK-199)
+
+Un onglet de plus dans les sections de la Forge, `#/forge/securite`. **Sept états** : chargement, erreur, jamais
+analysée, analyse en cours, propre, détection, échec. Il montre :
+
+- **l'en-tête** : le dernier rapport (type, date, durée, statut), l'âge des signatures (en rouge au-delà de 3 jours),
+  les deux prochaines échéances ;
+- **les détections**, en premier : cible, chemin, signature ou motif, outil, état de quarantaine ;
+- **les constats reconnus et les informations**, repliés (SPK-DS-18), chacun avec sa preuve ;
+- **le périmètre** : les Sparks analysés et ceux qui ne l'ont pas été, avec la raison ;
+- **l'historique** des 30 rapports, ouvrables.
+
+**Analyser maintenant.** Deux boutons, *Analyse rapide* et *Analyse complète*. Le geste passe par **l'hôte console**,
+en SSH, comme l'application des mises à jour (§73.2) : `POST /api/forge/analyses` avec `{"server", "type"}` lance
+`sudo -n systemctl start --no-block spark-analyse@<type>.service`. Les réponses :
+
+- `422` pour un type hors liste ;
+- `409` si une analyse tourne déjà ;
+- `202` sinon, après quoi l'onglet relit l'état toutes les 5 s.
+
+Pas de confirmation : le geste ne détruit rien ; une analyse complète dure longtemps, et l'onglet le dit avant le
+clic. Journal : `forge.scan`, **signé** (§36.10.8).
+
+### 79.8 La quarantaine et sa restauration (SPK-200)
+
+**Le périmètre** : les seules détections de ClamAV. Un fichier de paquet modifié (debsums) se répare en réinstallant
+le paquet, pas en le déplaçant. Un constat de chkrootkit ne désigne pas un fichier à déplacer.
+
+**Par où passe le geste.** Par l'hôte console, en SSH, par un script fermé lu sur `stdin`, comme au §73.2. L'unité
+d'analyse ne peut écrire que ses rapports, et sparkd ne peut rien écrire du système.
+
+**Mettre en quarantaine.** `POST /api/forge/analyses/quarantaine` avec `{"server", "rapport", "detection"}`. Les
+refus :
+
+- `404` : un rapport ou une détection inconnus ;
+- `409` : le fichier n'est plus à son chemin, ou son `sha256` a changé depuis l'analyse (on ne déplace que ce qui a été
+  vu) ; ou le fichier est déjà en quarantaine.
+
+Sinon, le fichier est déplacé dans `/var/lib/spark-analyse/quarantaine/<id>/` (`0700 root`), son contenu en mode `000`.
+Une fiche le décrit : chemin d'origine sur l'hôte, cible, `sha256`, taille, propriétaire et groupe numériques **de
+l'hôte** (une cellule non privilégiée a des identifiants décalés), mode, date de modification, signature, rapport,
+date, acteur. La quarantaine est exclue des analyses.
+
+**Restaurer.** `POST /api/forge/analyses/restauration` avec `{"server", "quarantaine"}` remet le fichier à son
+chemin, avec son propriétaire, son mode et sa date. Les refus :
+
+- `409` : un fichier occupe déjà le chemin, ou le dossier parent n'existe plus. Rien n'est écrasé, rien n'est créé.
+- `409` : la cellule est arrêtée. Son disque n'est pas monté, et écrire sous son point de montage écrirait à côté de
+  son disque.
+
+**Les confirmations**, dans le flux (`DESIGN_SYSTEM.md` §6.22, §6.23) :
+
+- *mettre en quarantaine* nomme le fichier, sa cible et sa signature. Elle dit qu'un service du Spark qui s'en sert
+  peut cesser de fonctionner, et que la restauration est possible ;
+- *restaurer* nomme le fichier et rappelle la signature qui l'a fait détecter.
+
+Aucune frappe n'est exigée : aucun des deux gestes ne détruit de données.
+
+**L'onglet** montre les fichiers en quarantaine (cible, chemin d'origine, signature, date, taille), chacun avec
+*Restaurer*. Journal : `forge.quarantine` et `forge.quarantine_restore`, **signés**. Chacune a deux lignes, la demande
+puis l'issue, comme `system.upgrade` (§73.2). Les actions et la clé `path` entrent dans les listes fermées de ce que
+sparkd accepte d'un appelant extérieur (§37.4.6).
+
+**Ce que la quarantaine ne fait pas** : elle ne supprime jamais. Aucun geste de suppression définitive n'est livré ;
+un fichier en quarantaine reste jusqu'à ce qu'un exploitant le retire à la main.
+
+### 79.9 L'alerte : une transition, pas un relevé (SPK-201)
+
+Sur le patron des sondes (§75.7), par le canal hors bande (§47). Un fil de sparkd lit chaque nouveau rapport ;
+l'analyseur n'a pas de réseau. Le fil inscrit `forge.scan_result` au journal pour chaque rapport (acteur
+`analyse`, classe `runtime`), et n'alerte qu'aux transitions :
+
+- `forge.scan_detection` : un rapport porte une détection **absente du rapport précédent du même type**. La
+  comparaison se fait sur l'outil, la cible, le chemin et la signature. Une détection déjà alertée ne réalerte pas.
+- `forge.scan_clean` : un rapport sans détection suit un rapport qui en avait.
+- `forge.scan_failed` : une analyse en `echec` suit une analyse qui ne l'était pas.
+- `forge.scan_stale` : les signatures passent l'âge de 3 jours.
+
+**Le message** porte la Forge, le type d'analyse, le nombre de détections, les cibles (`forge`, `spark:<nom>`) et les
+signatures. **Jamais un chemin de fichier d'un Spark** : il dit ce que contient le disque d'un locataire (§47.4).
+Les quatre actions entrent dans la liste fermée du §47.2, avec l'exception nommée pour la classe `runtime`. Un canal
+absent ou injoignable ne fait jamais échouer la lecture d'un rapport (§47.5).
+
+### 79.10 Ce que le briefing d'un Spark en dit
+
+Le briefing (§44, au §44.12 qui dit déjà la surveillance) gagne une phrase : le disque du Spark est analysé chaque semaine par
+l'antivirus de la Forge, depuis l'extérieur et en lecture seule. Un fichier détecté peut être mis en quarantaine par
+l'exploitant, qui peut aussi le restaurer. C'est une définition, pas un état (CLAUDE.md §5). Un test prouve que le
+texte rendu la porte.
+
+### 79.11 Vérification
+
+- **Unitaire** : l'analyse de la sortie de chaque outil, à partir de sorties réelles relevées sur `spark-010` et
+  `spark-experiment` ; chaque entrée de la liste fermée, avec sa preuve réussie puis manquante ; l'attribution d'un
+  chemin à sa cible ; le schéma du rapport et ses bornes ; la rotation des 30 ; le verrou ; les transitions d'alerte.
+- **API** : les lectures sur de vrais rapports ; `404` ; le journal.
+- **Console** : les refus `422`, `404`, `409` de chaque geste, par requête directe ; les scripts fermés, avec leurs
+  arguments exacts.
+- **Composant** : les sept états, détections d'abord, éléments repliés, confirmations qui nomment le fichier.
+- **E2E**, sur la machine du banc, depuis l'accueil, au clavier et à la souris : *Analyse complète*, le fichier EICAR
+  du seed détecté dans son Spark, sa mise en quarantaine (le fichier quitte le Spark), sa restauration (il revient,
+  même propriétaire, même mode), l'alerte reçue par un vrai récepteur, et un nouveau rapport qui ne réalerte pas.
+- **Machine réelle** : une analyse complète sur `spark-experiment` et sur `spark-010`, rapport lu dans l'onglet.
+
+### 79.12 Décisions du rédacteur, à confirmer
+
+1. **Un module de sparkd, lancé par ses propres unités**, plutôt qu'un script shell de l'amorce : l'analyse des
+   sorties se teste, et l'installation suit le chemin de `sparkd.service`.
+2. **Les horaires** : 03:30 chaque nuit, dimanche 02:00, avec un délai aléatoire de 30 min.
+3. **Les seuils** : signatures périmées à 3 jours, 30 rapports gardés, 500 constats par catégorie, 12 h au plus par
+   analyse, 3 Gio de mémoire.
+4. **Un conffile modifié est une information**, pas une détection.
+5. **Pas de quarantaine pour debsums ni chkrootkit**, et pas de suppression définitive.
+6. **Pas de chemin de fichier dans l'alerte.**
+7. **L'onglet s'appelle « Sécurité ».**
+
+### 79.13 Ce que ces analyses ne prouvent pas
+
+- **Une analyse propre n'est pas une preuve d'innocuité.** ClamAV détecte surtout des fichiers connus, souvent
+  Windows ; chkrootkit est heuristique ; debsums ne voit que les fichiers des paquets.
+- **Rien en temps réel.** Une compromission entre deux analyses n'est vue qu'à la suivante. `clamonacc` est écarté :
+  il exige `clamd` en permanence.
+- **Un Spark arrêté n'est pas analysé.** Il est nommé comme tel dans le rapport.
+- **Une Forge compromise peut falsifier ses propres rapports.** L'analyse tourne sur la machine qu'elle juge.
+- **Qui surveille le surveillant ?** Une Forge éteinte n'analyse rien et n'alerte pas (§75.7).

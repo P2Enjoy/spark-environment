@@ -16576,3 +16576,46 @@ l'écran — la capture d'échec l'a montré en une image. **La seconde Forge du
 **Lot 10, les décisions confirmées et le déploiement sans coupure (2026-12-01).** Le responsable a confirmé les cinq décisions du rédacteur (DAT §78.13) et demandé le code. Il veut qu'une fois le code déployé je propose les sorties de chaque Spark et de chaque Forge, pour ne pas interrompre ce qui fonctionne. Il a aussi demandé de ne rien faire sur une Forge avant la fin des scans de sécurité de deux autres sessions. **Ce que la lecture du code a appris** : `translate` rend l'`eth0` de tout Spark, et tout geste qui réapplique un Spark réécrit ses clés. Attacher les ACL dans ce rendu couperait donc la sortie d'un Spark existant à sa prochaine modification, sans que personne l'ait décidé. **Décision** : un état « sortie filtrée » par Spark (§78.5 bis). Les Sparks existants sont posés non filtrés par la migration, les nouveaux naissent filtrés, et un geste du propriétaire filtre. Ce n'est pas une option cachée : l'état est rendu par l'API, montré à l'écran et compté par le préflight. Le relevé des sorties en cours devient SPK-197 : il écrit des propositions dans `firewall.?` et ne pose rien. **Autre constat** : `security.ipv4_filtering` est déjà posé sur tout Spark depuis SPK-109. Le préalable de l'anti-usurpation est rempli ; `mac_filtering` est retiré de la spécification.
 
 **SPK-193, les mesures M1 à M5 (2026-12-01).** Sur la machine du banc (Incus 7.7, Ubuntu 26.04), une cellule jetable câblée comme un Spark : `sparkbr0`, adresse épinglée, isolation de port et filtrage d'adresse. Les cibles hors socle sont des écouteurs TCP du poste, joints par `10.0.2.2`, pour une mesure qui ne dépend d'aucun service d'Internet. **Toutes vertes du premier passage.** Les ACL s'attachent sans conflit avec l'isolation. Le socle laisse sortir 443, 22, 80 et l'ICMP. Un port hors socle est refusé en une seconde environ, et pas en huit secondes d'attente. L'union du socle et du Spark tient, une destination bornée aussi, et un `PUT` de l'ACL entière remplace ses règles. DNS, DHCP, la Forge vers la cellule et les ports publiés (avec ou sans `nat=true`) tiennent, l'usurpation d'adresse ne sort pas, et le 22 de la Forge et le voisin restent fermés. **Décision** : les ACL d'Incus, sans repli. **Le seul rouge, et il est instructif** : la source du relevé de SPK-197 n'existe pas d'office. Ni `conntrack` ni `/proc/net/nf_conntrack` ne sont présents, et lire `/proc/net/tcp` dans la cellule manquerait les conteneurs Docker, qui ont leur propre espace réseau. Consigné au DAT §78.11 ; SPK-197 mesurera sa source. La partie SPK-197 est sortie de l'épreuve, qui ne la relève plus que pour mémoire.
+
+**Lot 11, les analyses de sécurité de la Forge : la spécification avant le code (2026-12-01).**
+
+**Problème.** Scaleway a relayé deux signalements de l'ANSSI : 62.210.102.51 (Tinba) et 62.210.102.52 (Nymaim),
+deux IP flexibles du compte, classées « C2 ».
+
+**Observations sur `spark-experiment` (51.158.54.202), en lecture seule.** Une autre session avait audité
+`spark-010`, où ces IP étaient routées.
+
+- **Les IP signalées.** Elles ne sont configurées nulle part. Une capture de 20 s n'a reçu aucun paquet pour elles
+  pendant mes envois. Le journal, qui remonte à l'installation du 30 août, ne les cite jamais.
+- **Intégrité.** `dpkg --verify` et `debsums` sont conformes.
+- **Persistance.** Rien hors paquets, hormis les unités du produit et de LXD.
+- **Fichiers et processus.** Aucun SUID hors paquets, rien d'exécutable dans les répertoires temporaires, aucun
+  processus lancé depuis un binaire supprimé.
+- **Ports.** Seuls 22, 80 et 443 sont ouverts sur Internet.
+- **SSH.** Les 58 000 connexions acceptées depuis le 30 août ont toutes utilisé la clé du poste du responsable.
+- **Les neuf cellules sont saines.** Une seule clé autorisée, aucune connexion vers l'extérieur, aucun fichier de
+  paquet modifié.
+- **chkrootkit**, installé à la main avec ClamAV et debsums sur instruction du responsable, a rendu trois familles
+  de faux positifs, toutes vérifiées :
+  - les coreutils en Rust d'Ubuntu 26.04, conformes à leur paquet ;
+  - `chronyd` signalé comme « BPFDoor » ;
+  - la socket DHCP de `systemd-networkd`.
+- **ClamAV** tournait encore à l'écriture de cette entrée, sans aucune détection.
+
+**Demande.** Le responsable veut ces outils installés dès l'amorçage, présents et tenus à jour, des analyses
+régulières, et des rapports dans un onglet de la Forge.
+
+**Arbitrages du responsable** :
+
+- la Forge et les disques des Sparks ;
+- une analyse rapide chaque nuit, une complète chaque semaine ;
+- un rapport et une alerte, plus une quarantaine manuelle avec restauration ;
+- une liste fermée et vérifiée des faux positifs.
+
+**Décisions du rédacteur, à confirmer** (DAT §79.12). La principale : l'analyseur est un module de sparkd lancé par
+ses propres unités en `root`. sparkd est durci et ne lit pas `/home` ; desserrer son unité ferait de toute faille de
+sparkd une lecture de tout le système. La quarantaine passe par l'hôte console, en SSH, comme les mises à jour
+(§73.2).
+
+**Conséquences.** DAT §79 ; lot 11 du backlog (SPK-198 à SPK-201). L'ordre de ce lot par rapport au lot 10 reste à
+arbitrer.
