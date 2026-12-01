@@ -16864,3 +16864,5 @@ SPK-207 se code avec le filtre de sortie du lot 10 (DAT §80.6, les sept contrai
 - **pnpm** n'est pas dans le PATH de ce poste : le contrat d'API se régénère avec
   `packages/contract/node_modules/.bin/openapi-typescript openapi/sparkd.json -o src/types.d.ts`, après
   `make contract` (dont seule la partie Python passe).
+
+**SPK-182, le rattrapage prouvé en réel (2026-12-01).** L'épreuve `spk182-rattrapage` a joué sans aucune ruse d'horloge ce que l'unité n'avait que par ses doublons : SLA `*/15`, `sparkd` arrêté pour de bon, la machine qui attend (1 480 s) que deux occurrences soient échues, redémarrage. Vert du premier coup : un seul instantané `SLA_…` chez Incus, l'audit `sla.catchup` « 2 occurrence(s) échue(s) », la prochaine prise à 20:00. La roue du banc portait déjà les commits d'une autre session (lots 10 à 12) : le rattrapage tient donc aussi avec eux. Le responsable m'a dit entre-temps que je suis seul sur le dépôt et qu'il veut un lot stable déployable sur `spark-experiment`, les sessions closes en `[~]` : c'est la suite.

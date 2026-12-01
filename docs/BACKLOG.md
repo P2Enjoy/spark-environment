@@ -4548,8 +4548,10 @@ publié) :
   mais le plan promettait l'adoption. **Attend l'arbitrage du responsable** : `docs/INCONSISTENCY_REPORT.md`, DAT §50.3.
 
 **Reste avant `[x]`** : l'arbitrage ci-dessus et son remède, qui tient le troisième parcours de la DoD (« le zpool est là
-mais qu'Incus l'ignore ») ; un échec `pip` sans rapport avec le réseau, que le banc ne joue pas encore ; les illustrations des
-manuels M2/M3 depuis cette machine. Les deux Forges réelles du 2026-08-22 restent la preuve de la réutilisation d'un pool déjà déclaré.
+mais qu'Incus l'ignore ») ; les illustrations des
+manuels M2/M3 depuis cette machine (SPK-138, phase 4). **L'échec `pip` est couvert** (relu le 2026-12-01) : dans l'épreuve sans Internet, la phase qui échoue est un
+`git clone` lancé par `pip` (« subprocess-exited-with-error × git clone … Failed to connect to github.com port 443 »), et l'écran en rend la cause exacte, dans un bloc rouge,
+sous la phase fautive — exploitable, mais précédée de la sortie de `needrestart` d'`apt`. Les deux Forges réelles du 2026-08-22 restent la preuve de la réutilisation d'un pool déjà déclaré.
 
 - **Décision complétée le 2026-08-21** : le remède n'est pas un bouton qui pose
   seulement le paquet Python. C'est un **assistant de bout en bout** qui part
@@ -9451,7 +9453,12 @@ rétention et l'API. L'écran est SPK-183.
   migration dans les deux sens (10 tests) ; le seed (trois SLA par le vrai planificateur) ; la
   suite complète de `sparkd` verte, contrat OpenAPI régénéré. **Défaut trouvé par les tests** :
   `Planificateur.un_pas` ouvrait la connexion avant son `try`, donc une panne du registre tuait le
-  fil. **Non prouvé** : le comportement après un vrai arrêt de `sparkd` (rattrapage unique) sur une Forge réelle. Décisions du rédacteur à confirmer : DAT §74.11.
+  fil. Décisions du rédacteur à confirmer : DAT §74.11.
+- **Le rattrapage après un VRAI arrêt de `sparkd`, prouvé le 2026-12-01** (épreuve `spk182-rattrapage`, Incus réel, sans ruse d'horloge : la machine attend vraiment, 1 480 s) :
+  un SLA `*/15` est programmé, `sparkd` est arrêté (service inactif, API muette), la machine attend que **deux** occurrences soient échues (19:30 et 19:45) ; pendant l'arrêt
+  aucun instantané n'est pris ; au redémarrage **un seul** instantané `SLA_20261201-194609` apparaît chez Incus — pas un par occurrence manquée —, l'audit `sla.catchup` dit
+  « 2 occurrence(s) échue(s) depuis 2026-12-01T19:30:00+00:00 » et nomme l'instantané, et la prochaine prise (20:00) est strictement après maintenant. L'unité n'a plus
+  que la confirmation des décisions du rédacteur (DAT §74.11) et son déploiement.
 
 ### [x] SPK-183 · Le SLA des instantanés dans la console : le panneau et sa modale
 
