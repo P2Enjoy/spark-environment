@@ -17,6 +17,10 @@
       le corps, sans rien poser) — pour `en_suspens`
 @spec docs/BACKLOG.md#SPK-131 · docs/DAT.md §55.8 (`replacement`), §55.9.3 (ce
       que la comparaison compare) — pour le `replacement` que rend `lire`
+@spec docs/BACKLOG.md#SPK-194 · docs/DAT.md §78.7 (la huitième paire : le fichier
+      réel régénéré, le socle en commentaire puis les règles du Spark, la
+      grammaire, ce qui est refusé) — pour `FICHIER_SORTIE`, la paire
+      « firewall », `GRAMMAIRE_SORTIE` et `rendre_sortie`
 
 **La règle du produit, en deux lignes** : tout fichier que le plan de contrôle
 pose dans une cellule est régénéré en entier depuis le registre, et l'écrire à la
@@ -51,6 +55,8 @@ SUFFIXE = ".?"
 FICHIER_ROUTES = "/etc/spark/routes"
 #: SPK-185 · §75.9 : les sondes de santé. Septième paire, même règle que les autres.
 FICHIER_SANTE = "/etc/spark/health"
+#: SPK-194 · §78.7 : ce qui sort du Spark. Huitième paire, même règle que les autres.
+FICHIER_SORTIE = "/etc/spark/firewall"
 FICHIER_VARIABLES = "/etc/spark/env"
 FICHIER_SECRETS = "/run/spark/secrets"
 
@@ -105,6 +111,14 @@ PAIRES: tuple[dict[str, Any], ...] = (
         "titre": "Sondes de santé souhaitées",
         "attendu": "<nom> <type> <cadence : 5 champs> <seuil> <attendu> <cible…>, une "
                    "par ligne. Le type est « http » ou « script ».",
+    },
+    {
+        "kind": "firewall",
+        "reel": FICHIER_SORTIE,
+        "nature": ENTREES,
+        "commentaire": DIESE,
+        "titre": "Sorties souhaitées",
+        "attendu": "Une sortie par ligne, dans la grammaire ci-dessous.",
     },
     {
         "kind": "readme",
@@ -184,6 +198,21 @@ SCRIPT_SANTE = (
     "commande EXACTE avant d'accepter — il autorise son exécution répétée.",
 )
 
+#: SPK-194 · §78.7 : la grammaire d'une sortie, dite partout où elle se montre — l'en-tête
+#: de `firewall.?` et `/etc/spark/firewall`. Ce que la validation refuse y est dit d'avance.
+GRAMMAIRE_SORTIE = (
+    "<tcp|udp> <ports> [<destination>]     ou     icmp [<destination>]",
+    "",
+    "  ports        un port (587), une plage (8000-8100) ou une liste (25,465,587), de 1 à 65535",
+    "  destination  une adresse IPv4 (203.0.113.10) ou un réseau (203.0.113.0/24) ;",
+    "               absente : toute adresse. Pas de nom de domaine, pas d'IPv6,",
+    "               ni le réseau des Sparks ni un réseau privé (ils se règlent ailleurs).",
+    "",
+    "Ce qui n'est ouvert ni par le socle de la Forge ni par une règle du Spark est",
+    "REFUSÉ sur-le-champ (Connection refused) quand la sortie du Spark est filtrée.",
+    "Une connexion qui EXPIRE est fermée par l'hébergeur, pas ici.",
+)
+
 MARQUEUR = "spark:suggestion"
 FIN_DIESE = "# --- fin du bloc posé par sparkd, écrivez ci-dessous ---"
 FIN_HTML = "-->"
@@ -258,6 +287,9 @@ def entete(kind: str) -> str:
              "Rien n'est jamais retiré."
              if paire["nature"] == ENTREES else
              "Ce qui est écrit ici REMPLACE le texte en entier.")
+    if paire["kind"] == "firewall":
+        # SPK-194 · §78.7 : une sortie n'a pas de nom ; rien ne se « remplace ».
+        effet = "Ce qui est écrit ici est AJOUTÉ aux sorties du Spark. Rien n'est jamais retiré."
     corps = [
         f"{MARQUEUR}:{paire['kind']} — {paire['titre']}",
         "",
@@ -302,6 +334,17 @@ def entete(kind: str) -> str:
         corps.extend(["", *GRAMMAIRE_SANTE, "", *SCRIPT_SANTE, "",
                       "    api    http    */5 * * * *  3  200  https://app.exemple.fr/healthz",
                       "    base   script  */10 * * * * 2  0    docker compose exec -T db pg_isready"])
+    if paire["kind"] == "firewall":
+        # SPK-194 · §78.7 : l'étiquette, comme pour l'environnement : une ligne « # … » juste
+        # au-dessus dit au propriétaire POURQUOI ouvrir. C'est elle qu'il relira.
+        corps.extend(["", *GRAMMAIRE_SORTIE, "",
+                      "Une ligne « # … » posée JUSTE AU-DESSUS d'une règle lui sert d'étiquette :",
+                      f"dites à quoi sert la sortie. Une seule ligne, {ETIQUETTE_MAX} caractères.",
+                      "",
+                      "    # Relais SMTP du fournisseur de messagerie.",
+                      "    tcp 587",
+                      "    # Base de données gérée, une seule adresse.",
+                      "    tcp 5432 203.0.113.10"])
     if paire["kind"] == "secrets":
         # §55.6.1 : le seul des six dont la proposition est périssable. Le taire
         # ferait chercher un refus qui n'a pas eu lieu.
@@ -422,6 +465,46 @@ def rendre_sante(sondes: list[dict[str, Any]]) -> str:
         lignes.append(
             f"{sonde['name']} {sonde['kind']} {sonde['schedule']} {sonde['threshold']} "
             f"{sonde['expected']} {sonde['target']}")
+    return "\n".join(lignes) + "\n"
+
+
+def _ligne_sortie(regle: dict[str, Any]) -> str:
+    morceaux = [regle["protocol"]] + ([regle["ports"]] if regle["ports"] else [])
+    return " ".join(morceaux + ([regle["destination"]] if regle["destination"] else []))
+
+
+def rendre_sortie(etat: dict[str, Any]) -> str:
+    """Rend `/etc/spark/firewall` depuis le registre (§78.7).
+
+    La MÊME grammaire que sa proposition : l'agent lit et écrit la même chose. Le socle
+    est en COMMENTAIRE — il est de la Forge, et le recopier dans `firewall.?` ne
+    demanderait rien —, les règles du Spark sont des lignes, chacune précédée de son
+    étiquette. L'état filtré ou non est dit en tête : c'est lui qui décide si la liste
+    borne réellement la sortie.
+    """
+    lignes = [
+        "# Ce qui sort de ce Spark, tel que le plan de contrôle le connaît.",
+        "# Posé par sparkd, réécrit à chaque changement ; l'éditer à la main n'a aucun effet.",
+        "#",
+        ("# SORTIE FILTRÉE : seul ce qui suit passe, le reste est refusé sur-le-champ."
+         if etat["filtered"] else
+         "# SORTIE NON FILTRÉE : tout sort. Si le propriétaire la filtre, seul ce qui suit passera."),
+        "#",
+        *(f"# {ligne}" if ligne else "#" for ligne in GRAMMAIRE_SORTIE),
+        "#",
+        f"# Pour demander une autre sortie, écrivez dans « {FICHIER_SORTIE}{SUFFIXE} ».",
+        "#",
+        "# Socle de la Forge (pour tous les Sparks) :",
+        *(f"#   {_ligne_sortie(r)}" + (f"   — {r['label']}" if r["label"] else "") for r in etat["socle"]),
+        "#",
+        "# Sorties propres à ce Spark :",
+    ]
+    if not etat["rules"]:
+        lignes.append("#   aucune")
+    for regle in etat["rules"]:
+        if regle["label"]:
+            lignes.append(f"# {regle['label']}")
+        lignes.append(_ligne_sortie(regle))
     return "\n".join(lignes) + "\n"
 
 

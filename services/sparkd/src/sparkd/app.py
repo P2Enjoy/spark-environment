@@ -1488,6 +1488,20 @@ def create_app(config: Config) -> FastAPI:
             spark["incus_name"], suggestions_service.FICHIER_SANTE,
             suggestions_service.rendre_sante(sondes), mode="0600")
 
+    def _apply_firewall_file(connection, spark: dict) -> None:
+        """Pose `/etc/spark/firewall` depuis le registre (SPK-194, §78.7).
+
+        @spec docs/BACKLOG.md#SPK-194 · docs/DAT.md §78.7
+
+        Comme `/etc/spark/routes` et `/etc/spark/health` : régénéré en entier, posé avec les
+        autres projections, et appelé par le projecteur unique après chaque geste de sortie.
+        """
+        if not spark.get("incus_name"):
+            return
+        app.state.incus.push_file(
+            spark["incus_name"], suggestions_service.FICHIER_SORTIE,
+            suggestions_service.rendre_sortie(sortie_service.etat(connection, spark)), mode="0600")
+
     def _modele_du_spark(connection, spark: dict, releve) -> dict:
         """Le modèle UNIQUE du briefing, construit à UN seul endroit (§44.8).
 
@@ -1533,6 +1547,7 @@ def create_app(config: Config) -> FastAPI:
         # appelants de `_rattraper_briefing`, et d'en oublier un demain.
         _apply_routes_file(connection, spark)
         _apply_health_file(connection, spark)
+        _apply_firewall_file(connection, spark)
         releve = briefing_service.observation(connection, spark["id"])
         if releve is None:
             return
@@ -1621,6 +1636,7 @@ def create_app(config: Config) -> FastAPI:
         # voisin annoncé mais absent enverrait chercher une panne.
         _apply_routes_file(connection, spark)
         _apply_health_file(connection, spark)
+        _apply_firewall_file(connection, spark)
         suggestions_service.poser_manquants(_lecteur(spark), _pousseur(spark))
         # §55.6 : les `.?` sont les SEULS fichiers que le groupe écrit. Le
         # répertoire, lui, reste fermé — sans quoi on pourrait y supprimer
@@ -4483,6 +4499,29 @@ def create_app(config: Config) -> FastAPI:
                 pass
             return {"routes": posees}
 
+        if kind == "firewall":
+            # SPK-194 · §78.7 : chaque ligne retenue passe PAR LE CHEMIN NORMAL — `sortie.ajouter`,
+            # qui revalide tout. TOUTES sont validées avant la première pose, puis posées dans UNE
+            # transaction, l'ACL reposée avant qu'elle ne soit validée : un refus d'Incus ne laisse
+            # rien au registre, et un refus du produit ne vide pas la proposition.
+            definitions = [dict(e) for e in entrees if isinstance(e, dict)]
+            if len(definitions) != len(entrees):
+                raise suggestions_service.SuggestionError("Une entrée n'est pas une sortie.", "invalid_entry")
+            for definition in definitions:
+                sortie_service.normaliser(connection, definition)
+            with transaction(connection):
+                posees = [sortie_service.ajouter(connection, spark, d, "suggestion") for d in definitions]
+                try:
+                    sortie_service.poser_acl(connection, app.state.incus, spark)
+                except IncusError as erreur:
+                    # Une ACL refusée n'est pas une cellule perdue : rendue telle quelle (§78.8),
+                    # la transaction défaite, la proposition intacte.
+                    raise HTTPException(status_code=502, detail={
+                        "error": "incus_failed", "message": str(erreur)}) from erreur
+            _rattraper_briefing(connection, service.by_name(connection, spark["name"]))
+            return {"rules": [p["rule"] for p in posees if not p["already_open"]],
+                    "already_open": [p["rule"] for p in posees if p["already_open"]]}
+
         if kind == "health":
             # SPK-185 · §75.9 : chaque ligne retenue est posée PAR LE CHEMIN NORMAL —
             # `health.poser`, qui revalide tout : le serveur garde le dernier mot, comme à
@@ -4553,6 +4592,10 @@ def create_app(config: Config) -> FastAPI:
                 # Un refus du PRODUIT ne vide pas : la proposition reste, son auteur la corrige.
                 raise HTTPException(status_code=422, detail={
                     "error": "health_refused", "message": str(erreur)}) from erreur
+            except sortie_service.SortieError as erreur:
+                # SPK-194 · §78.7 : même règle — une sortie refusée ne consomme pas la proposition.
+                raise HTTPException(status_code=422, detail={
+                    "error": "egress_refused", "message": str(erreur)}) from erreur
             except (ingress_service.IngressError, ValueError, TypeError) as erreur:
                 raise HTTPException(status_code=409, detail={
                     "error": "route_refused", "message": str(erreur)}) from erreur

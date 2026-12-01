@@ -57,7 +57,8 @@ def sonde(**extra):
 # --- la septième paire ----------------------------------------------------------------------------
 
 def test_health_est_la_septieme_paire_et_ajoute_ou_remplace_entree_par_entree():
-    assert "health" in suggestions.NATURES and len(suggestions.PAIRES) == 7
+    # SPK-194 : la huitième paire, `firewall`, est venue après.
+    assert "health" in suggestions.NATURES and len(suggestions.PAIRES) == 8
     paire = suggestions.definition("health")
     assert paire["reel"] == "/etc/spark/health" and paire["nature"] == suggestions.ENTREES
     assert suggestions.chemin("health") == "/etc/spark/health.?"

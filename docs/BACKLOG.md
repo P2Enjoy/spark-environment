@@ -11234,7 +11234,7 @@ Ordre : SPK-193, SPK-194, SPK-195, puis SPK-197 pour le déploiement. SPK-196 vi
   le geste « Filtrer la sortie » sur Incus réel (un Spark non filtré n'existe que sur une Forge migrée : il sera joué au
   déploiement) ; le parcours à la souris avec la facette (SPK-195). Le briefing nommera `firewall.?` avec SPK-194.
 
-### [ ] SPK-194 · La paire `firewall` / `firewall.?` : l'agent propose une ouverture
+### [~] SPK-194 · La paire `firewall` / `firewall.?` : l'agent propose une ouverture
 
 - Spécification : `docs/DAT.md` **§78.7**, §78.8 · §55 (le fichier `.?`), §55.3.3 (l'étiquette), §75.9 (toutes les
   lignes validées avant la première pose).
@@ -11245,6 +11245,16 @@ Ordre : SPK-193, SPK-194, SPK-195, puis SPK-197 pour le déploiement. SPK-196 vi
 - DoD : tests unitaires de la grammaire (chaque refus nommé, « déjà ouverte ») ; API (une proposition ne pose rien, ne
   retire rien, un refus ne vide pas le fichier) ; sur la machine du banc, une ligne écrite par la cellule dans
   `firewall.?`, acceptée à la console, ouvre réellement la sortie.
+- **État au 2026-12-01 : le côté serveur est fait, `[~]`.** La huitième paire (`/etc/spark/firewall` régénéré : l'état
+  filtré ou non, le socle en commentaire, les règles du Spark précédées de leur étiquette ; `firewall.?` posé vide, son
+  en-tête apprend la grammaire, ce qui est refusé et l'étiquette) ; l'acceptation par `suggestions/firewall/apply` passe
+  par `sortie.ajouter` (origine `suggestion`), valide toutes les lignes avant la première pose, pose dans une
+  transaction avec l'ACL, rend « déjà ouverte » sans redoubler ; un refus du produit (`422 egress_refused`) ou d'Incus
+  (`502`) ne vide pas la proposition ; un Spark protégé refuse (`423`, requête directe). Le briefing et le dossier nomment
+  `/etc/spark/firewall` et `firewall.?`, et le canal `.?` porte la grammaire des sorties. 15 preuves nouvelles, suite
+  Python entière verte (3070). **Ce qui manque** : la lecture de la proposition par la console (grammaire, relecture
+  ligne par ligne, verdict du serveur par `egress/validate`), qui vit dans la facette « Sortie » (SPK-195) ; puis
+  l'épreuve du banc (une ligne écrite dans la cellule, acceptée à la console, ouvre la sortie).
 
 ### [ ] SPK-195 · La facette « Sortie » de la fenêtre d'un Spark
 
@@ -11331,9 +11341,10 @@ Ordre interne : SPK-198, puis SPK-199, puis SPK-200 et SPK-201.
     écriture, pas même au journal) ; 3 preuves de préflight et la liste fermée des codes.
   - Le manuel M2 et le runbook ne donnent plus de nombre de contrôles, déjà faux avant cette unité (19 annoncés,
     24 réels).
-  - **Reste** : le fichier EICAR du seed (`seed.py` est en cours de modification par la session du lot 10), une
-    analyse réelle par l'unité sur la machine du banc et sur `spark-experiment`. L'E2E de cette unité passe par
-    l'onglet (SPK-199).
+  - **Le fichier EICAR** se pose dans l'épreuve du banc (`e2e/forge-vm/epreuves/spk198-analyse.mjs`), par `incus
+    exec`, et non dans le seed de la pile factice, où rien ne le verrait (DAT §79.6, révisé).
+  - **Reste** : l'épreuve du banc jouée verte, une analyse réelle sur `spark-experiment` (sur instruction du
+    responsable : c'est une Forge qui sert des sites publics). L'E2E par l'écran passe par l'onglet (SPK-199).
 
 ### [ ] SPK-199 · L'onglet « Sécurité » de la Forge, et « Analyser maintenant »
 

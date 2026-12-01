@@ -1071,6 +1071,7 @@ def test_le_briefing_dit_que_http_est_renvoye_vers_https_seulement_quand_l_ingre
 #
 # @verifies docs/BACKLOG.md#SPK-193 · docs/DAT.md §78.10 (le briefing et le dossier
 #           nomment ce qui sort, filtré ou non, et où une ouverture se demande) ·
+#           docs/BACKLOG.md#SPK-194 · docs/DAT.md §78.7 (ils nomment `firewall.?`) ·
 #           CLAUDE.md §17 (un test prouve que le texte rendu nomme la fonction)
 
 _SOCLE = [{"protocol": "tcp", "ports": "443", "destination": None, "label": "HTTPS"},
@@ -1093,7 +1094,9 @@ def test_le_briefing_et_le_dossier_nomment_la_sortie_FILTREE():
         assert "Sortie" in texte and "La sortie de ce Spark est FILTRÉE" in texte
         assert "Socle de la Forge : `tcp 443` vers toute adresse — HTTPS" in texte
         assert "Ce Spark : `tcp 587` vers 203.0.113.0/24 — relais SMTP" in texte
-        assert "facette « Sortie »" in texte
+        # SPK-194 · §78.7 : le texte rendu nomme le fichier réel et sa proposition (CLAUDE.md §17).
+        assert "`/etc/spark/firewall`" in texte and "`/etc/spark/firewall.?`" in texte
+        assert "`/etc/spark/firewall.?` — Sorties souhaitées ; ajoute, ne retire jamais." in texte
     # Le modèle ne porte que des définitions : ni identifiant, ni date, ni origine.
     assert model["egress"]["rules"] == [{"protocol": "tcp", "ports": "587", "destination": "203.0.113.0/24",
                                          "label": "relais SMTP"}]

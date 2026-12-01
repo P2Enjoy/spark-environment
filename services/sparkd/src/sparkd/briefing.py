@@ -1,5 +1,7 @@
 """Le briefing lisible par un agent dans un Spark.
 
+@spec docs/BACKLOG.md#SPK-194 · docs/DAT.md §78.7, §78.10 (la section « Sortie » nomme
+      `/etc/spark/firewall` et sa proposition ; le canal `.?` porte la grammaire des sorties)
 @spec docs/BACKLOG.md#SPK-193 · docs/DAT.md §78.10 (la section « Sortie » : ce qui
       est ouvert, filtré ou non ; un refus immédiat vient du plan de contrôle, une
       connexion qui expire vient de l'hébergeur), §44.2 quinquies (révisé) — pour
@@ -422,6 +424,9 @@ def modele(spark: dict[str, Any], *, forge_public_address: str,
         # SPK-193 · §78.10 : la sortie de ce Spark — des DÉFINITIONS (ce qui est ouvert), régénérées après chaque
         # geste de sortie. `None` : le registre ne l'a pas dit, et le texte ne prétend rien.
         "egress": ({"filtered": bool(egress["filtered"]), "default": egress["default"],
+                    # SPK-194 · §78.7 : le fichier qui dit ce qui est ouvert, et sa proposition.
+                    "file": suggestions_service.FICHIER_SORTIE,
+                    "proposals": suggestions_service.FICHIER_SORTIE + suggestions_service.SUFFIXE,
                     "socle": [_regle_lue(r) for r in egress["socle"]],
                     "rules": [_regle_lue(r) for r in egress["rules"]]} if egress else None),
         "snapshots": {
@@ -593,8 +598,9 @@ def _lignes_sortie(model: dict[str, Any], niveau: str = "##") -> list[str]:
                "Le DNS et le DHCP de la Forge, et les réponses aux connexions qui ENTRENT (routes, ports publiés), ne "
                "sont pas concernés. Une connexion qui **expire** au lieu d'être refusée est fermée par l'**hébergeur**, "
                "pas par le plan de contrôle : c'est à lui qu'il faut la demander.",
-               "Une ouverture se demande au propriétaire du Spark : elle se pose dans la facette « Sortie » de la "
-               "console."]
+               f"Ce qui est ouvert se lit à jour dans `{sortie['file']}`. **Une ouverture se PROPOSE** dans "
+               f"`{sortie['proposals']}` — une ligne `tcp 587`, avec juste au-dessus une ligne `#` qui dit à quoi "
+               "elle sert : le propriétaire décide, rien ne s'ouvre avant."]
     return lignes
 
 
@@ -699,6 +705,8 @@ def _lignes_canal(model: dict[str, Any],
         effet = ("ajoute ou remplace"
                  if paire["nature"] == suggestions_service.ENTREES
                  else "remplace en entier")
+        if paire["kind"] == "firewall":
+            effet = "ajoute, ne retire jamais"
         lignes.append(f"- `{paire['reel']}{suggestions_service.SUFFIXE}` — "
                       f"{paire['titre']} ; {effet}.")
     lignes.extend([
@@ -706,8 +714,9 @@ def _lignes_canal(model: dict[str, Any],
         "Grammaire : `NOM=valeur` pour les deux `.env`, "
         "`<domaine> <port écouté ici> [tls|clair]` pour les routes, "
         "`<nom> <type> <cadence> <seuil> <attendu> <cible…>` pour les sondes de "
-        "santé, du texte libre pour les trois notes. Chaque fichier porte son "
-        "en-tête, qui le redit.",
+        "santé, `<tcp|udp> <ports> [<destination>]` ou `icmp [<destination>]` "
+        "pour les sorties, du texte libre pour les trois notes. Chaque fichier "
+        "porte son en-tête, qui le redit.",
         "",
         # SPK-112 · §55.3.1 : un agent a lu « servez en clair » comme une valeur
         # de la grammaire, et proposé `clair` pour un site public.
