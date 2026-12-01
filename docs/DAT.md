@@ -19604,8 +19604,11 @@ même système des `.?` pour les suggérer ». Il croyait la sortie déjà born�
 4. **Le déploiement ne doit rien interrompre** (second message du même jour) : « code-le, et une fois déployé tu peux
    suggérer les egress pour chaque Spark et Forge afin de ne pas disrupter les fonctionnements actuels ». Le §78.11
    en tire la séquence : un Spark existant reste **non filtré**, visiblement, jusqu'au geste de son propriétaire.
-5. **Rien n'est fait sur une Forge** (la production comme la Forge de validation) **avant la fin des scans de sécurité
-   menés par deux autres sessions**. La machine du banc, locale et jetable, n'en est pas une.
+5. **Les scans de sécurité des Forges d'abord.** Le responsable avait demandé de ne rien faire sur une Forge avant la
+   fin des scans menés par deux autres sessions. **Levé le 2026-12-01** : « everything is clean ». Sur spark-experiment,
+   ClamAV n'a trouvé aucun fichier infecté sur 376 452, debsums est propre, et chkrootkit ne rend que des faux positifs
+   vérifiés ; le responsable confirme que spark-010 est propre aussi. Le déploiement reste une opération du
+   `docs/PROD_MIGRATIONS.md` (OP-63).
 
 ### 78.4 La règle
 

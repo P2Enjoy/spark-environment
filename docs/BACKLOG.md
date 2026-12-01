@@ -11203,7 +11203,8 @@ publiés et les liens privés. Ce lot reprend `docs/EXPLORATION_EGRESS.md`.
 **Confirmé le même jour** : les décisions du DAT §78.13, et « code-le, et une fois déployé tu peux suggérer les egress
 pour chaque Spark et Forge afin de ne pas disrupter les fonctionnements actuels ». D'où l'état « sortie filtrée »
 (§78.5 bis) : un Spark existant reste non filtré jusqu'au geste de son propriétaire, et le relevé propose (SPK-197).
-**Rien n'est fait sur une Forge avant la fin des scans de sécurité de deux autres sessions** (§78.3, arbitrage 5).
+Les scans de sécurité des Forges, qui conditionnaient tout geste sur une Forge (§78.3, arbitrage 5), sont terminés et
+propres : le responsable l'a confirmé le 2026-12-01.
 
 Ordre : SPK-193, SPK-194, SPK-195, puis SPK-197 pour le déploiement. SPK-196 vient ensuite.
 
@@ -11230,7 +11231,7 @@ Ordre : SPK-193, SPK-194, SPK-195, puis SPK-197 pour le déploiement. SPK-196 vi
   réel** (machine du banc, roue construite depuis `efcc62a`, `spk193-produit`, vert) : un Spark créé par l'API naît
   filtré et sa cellule porte le socle et son ACL ; 443 sort ; `tcp/18587` est refusé en 1019 ms ; une règle posée par
   l'API l'ouvre, la retirer le referme ; `NET-SORTIE` est vert au préflight de la Forge ; supprimer le Spark retire son
-  ACL et garde le socle. **Ce qui reste** : le déploiement (OP-63, après la fin des scans de sécurité, arbitrage 5) ;
+  ACL et garde le socle. **Ce qui reste** : le déploiement (OP-63) ;
   le geste « Filtrer la sortie » sur Incus réel (un Spark non filtré n'existe que sur une Forge migrée : il sera joué au
   déploiement) ; le parcours à la souris avec la facette (SPK-195). Le briefing nommera `firewall.?` avec SPK-194.
 
@@ -11280,8 +11281,7 @@ Ordre : SPK-193, SPK-194, SPK-195, puis SPK-197 pour le déploiement. SPK-196 vi
   ses conteneurs (DAT §78.11). Piste : le paquet `conntrack`, posé par l'installation, en mode d'événements.
 - DoD : tests unitaires de l'agrégation ; sur la machine du banc, une sortie `tcp/587` d'une cellule non filtrée
   apparaît dans son `firewall.?`, s'accepte à la console, et le Spark filtré garde cette sortie.
-- **Jouée sur les Forges réelles après le déploiement, et seulement après la fin des scans de sécurité des deux
-  autres sessions.**
+- **Jouée sur les Forges réelles après le déploiement.**
 
 ### [ ] SPK-196 · Modifier le socle de sortie de la Forge depuis la console
 

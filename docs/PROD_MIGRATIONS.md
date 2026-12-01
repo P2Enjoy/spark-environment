@@ -151,7 +151,7 @@ Risques       : la durée réelle d'une analyse complète sur la Forge de produc
 ### OP-63 · La sortie des Sparks : migration 032, ACL d'Incus, relevé avant le filtre (SPK-193)
 
 ```
-État          : EN ATTENTE — à jouer sur instruction du responsable, APRÈS OP-62, et PAS avant la fin des scans de sécurité de deux autres sessions (arbitrage 5 du DAT §78.3).
+État          : EN ATTENTE — à jouer sur instruction du responsable, APRÈS OP-62. (Les scans de sécurité des Forges, préalables, sont terminés et propres : DAT §78.3, arbitrage 5.)
                 Mesurée sur la machine d'épreuve (Incus 7.7 : M1 à M5 du DAT §78.6) ; PAS sur la Forge de production (documentée en Incus 7.4).
 Quoi          : la migration 032 (table `egress_rule`, le socle TCP 22/80/443 + ICMP, colonne `spark.egress_filtered`) ; les ACL réseau d'Incus `spark-socle` et `spark-sortie-<id>` ;
                 `GET /v1/forge/egress`, `GET|POST /v1/sparks/{nom}/egress`, `DELETE /v1/sparks/{nom}/egress/{id}`, `POST …/egress/validate`, `POST …/egress/filter` ;
