@@ -164,6 +164,7 @@ le programme venait de mesurer.
 | `SEC-PORTS` | seuls `22`, `80`, `443` en TCP, et le client DHCP (`68`) en UDP, joignables depuis le réseau |
 | `NET-REMONTEE` | un Spark ne peut pas remonter vers le SSH de sa Forge |
 | `NET-ISOLATION` | chaque Spark est isolé du réseau des autres |
+| `NET-SORTIE` | la sortie de chaque Spark est filtrée par ses ACL — un Spark non filtré est **signalé et nommé**, jamais bloquant : rien ne filtrait la sortie avant SPK-193 (DAT §78.11) |
 | `SSH-X11` | la redirection X11 inutile est désactivée ou signalée sans bloquer |
 | `SSH-COMPTES` | les comptes de rebond et de secours, **s'ils existent**, portent la configuration de leur usage ; tant qu'ils n'existent pas, le contrôle est vert et le dit |
 | `RUN-SPARKD` | `sparkd` survivra à un redémarrage |
