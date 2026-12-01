@@ -169,6 +169,8 @@ Variables     : AUCUNE.
 Effet à connaître : **AU DÉPLOIEMENT, CHAQUE SPARK NE SORT PLUS QUE PAR 22, 80, 443 ET L'ICMP.** Ce qu'il joignait d'autre est
                 refusé en une seconde environ (reject) jusqu'au temps 2 : la coupure est acceptée par le responsable
                 (DAT §78.3, arbitrage 4).
+Ordre         : spark-experiment D'ABORD (décision du responsable, 2026-12-01) : déploiement, rétablissement et vérification
+                de ses Sparks ; spark-010 ensuite.
 Séquence      : 1. déployer (le responsable) ; vérifier NET-SORTIE au préflight ;
                 2. l'agent lit le contenu de chaque Spark et OUVRE les sorties qu'il emploie (SPK-203) ;
                 3. l'agent déclare ces sorties dans le dépôt de chaque projet hébergé (SPK-203) ;

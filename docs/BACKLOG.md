@@ -11302,6 +11302,23 @@ Ordre : SPK-193, SPK-194, SPK-195, SPK-202, puis le déploiement (OP-63) et SPK-
 - DoD : pour chaque Spark, la liste de ce qui a été ouvert et pourquoi, consignée au journal ; dans chaque cellule,
   chaque sortie ouverte vérifiée (une connexion de la pile vers elle aboutit) ; un commit par dépôt de projet.
 
+### [ ] SPK-210 · La console actuelle face à un `sparkd` plus ancien : une requête qui n'arrive jamais
+
+**Demandé par le responsable le 2026-12-01** (« l'investiguer maintenant »), après un constat du banc.
+
+- **Constat** (`spk195-sortie`, 2026-12-01) : la console de l'arbre de travail, branchée sur une Forge dont le `sparkd`
+  date de `099528b` (avant la migration 032), ne crée pas de Spark (« Création… » sans fin) et n'ouvre pas sa fenêtre.
+  Le journal de `sparkd` ne montre **aucune** des requêtes de ces gestes : seuls passent les relevés de santé et la liste.
+  La même console, branchée sur un `sparkd` à jour, fonctionne.
+- **À établir d'abord** : où la requête s'arrête (le relais de l'hôte console, la signature des gestes, une lecture
+  préalable qui ne revient pas), par une preuve rouge qui reproduit l'arrêt sans machine si possible.
+- **Ce que l'unité doit garantir** (`docs/DESIGN_SYSTEM.md` §1.3, §6.13) : face à un `sparkd` plus ancien, un geste
+  **aboutit**, ou **échoue en le disant** — jamais une attente sans fin. La coquille dit déjà quand le code d'une Forge
+  est périmé (SPK-DS-11) ; un geste ne doit pas rester suspendu derrière.
+- Spécification : à écrire au DAT avant le code, une fois la cause établie.
+- DoD : preuve rouge puis verte ; sur la machine du banc, la console actuelle face au `sparkd` d'avant crée un Spark ou
+  dit pourquoi elle ne le peut pas.
+
 ### [ ] SPK-197 · Le relevé des sorties en cours, proposé dans `firewall.?`
 
 **Abandonnée le 2026-12-01** : remplacée par la lecture du contenu de chaque Spark (SPK-203, arbitrage 4 du DAT §78.3).

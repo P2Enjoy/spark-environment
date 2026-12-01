@@ -16782,3 +16782,5 @@ garde la date de la base signalée.
 - **La preuve de la liste fermée des alertes a rougi** (`test_sauvegarde_alertes`), comme elle le doit : je venais
   d'ouvrir la liste. Elle est mise à jour, et le DAT §47.2 nomme maintenant toutes les exceptions du runtime en un
   seul endroit. C'est la session du lot 10 qui l'a vue la première.
+
+**Lot 10, trois réponses du responsable (2026-12-01).** (1) Lot 12 : une sortie restreinte après une alerte ne se lève pas sur un Spark protégé (`423`, la protection se lève d'abord). Consigné par la session du lot 12 au DAT §80.12. (2) Le déploiement d'OP-63 commence par **spark-experiment** : déploiement, rétablissement des sorties et vérification de ses Sparks, puis spark-010. (3) L'incompatibilité constatée sur le banc entre la console actuelle et un `sparkd` plus ancien s'investigue maintenant : SPK-210, au backlog, avec ce qui est établi et ce qui ne l'est pas.
