@@ -11263,7 +11263,7 @@ Ordre : SPK-193, SPK-194, SPK-195, SPK-202, puis le déploiement (OP-63) et SPK-
   ligne par ligne, verdict du serveur par `egress/validate`), qui vit dans la facette « Sortie » (SPK-195) ; puis
   l'épreuve du banc (une ligne écrite dans la cellule, acceptée à la console, ouvre la sortie).
 
-### [ ] SPK-195 · La facette « Sortie » de la fenêtre d'un Spark
+### [~] SPK-195 · La facette « Sortie » de la fenêtre d'un Spark
 
 - Spécification : `docs/DAT.md` **§78.9** · `docs/DESIGN_SYSTEM.md`, lu en entier avant l'écran et complété · manuel
   du Spark.
@@ -11273,6 +11273,18 @@ Ordre : SPK-193, SPK-194, SPK-195, SPK-202, puis le déploiement (OP-63) et SPK-
 - DoD : E2E depuis l'accueil, à la souris et au clavier (ajouter, voir dans `/etc/spark/firewall`, retirer ; accepter
   une proposition) ; états vide, erreur et refus ; captures observées ; manuel à jour ; seed qui montre un Spark avec
   une règle propre et une proposition en attente.
+- **État au 2026-12-01, PASSATION (la session qui l'a écrite est close) : codée, NON committée, NON vérifiée à
+  l'écran.** Le code est dans l'arbre de travail : `apps/webui/src/components/sortie-view.js`, `sortie-import.js` et
+  leurs tests (`sortie-view.test.js`, `sortie-import.test.js`, `spark-suggestions-sortie.test.js`) ; les hunks
+  « Sortie » de `app.js` (état `sortie`, lecture `/egress`, `validerPropositionSortie`, `brancherSortie`, `onFermer`),
+  `spark-detail.js`, `spark-suggestions.js` (nature `firewall`), `forge-images.js` (`['sortie', 'Sortie']`),
+  `forge-propositions.js` ; `docs/DESIGN_SYSTEM_APP.md` SPK-DS-60 ; `docs/manuel/M16-sortie.md`, M11 et le sommaire ;
+  l'épreuve `e2e/forge-vm/epreuves/spk195-sortie.mjs`. Suite console verte (2168 + 35 preuves nouvelles). **Bloquant,
+  non élucidé** : sur la machine du banc, la console de l'arbre de travail **n'ouvre pas la fenêtre d'un Spark** (le
+  clic sur la liste n'aboutit pas à `.entete-entite` en 20 s), **y compris face à un `sparkd` à jour** — ce n'est donc
+  pas seulement l'incompatibilité de SPK-210. **Première chose à faire** : rejouer `spk195-sortie` avec les hunks
+  SPK-195 d'`app.js` retirés, pour savoir si la cause est dans ce code (une exception au rendu de la fenêtre, par
+  exemple) ou ailleurs ; regarder la console du navigateur (`page.on('console')`).
 
 ### [ ] SPK-202 · Le parc existant filtré au déploiement : la migration 033 et la réconciliation au démarrage
 
@@ -11287,8 +11299,10 @@ Ordre : SPK-193, SPK-194, SPK-195, SPK-202, puis le déploiement (OP-63) et SPK-
 - **État au 2026-12-01 : implémenté, `[~]`.** La migration 033 et `sortie.reconcilier`, appelé à la création de
   l'application après la reprise de l'ingress ; 5 preuves nouvelles (la 032 laisse non filtré, la 033 filtre, son
   retour arrière ne défait rien ; au démarrage une cellule sans filtre le reçoit et c'est journalisé en `runtime`, un
-  Spark non filtré d'une archive ne l'est pas en douce, un échec d'Incus est dit sans empêcher le démarrage). **Reste** :
-  l'épreuve du banc (`spk195-sortie`, qui met une Forge d'avant à jour), puis le déploiement.
+  Spark non filtré d'une archive ne l'est pas en douce, un échec d'Incus est dit sans empêcher le démarrage). **Vérifié
+  sur Incus réel le 2026-12-01** (`spk195-sortie`, machine du banc installée avec le `sparkd` de `099528b`, puis mise à
+  jour par une roue de HEAD) : le Spark qui existait est **filtré sans geste**, sa cellule le porte, sa sortie hors socle
+  est refusée, et `egress.reconcile` est au journal. **Reste** : le déploiement (OP-63).
 
 ### [ ] SPK-203 · Après le déploiement : rétablir la sortie de chaque Spark depuis son contenu, et la déclarer dans le dépôt de son projet
 
