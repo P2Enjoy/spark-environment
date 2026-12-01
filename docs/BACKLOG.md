@@ -11191,6 +11191,62 @@ puis le retrait de l'option — il reste `s1 s2`, avec les données d'avant la r
 
 ---
 
+## Lot 10 — Ce qui sort d'un Spark
+
+**Demandé par le responsable le 2026-12-01** : « tout ce que je veux c'est maîtriser ce qui sort et qui rentre des
+Sparks, avec le même système des `.?` pour les suggérer ». Il a donné la **priorité** à ce lot. Contrat :
+`docs/DAT.md` **§78**, écrit et committé avant le code. Trois arbitrages du responsable, le même jour (§78.3) : un
+socle de sortie TCP 22, 80, 443 et ICMP pour tous les Sparks, y compris ceux qui existent déjà ; un Spark peut ouvrir
+au-delà (union) ; **aucun filtre d'entrée par Spark**, car l'entrée se fait déjà uniquement par les routes, les ports
+publiés et les liens privés. Ce lot reprend `docs/EXPLORATION_EGRESS.md`.
+
+Ordre : SPK-193, puis SPK-194 et SPK-195. SPK-196 vient ensuite.
+
+### [ ] SPK-193 · Le registre des sorties et son application par les ACL d'Incus
+
+- Spécification : `docs/DAT.md` **§78.2 à §78.6**, §78.8, §78.10, §78.11 · `docs/SCHEMA.md` (table `egress_rule`, à
+  écrire avec la migration).
+- Dépend de : SPK-109 (isolation), SPK-111 (ports publiés en `nat=true`).
+- Portée : la table et sa migration, le socle posé par la migration ; le rendu de l'ACL du socle et de l'ACL de chaque
+  Spark, régénérées en entier ; les clés de l'`eth0` (`security.acls`, défauts `reject` en sortie et `allow` en
+  entrée, `ipv4_filtering`, `mac_filtering`) ; la suppression de l'ACL avec le Spark ; l'API du §78.8 hors
+  propositions ; le contrôle de préflight ; l'opération de `docs/PROD_MIGRATIONS.md` avec son relevé `conntrack` ; le
+  §44.2 quinquies réécrit et le briefing.
+- **Premier livrable : les mesures M1 à M5 sur la machine du banc**, avant tout code d'application. Si M1, M2 ou M3
+  échoue, on s'arrête et on demande l'arbitrage du §78.6.
+- DoD : preuves unitaires du rendu ; API contre le vrai registre (audit, `423` par requête directe, `404`) ; M1 à M5
+  rejouées par une épreuve de la machine ; le briefing nomme `firewall.?`, prouvé par un test.
+
+### [ ] SPK-194 · La paire `firewall` / `firewall.?` : l'agent propose une ouverture
+
+- Spécification : `docs/DAT.md` **§78.7**, §78.8 · §55 (le fichier `.?`), §55.3.3 (l'étiquette), §75.9 (toutes les
+  lignes validées avant la première pose).
+- Dépend de : SPK-193, SPK-105.
+- Portée : la huitième paire ; la grammaire lue par la console ; la validation côté serveur ; l'en-tête qui apprend la
+  grammaire à l'agent ; le fichier réel régénéré (socle en commentaire, puis les règles du Spark) ; le dossier et le
+  brief.
+- DoD : tests unitaires de la grammaire (chaque refus nommé, « déjà ouverte ») ; API (une proposition ne pose rien, ne
+  retire rien, un refus ne vide pas le fichier) ; sur la machine du banc, une ligne écrite par la cellule dans
+  `firewall.?`, acceptée à la console, ouvre réellement la sortie.
+
+### [ ] SPK-195 · La facette « Sortie » de la fenêtre d'un Spark
+
+- Spécification : `docs/DAT.md` **§78.9** · `docs/DESIGN_SYSTEM.md`, lu en entier avant l'écran et complété · manuel
+  du Spark.
+- Dépend de : SPK-193, SPK-194.
+- Portée : le socle en lecture seule, les règles du Spark (ajout, retrait), la phrase « Tout le reste est refusé », la
+  bannière des propositions et leur comparaison.
+- DoD : E2E depuis l'accueil, à la souris et au clavier (ajouter, voir dans `/etc/spark/firewall`, retirer ; accepter
+  une proposition) ; états vide, erreur et refus ; captures observées ; manuel à jour ; seed qui montre un Spark avec
+  une règle propre et une proposition en attente.
+
+### [ ] SPK-196 · Modifier le socle de sortie de la Forge depuis la console
+
+- Spécification : `docs/DAT.md` §78.5 (le socle est une donnée du registre), §78.8 (`GET /v1/forge/egress`). **Le
+  geste d'écriture et son écran restent à spécifier** au §78 avant le code.
+- Dépend de : SPK-193.
+- Portée : jusque-là, le socle se lit (API, facette « Sortie ») mais ne se modifie pas.
+
 ## Réservé, non planifié
 
 - **Serveur MCP sur un Spark** : piste étudiée le 2026-09-02 et laissée hors

@@ -1,28 +1,16 @@
 # Exploration — des règles de sortie pour un Spark
 
-**Statut : exploratoire. Non planifié, non retenu pour réalisation.**
-Étudié le 2026-09-14, à la demande du responsable, et consigné **hors backlog**.
+**Statut : repris le 2026-12-01 par le lot 10 du backlog (SPK-193 à SPK-196).**
+Le contrat est `docs/DAT.md` §78. Il fait autorité ; ce document reste la trace de
+l'exploration du 2026-09-14, et des raisons qui l'ont façonnée.
 
-Ce document n'est ni une spécification, ni un contrat. Il conserve une piste
-étudiée le 2026-09-14 et les raisons qui l'ont façonnée, pour que la réflexion ne
-soit pas à refaire si le sujet revient. **Rien n'est implémenté, aucun code du
-dépôt n'y renvoie, et aucune écriture n'a été faite sur la Forge.**
-
-Il ne figure donc pas dans `docs/DAT.md`, qui décrit l'architecture réelle, ni
-dans `docs/SCHEMA.md`, qui décrit le registre réel, ni dans `docs/BACKLOG.md`,
-qui décrit ce qui est à faire.
-
-**Aucun identifiant `SPK-` n'est attribué.** Comme pour
-`docs/EXPLORATION_GPU.md`, une unité future qui reprendrait cette piste prendra
-un identifiant neuf. `docs/EXPLORATION_MCP.md` a dû *rendre* trois numéros déjà
-parus dans un message de commit poussé ; on ne recommence pas.
-
-**Trois questions restent ouvertes** et attendent l'arbitrage du responsable
-(§9) ; la deuxième — couper le latéral Spark → Spark — a été tranchée le
-2026-09-17 et vit dans `docs/EXPLORATION_RESEAU_PRIVE.md`. Le responsable a
-tranché le même jour que les trois autres restent **hors périmètre jusqu'après
-SPK-111** : elles ne bloquent aucune unité du lot 6. Tant qu'elles ne sont pas
-tranchées, ce document ne peut pas devenir une spécification.
+Le responsable a tranché le 2026-12-01 ce que le §9 laissait ouvert (DAT §78.3) :
+un socle de sortie TCP 22, 80, 443 et ICMP pour tous les Sparks ; un Spark peut
+ouvrir au-delà ; aucun filtre d'entrée par Spark. La question 1 du §9 est close
+par la lecture du §2 (« hors de la cellule »), la question 3 par le socle, qui
+laisse passer `apt` et Docker, la question 4 par le DAT §78.12 : adresses et
+ports seulement. Le mécanisme retenu n'est plus la table au produit du §5 mais
+les ACL d'Incus, pour la raison donnée au DAT §78.6.
 
 ---
 
@@ -44,15 +32,10 @@ seule** — `nft list`, `incus network show`, `incus config show`, `incus query
 | La remontée vers la Forge est fermée | `table inet spark_filter`, hook `input`, priorité `filter + 10`, `drop` final (§48) |
 | Aucune cellule n'a d'anti-usurpation | sur `sso-p2enjoy` : `eth0: {ipv4.address: 10.77.0.16, limits.max, network, type}` — pas de `security.ipv4_filtering`, pas de `security.mac_filtering` |
 | Le bridge n'a pas d'IPv6 | `ipv6.address: none` |
+| Un `drop` en `forward` à `filter + 10` survit à l'`accept` d'Incus | mesuré le 2026-09-17 par SPK-109 (DAT §57.2) : 3 échos livrés sans la règle, 0 avec |
 
 **Non mesuré, et il ne faut pas le présenter autrement :**
 
-- **Un `drop` posé en `forward` à `filter + 10` survit-il à l'`accept`
-  d'Incus ?** La sémantique de netfilter dit oui — `accept` termine la chaîne de
-  base, pas le parcours du hook, seul `drop` arrête. Le §48 s'appuie déjà
-  dessus **côté `input`**, mais Incus n'y pose qu'une `policy accept` ; côté
-  `forward`, l'`accept` est **explicite**. Ce n'est pas la même preuve, et elle
-  reste à faire.
 - **L'usurpation d'adresse source depuis une cellule.** Rien ne la contraint,
   c'est structurel et lisible dans la configuration ; qu'elle passe
   effectivement n'a pas été essayé.
@@ -135,9 +118,8 @@ Deux propriétés tombent d'elles-mêmes :
   `drop` déjà tombé. Il n'y a pas de « surcharge » à expliquer, ni de question
   « lequel gagne » — c'est l'ordre des priorités qui répond, et il se lit.
 
-Le montage dépend entièrement du point non mesuré du §0 : si un `drop` à
-`filter + 10` ne survit pas à l'`accept` explicite d'Incus, cet empilement est
-faux et il faut passer par les ACL d'Incus (§5).
+Le `drop` à `filter + 10` survit bien à l'`accept` explicite d'Incus : SPK-109
+l'a mesuré le 2026-09-17 (§0).
 
 ## 5. Table à nous ou ACL d'Incus
 
@@ -234,7 +216,5 @@ visible à l'écran, jamais déduite de la lecture des règles.
 4. **La v1 s'arrête-t-elle à IP/port**, le filtrage par domaine partant en unité
    séparée avec son proxy ?
 
-Et dans tous les cas, avant toute spécification définitive, deux mesures — qui
-demandent d'**écrire** sur la Forge, ce qui n'a pas été fait : un `drop` en
-`forward` à `filter + 10` survit-il à l'`accept` explicite d'Incus, et
-`security.ipv4_filtering=true` ferme-t-il bien l'usurpation d'adresse.
+Les mesures qui restent à faire sont celles du DAT §78.6 (M1 à M5), dont
+l'usurpation d'adresse (M4).

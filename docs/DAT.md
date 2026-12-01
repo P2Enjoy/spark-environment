@@ -19556,3 +19556,239 @@ ces commandes.
 3. **Une sonde du même nom, de n'importe quelle définition, vaut présence** (§77.3).
 4. **Pas de confirmation** avant l'ajout (§77.5), parce qu'il se retire et se lit d'avance.
 5. **`docker` n'est offerte que si Docker est activé** (§77.2).
+
+## 78. Ce qui sort d'un Spark : une liste blanche par Spark, et la paire `firewall` / `firewall.?` : contrat (SPK-193 à SPK-196)
+
+*Contrat écrit le 2026-12-01, avant le code, sur la demande du responsable (§78.1). Les trois arbitrages du §78.3 sont
+du responsable, le même jour. Ce qui est du rédacteur, et à confirmer, est au §78.11.*
+
+### 78.1 La demande
+
+Le responsable, le 2026-12-01 : « tout ce que je veux c'est maîtriser ce qui sort et qui rentre des Sparks, avec le
+même système des `.?` pour les suggérer ». Il croyait la sortie déjà bornée à 22, 80 et 443 par `spark-firewall` et
+`ufw`. Ce n'est pas le cas (§78.2).
+
+### 78.2 Ce qui existe avant cette unité
+
+- **Rien ne filtre la sortie d'un Spark vers Internet** (§44.2 quinquies). La chaîne `fwd.sparkbr0` d'Incus est en
+  `policy accept`, et le NAT (`pstrt.sparkbr0`, `srcnat`) vient après tout filtrage. Relevé du 2026-09-14,
+  `docs/EXPLORATION_EGRESS.md` §0.
+- **`spark-firewall` ne borne pas la sortie** (§48, §56, §57, §58, `pare_feu.py`). Sa table `inet spark_filter` fait
+  trois choses. En `input`, elle limite ce qu'un Spark atteint **sur la Forge elle-même** : DNS, DHCP, Caddy sur 80
+  et 443, ICMP, et rien d'autre (le 22 de la Forge est refusé). En `forward`, elle coupe le trafic entre Sparks et
+  isole les réseaux privés. Les tables `spark_ipopts` rejettent les options IPv4 (§65). Les 80 et 443 de
+  `PORTS_INGRESS` sont l'**entrée de Caddy**, pas une liste de sortie.
+- **`ufw` est écarté** (§48.3) et inactif.
+- **Ce qui entre dans un Spark est déjà, en entier, ce que le produit a déclaré.** Une cellule n'a qu'une adresse
+  privée derrière le NAT. Il n'y a que trois portes : une **route** (§18, Caddy relaie un nom vers un port de la
+  cellule), un **port publié** (§39, un device `proxy` d'Incus) et un **lien privé** (§59). Il n'en existe pas
+  d'autre.
+
+### 78.3 Les arbitrages du responsable (2026-12-01)
+
+1. **Le défaut de sortie, pour tous les Sparks, y compris ceux qui existent déjà : TCP 22, 80 et 443, plus ICMP.**
+   C'est le **socle de la Forge**. Tout le reste est refusé.
+2. **Un Spark peut ouvrir au-delà du socle.** Ce qui s'applique à un Spark est l'**union** du socle et de ses propres
+   règles. Le propriétaire du Spark décide à la console. L'agent dans la cellule ne fait que **proposer**, par
+   `/etc/spark/firewall.?`.
+3. **Aucun filtre d'entrée par Spark.** Le responsable : « normalement la seule entrée possible ce sont les routes et
+   les portes TCP déclarées ». C'est exact (§78.2, dernier point). Un filtre d'entrée par Spark serait un second jeu
+   de règles sur les mêmes déclarations. C'est l'ambiguïté que le §48.3 refuse pour `ufw` : le jour où l'un bloque ce
+   que l'autre autorise, personne ne sait lequel a tranché. L'entrée reste réglée par les routes, les ports publiés
+   et les liens privés, et leurs propositions par `routes.?`.
+
+### 78.4 La règle
+
+Une connexion **ouverte par un Spark** vers une adresse hors de la Forge est acceptée si et seulement si une règle du
+socle ou une règle du Spark la décrit. Sinon, elle est **rejetée** (§78.6).
+
+**Ce que la règle ne touche pas :**
+
+- le DNS et le DHCP de la Forge, Caddy sur la Forge : ce trafic va à la Forge elle-même, par le hook `input`, et
+  reste réglé par `spark_filter` (§48) ;
+- les **réponses** aux connexions qui entrent par une route, un port publié ou un lien privé : elles appartiennent à
+  une connexion établie ;
+- le trafic **entre membres d'un réseau privé** : il est commuté, il ne sort pas (§58) ;
+- le trafic **entre Sparks** sur `sparkbr0` : il est déjà coupé (§57), et aucune règle de sortie ne le rouvre. Une
+  règle qui viserait `10.77.0.0/24` ou un `10.78.<n>.0/24` est refusée avec cette raison (§78.7).
+
+### 78.5 Le modèle
+
+Une table `egress_rule`, décrite à `docs/SCHEMA.md` avec sa migration (SPK-193) :
+
+| Colonne | Sens |
+|---|---|
+| `id` | identifiant stable |
+| `scope` | `forge` (le socle) ou `spark` |
+| `spark_id` | le Spark, `NULL` pour le socle ; supprimé avec le Spark |
+| `protocol` | `tcp`, `udp` ou `icmp` |
+| `ports` | liste et plages, `587` ou `8000-8100` ou `25,465,587` ; `NULL` pour `icmp` |
+| `destination` | un CIDR IPv4 ; `NULL` veut dire « toute adresse » |
+| `label` | une ligne, 120 caractères au plus : à quoi sert la règle |
+| `origin` | `console`, `suggestion` ou `seed` |
+| `created_at` | date de pose |
+
+Le socle est **une donnée du registre**, pas une constante du code : la migration pose les quatre règles du §78.3
+(`tcp 22`, `tcp 80`, `tcp 443`, `icmp`), d'origine `seed`. Il est modifiable par SPK-196.
+
+**L'unicité** : deux règles identiques (portée, Spark, protocole, ports, destination) sont refusées par la base.
+Une proposition qui redit une règle existante n'en crée pas une seconde.
+
+### 78.6 Le mécanisme : les ACL réseau d'Incus
+
+**Retenu : une ACL d'Incus par Spark, plus une ACL du socle, posées par `sparkd` par l'API d'Incus.**
+
+- `spark-socle` : les règles de portée `forge`, en `egress`, action `allow`. Une seule ACL, attachée à toutes les
+  cellules.
+- `spark-<nom Incus>` : les règles du Spark, même forme.
+- Sur l'`eth0` de chaque cellule : `security.acls=spark-socle,spark-<nom>`,
+  `security.acls.default.egress.action=reject`, `security.acls.default.ingress.action=allow`.
+  Nos deux ACL ne portent que des `allow`. Incus combine les règles des ACL attachées, selon sa documentation :
+  le résultat est donc l'**union**, c'est-à-dire l'arbitrage 2 sans une ligne de logique de plus. M1 le vérifie.
+- **`reject`, pas `drop`.** Un agent qui teste une connexion refusée reçoit un refus immédiat, pas une attente de deux
+  minutes qui ressemble à une panne du distant.
+- **`ingress.action=allow`, explicitement** : sans elle, Incus applique son défaut (`reject`, selon sa
+  documentation), et l'entrée par les routes et les ports publiés tomberait (arbitrage 3 : la sortie seule). M3 le
+  vérifie.
+- **On régénère l'ACL d'un Spark en entier, on ne la rapièce pas** (la règle du §39.4).
+- L'ACL d'un Spark est **supprimée** avec lui.
+- **Anti-usurpation** : `security.ipv4_filtering=true` et `security.mac_filtering=true` sur l'`eth0`, au même geste.
+  Sans eux, rien ne garantit qu'une cellule sort sous sa propre adresse (`docs/EXPLORATION_EGRESS.md` §3).
+
+**Pourquoi Incus, et pas une table `nftables` au produit** (la piste de `docs/EXPLORATION_EGRESS.md` §5). Les règles
+changent **à l'exécution**, à chaque geste du propriétaire. Une table au produit obligerait `sparkd` à jouer `nft`
+sur la Forge à chaque geste. Le §39.4 l'écarte déjà : « le plan de contrôle pilote Incus, il ne pilote pas le système
+de la Forge par-dessus ». `spark_filter` est posée une fois, par l'**installation** (§48.2 bis), et reste statique.
+Les règles de sortie, elles, vivent avec le Spark, comme ses devices.
+
+**Ce qui doit être MESURÉ avant tout code d'application**, sur la machine du banc (`make forge-vm`, Incus réel) :
+
+- **M1** : une cellule avec le socle seul joint `https://` et `ssh` vers Internet, et une connexion `tcp/587` est
+  refusée immédiatement. Une règle `tcp 587` ajoutée l'ouvre, et la retirer la referme.
+- **M2** : le DNS et le DHCP de la Forge fonctionnent toujours ; un renouvellement de bail aboutit.
+- **M3** : une route, un port publié (y compris en `nat=true`, §59.3) et un lien privé fonctionnent toujours, dans
+  les deux sens d'une connexion.
+- **M4** : une cellule qui pose une autre adresse sur son `eth0` ne sort plus.
+- **M5** : la table `spark_filter` et les ACL coexistent. L'entrée de la Forge et le latéral restent fermés.
+
+**Si M1, M2 ou M3 échoue**, l'ACL ne convient pas. Le repli est une table `inet spark_sortie` au produit, à
+`filter + 20` en `forward`, au prix du §39.4. **Ce repli exige un nouvel arbitrage du responsable**, consigné ici
+avant le code.
+
+### 78.7 La huitième paire : `/etc/spark/firewall` et `/etc/spark/firewall.?` (SPK-194)
+
+| Fichier réel — posé par le plan de contrôle | Proposition | Ce qu'elle fait à l'acceptation |
+|---|---|---|
+| `/etc/spark/firewall` | `/etc/spark/firewall.?` | **ajoute** des règles de sortie au Spark, ligne par ligne |
+
+La règle du §55 s'applique telle quelle. Le fichier réel est **régénéré** depuis le registre, et l'écrire à la main
+n'a aucun effet durable. Il porte d'abord le socle, en commentaire et marqué comme tel, puis les règles du Spark :
+l'agent voit ce qui est ouvert, et si sa demande a été accordée. **Aucune proposition ne retire** (§55.3). Retirer
+une règle reste un geste du propriétaire.
+
+**Grammaire, une règle par ligne :**
+
+```
+# Relais SMTP du fournisseur de messagerie.
+tcp  587
+# Base de données gérée, une seule adresse.
+tcp  5432       203.0.113.10/32
+udp  51820
+icmp            198.51.100.0/24
+```
+
+- `<tcp|udp> <ports> [<destination>]` ou `icmp [<destination>]` ;
+- `<ports>` : un port, une plage `début-fin` ou une liste séparée par des virgules, de 1 à 65535 ;
+- `<destination>` : un CIDR IPv4. Absente, la règle vaut pour toute adresse ;
+- l'étiquette est un commentaire **juste au-dessus** de la ligne, comme pour les autres paires (§55.3.3), 120
+  caractères au plus.
+
+**Refusé, avec sa raison, ligne par ligne :**
+
+- une syntaxe invalide, un port hors bornes, une plage inversée, un CIDR malformé ;
+- une destination dans `10.77.0.0/24` ou un réseau privé `10.78.<n>.0/24` : le latéral se règle par réseau privé
+  (§58), pas par la sortie ;
+- une destination IPv6 : le bridge n'a pas d'IPv6 (§78.10).
+
+Une ligne qui redit le socle ou une règle existante n'est pas refusée : elle est dite « déjà ouverte » et ne crée
+rien. Comme pour `health.?`, toutes les lignes sont **validées avant que la première soit posée**, et un refus ne
+vide pas le fichier (§75.9). La grammaire est lue par la console, comme celle des autres paires (§55.8).
+
+### 78.8 La surface d'API (SPK-193, SPK-194)
+
+    GET    /v1/forge/egress                    → 200 { "rules": [ … ] }            (le socle)
+    GET    /v1/sparks/{name}/egress            → 200 { "socle": [ … ], "rules": [ … ] }
+    POST   /v1/sparks/{name}/egress            → 201 | 409 | 422 | 423
+    DELETE /v1/sparks/{name}/egress/{id}       → 204 | 404 | 423
+    POST   /v1/sparks/{name}/egress/validate   → 200 (aucune écriture)
+
+- Chaque écriture est **journalisée** à l'audit, et **refusée sur un Spark protégé** (`423`), comme toute écriture
+  sur un Spark.
+- Chaque écriture **régénère l'ACL du Spark** et `/etc/spark/firewall`. Un échec d'Incus est rendu, jamais masqué :
+  le registre et la Forge ne doivent pas diverger en silence.
+- L'acceptation d'une proposition passe par `POST …/suggestions/firewall/apply`, le chemin commun du §55.8.
+- `validate` n'écrit rien : il reste ouvert sur un Spark protégé.
+
+### 78.9 Ce que la console en fait (SPK-195)
+
+Une facette **« Sortie »** dans la fenêtre d'un Spark. Elle montre :
+
+- **le socle de la Forge**, en lecture seule, nommé comme tel ;
+- **les règles du Spark** : protocole, ports, destination (« toute adresse » en clair), étiquette, origine, date ;
+  chacune peut être ajoutée ou retirée ;
+- **une phrase qui dit la règle** : « Tout le reste est refusé » ;
+- la **bannière des propositions** de `firewall.?`, avec la comparaison et les refus ligne par ligne du §55.
+
+Le dessin suit `docs/DESIGN_SYSTEM.md`, qui est lu en entier avant l'écran et complété dans le même changement.
+
+### 78.10 Ce que l'agent doit savoir
+
+Le briefing et le dossier gagnent **une définition**, jamais un état (§44.4) :
+
+- la sortie est fermée par défaut ;
+- le socle de la Forge, et où lire ce qui est ouvert : `/etc/spark/firewall` ;
+- comment demander une ouverture : `/etc/spark/firewall.?`.
+
+**Le §44.2 quinquies devient faux à la livraison de SPK-193**, et il est réécrit dans le même changement. Un port
+sortant refusé peut désormais venir du produit, et le refus immédiat (`reject`) le distingue d'un filtrage de
+l'hébergeur, qui laisse la connexion expirer. Un test prouve que le texte rendu nomme `firewall.?` (CLAUDE.md §17).
+
+### 78.11 Le parc existant, et le déploiement
+
+L'arbitrage 1 vaut **pour les Sparks existants** : au déploiement, tout ce qui sort par un autre port que 22, 80 et
+443 est coupé, jusqu'à ce qu'une règle l'ouvre. Pour que personne ne le découvre par une panne :
+
+- `docs/PROD_MIGRATIONS.md` reçoit une opération qui commence par un **relevé en lecture seule** des connexions
+  sortantes de chaque Spark (`conntrack -L` sur la Forge, avant l'activation). Le propriétaire ouvre ce qui doit
+  l'être **avant** d'attacher les ACL ;
+- le préflight gagne un contrôle : chaque cellule porte bien `spark-socle` et sa propre ACL, avec le défaut
+  `reject` en sortie.
+
+### 78.12 Limites écrites d'avance
+
+- **Le DNS reste un canal de sortie.** Le résolveur de la Forge répond à tout Spark (§48.3). On ne le ferme pas à ce
+  niveau.
+- **Adresses et ports seulement, pas de noms de domaine.** « Autoriser github.com » ne s'écrit pas : `nftables` et
+  les ACL ne connaissent que des adresses, et celles d'un CDN changent. Un filtrage par nom exigerait un proxy sortant
+  sur la Forge, qui serait une unité à part.
+- **Un port ouvert n'est pas un usage borné.** Ouvrir 443 ouvre tout ce qui passe par 443.
+- **IPv6 est absent** du bridge. Le jour où il apparaît, ces règles sont à refaire pour lui.
+- **Aucune protection contre `root` sur la Forge** (§35.1), ni contre l'évasion d'un *system container* (§11).
+
+### 78.13 Décisions du rédacteur, à confirmer par le responsable
+
+1. **Le mécanisme** : les ACL d'Incus plutôt qu'une table au produit (§78.6), sous réserve des mesures M1 à M5.
+2. **`reject` plutôt que `drop`** (§78.6).
+3. **Une destination IPv4 en CIDR, facultative**, et pas de nom de domaine (§78.7, §78.12).
+4. **La facette s'appelle « Sortie »** (§78.9).
+5. **Le relevé `conntrack` avant l'activation** sur une Forge en service (§78.11).
+
+### 78.14 Preuves attendues
+
+Unitaires : la grammaire (chaque refus nommé, listes et plages, étiquette, « déjà ouverte ») ; le rendu de l'ACL comme
+fonction pure du registre ; l'union du socle et du Spark. API contre le **vrai registre** : chaque écriture
+journalisée et réécrivant l'ACL et le fichier ; une proposition **ne pose rien** ; une ligne refusable refuse tout et
+ne vide pas le fichier ; **refus par requête directe** d'un Spark protégé (`423`) ; Spark inconnu `404`. **Sur Incus
+réel** (machine du banc) : M1 à M5. E2E depuis l'accueil, à la souris **et** au clavier : ajouter une règle, la voir
+dans `/etc/spark/firewall`, la retirer ; accepter une proposition écrite dans `firewall.?` par la cellule ; captures
+observées.
