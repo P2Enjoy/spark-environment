@@ -16783,4 +16783,8 @@ garde la date de la base signalée.
   d'ouvrir la liste. Elle est mise à jour, et le DAT §47.2 nomme maintenant toutes les exceptions du runtime en un
   seul endroit. C'est la session du lot 10 qui l'a vue la première.
 
+**Lot 12, les décisions confirmées ; spark-experiment autorisé (2026-12-01).** Le responsable a confirmé les huit
+décisions du §80.12 et tranché la levée d'une restriction sur un Spark protégé : `423`, lever la protection d'abord. Il
+autorise le déploiement d'OP-64 sur `spark-experiment`. L'ordre : SPK-200, puis le lot 12.
+
 **Lot 10, trois réponses du responsable (2026-12-01).** (1) Lot 12 : une sortie restreinte après une alerte ne se lève pas sur un Spark protégé (`423`, la protection se lève d'abord). Consigné par la session du lot 12 au DAT §80.12. (2) Le déploiement d'OP-63 commence par **spark-experiment** : déploiement, rétablissement des sorties et vérification de ses Sparks, puis spark-010. (3) L'incompatibilité constatée sur le banc entre la console actuelle et un `sparkd` plus ancien s'investigue maintenant : SPK-210, au backlog, avec ce qui est établi et ce qui ne l'est pas.

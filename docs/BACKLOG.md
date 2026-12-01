@@ -11480,8 +11480,9 @@ jour (§80.2) :
 - une sortie suspecte d'un Spark donne une alerte et une sortie restreinte au socle ;
 - l'échelle lent, 4 h, 24 h, 7 jours, permanent, sur 30 jours.
 
-**Les décisions du rédacteur (§80.12) restent à confirmer : aucun code avant.** SPK-207 dépend du lot 10 (le filtre de
-sortie).
+**Confirmé le même jour** : les décisions du rédacteur (§80.12), toutes ; la levée d'une restriction sur un Spark
+protégé est refusée (`423`). Ordre décidé par le responsable : SPK-200 d'abord (il ferme le lot 11), puis ce lot.
+SPK-207 dépend du lot 10 (le filtre de sortie).
 
 ### [ ] SPK-204 · Installer et tenir à jour Suricata et CrowdSec
 

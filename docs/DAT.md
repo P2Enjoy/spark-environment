@@ -20215,7 +20215,8 @@ Proposées par le rédacteur et confirmées le même jour, toutes, sans modifica
 ## 80. Détecter les intrusions et y répondre par degrés : Suricata, CrowdSec, journal des flux suspects : contrat (SPK-204 à SPK-209)
 
 *Contrat écrit le 2026-12-01, avant le code. Les arbitrages du responsable sont au §80.2. Les décisions du rédacteur,
-rassemblées au §80.12, restent à confirmer. Aucun code n'est écrit avant cette confirmation.*
+rassemblées au §80.12, ont été confirmées par le responsable le même jour, avec la levée d'une restriction sur un Spark
+protégé tranchée : `423`.*
 
 ### 80.1 La demande
 
@@ -20318,8 +20319,9 @@ Une alerte Suricata dont la **source** est l'adresse privée d'un Spark est attr
 
 **La protection** (`DESIGN_SYSTEM.md` §6.23, appliqué au §78.8). Restreindre **réduit** l'exposition : la restriction
 s'applique donc aussi à un Spark **protégé** — une protection ne bloque jamais un geste qui réduit un risque.
-**Lever** la restriction élargit un accès, ce que la règle « ajouter un accès à un objet protégé se refuse »
-refuserait (`423`). C'est à trancher par le responsable (§80.12, point 6).
+**Lever** la restriction élargit un accès : sur un Spark protégé, la levée est **refusée en `423`**, et l'exploitant
+lève d'abord la protection — deux gestes explicites, comme tout ajout d'accès à un objet protégé. Tranché par le
+responsable le 2026-12-01 (§80.12, point 6).
 
 Ce point dépend du **lot 10** (SPK-193 et suivants) et se code avec lui.
 
@@ -20374,7 +20376,7 @@ Les Sparks dont la sortie est restreinte sont nommés, chacun avec un lien vers 
 - **SPK-208** : l'onglet *Intrusions* de la console.
 - **SPK-209** : l'opt-in de partage, Forge par Forge.
 
-### 80.12 Décisions du rédacteur, à confirmer
+### 80.12 Décisions du rédacteur, confirmées par le responsable (2026-12-01)
 
 1. **Suricata en IDS passif**, jamais en ligne (IPS) : un faux positif ne coupe pas un service.
 2. **Une table nftables au videur de CrowdSec**, séparée de `spark_filter` et des ACL d'Incus.
@@ -20383,9 +20385,8 @@ Les Sparks dont la sortie est restreinte sont nommés, chacun avec un lien vers 
 5. **Le dépôt amont de CrowdSec**, à empreinte vérifiée, plutôt que le paquet d'Ubuntu, plus ancien, qui n'a pas le
    videur nftables.
 6. **Révisée le 2026-12-01, avant toute confirmation** : la première version écartait la restriction d'un Spark
-   protégé, ce qui contredisait le `DESIGN_SYSTEM.md` §6.23. La restriction s'applique donc à un Spark protégé. Reste à
-   trancher par le responsable : **lever** la restriction d'un Spark protégé est-il refusé (`423`, lever la protection
-   d'abord) ou permis, confirmé dans le flux ? Proposition du rédacteur : refusé, comme tout ajout d'accès à un objet
-   protégé.
+   protégé, ce qui contredisait le `DESIGN_SYSTEM.md` §6.23. La restriction s'applique donc à un Spark protégé.
+   **Lever** la restriction d'un Spark protégé est **refusé (`423`)** : on lève la protection d'abord, comme pour tout
+   ajout d'accès à un objet protégé. Tranché par le responsable le 2026-12-01.
 7. **L'adresse de la console est relevée à chaque ouverture de tunnel** et mise en liste blanche.
 8. **L'onglet s'appelle « Intrusions ».**
