@@ -5,6 +5,8 @@
           interrompue, les rapports résumés, les signatures et les minuteurs ;
           `404` hors forme ou inconnu ; aucune écriture, pas même au journal),
           §79.3 (des signatures de plus de 3 jours sont périmées)
+@verifies docs/BACKLOG.md#SPK-199 · docs/DAT.md §79.7 (la console déclare `forge.scan`,
+          type borné aux deux de l'analyseur ; §37.4.6, la porte étroite du journal)
 
 Les rapports lus ici sont écrits par l'analyseur lui-même (`analyse.executer`),
 sur un doublon de machine : ce sont de vrais rapports, pas des fichiers fabriqués
@@ -183,3 +185,17 @@ def test_l_api_refuse_un_identifiant_hors_forme_ou_inconnu_en_404(tmp_path, monk
         assert r.json()["detail"]["error"] == "not_found"
     # Un chemin qui remonte n'atteint même pas la route : le routeur le refuse.
     assert client.get("/v1/forge/analyses/..%2F..%2Fetc%2Fpasswd").status_code == 404
+
+
+def test_la_console_declare_forge_scan_et_rien_d_autre_que_les_deux_types(tmp_path, monkeypatch):
+    client = _client(tmp_path, monkeypatch)
+    corps = {"action": "forge.scan", "result": "ok", "target_type": "forge", "target_id": "forge-vm",
+             "message": "Analyse complète demandée.", "payload": {"scan_type": "complete"}}
+    r = client.post("/v1/audit", json=corps)
+    assert r.status_code == 201, r.text
+    ligne = next(e for e in client.get("/v1/audit").json()["entries"] if e["action"] == "forge.scan")
+    payload = ligne["payload"]
+    assert (json.loads(payload) if isinstance(payload, str) else payload) == {"scan_type": "complete"}
+    for refuse in ("totale", "complete; rm -rf /", 1):
+        r = client.post("/v1/audit", json={**corps, "payload": {"scan_type": refuse}})
+        assert r.status_code == 422, refuse

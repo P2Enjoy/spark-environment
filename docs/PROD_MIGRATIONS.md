@@ -135,7 +135,8 @@ Quoi          : les paquets clamav, clamav-freshclam, chkrootkit, debsums (phase
                 `/var/lib/spark-analyse/rapports/` (DAT §79.4 à §79.6) ; la lecture `GET /v1/forge/analyses` et `GET /v1/forge/analyses/{id}` ;
                 les contrôles de préflight SEC-ANALYSE-OUTILS, SEC-ANALYSE-MINUTEURS, SEC-ANALYSE-SIGNATURES (avertissements).
 Migration     : aucune.
-À redéployer  : sparkd (bloc « Code déployé » ou `python -m sparkd.install`) : il pose et active les deux minuteurs.
+À redéployer  : sparkd (bloc « Code déployé » ou `python -m sparkd.install`) : il pose et active les deux minuteurs, et accepte au journal
+                l'action `forge.scan` de la console (SPK-199). La console, locale, se redémarre sur le poste pour offrir l'onglet « Sécurité ».
                 PUIS rejouer l'amorce (`sudo /opt/spark-amorce.sh`) pour installer les quatre paquets : une mise à jour de sparkd seule ne les installe pas.
                 Sur spark-010 et spark-experiment, les paquets ont déjà été installés à la main le 2026-12-01 ; le rejeu ne change alors que l'activation de clamav-freshclam.
 Variables     : AUCUNE.

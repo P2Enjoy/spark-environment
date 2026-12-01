@@ -11361,7 +11361,7 @@ Ordre interne : SPK-198, puis SPK-199, puis SPK-200 et SPK-201.
     l'éprouve pas ;
   - l'E2E par l'écran passe par l'onglet (SPK-199).
 
-### [ ] SPK-199 · L'onglet « Sécurité » de la Forge, et « Analyser maintenant »
+### [~] SPK-199 · L'onglet « Sécurité » de la Forge, et « Analyser maintenant »
 
 - Spécification : `docs/DAT.md` **§79.7** · `docs/DESIGN_SYSTEM.md` (à lire intégralement avant le code) ·
   `docs/DESIGN_SYSTEM_APP.md` SPK-DS-18 · `docs/manuel/M8-exploiter.md`.
@@ -11369,6 +11369,17 @@ Ordre interne : SPK-198, puis SPK-199, puis SPK-200 et SPK-201.
 - Portée : l'onglet `#/forge/securite` et ses sept états ; `POST /api/forge/analyses` par l'hôte console (`422`,
   `409`, `202`) ; l'audit `forge.scan` signé.
 - DoD : §79.11, E2E depuis l'accueil, captures observées.
+- **Codé le 2026-12-01.**
+  - **Console** : l'onglet `#/forge/securite` (`components/forge-securite.js`), son chargement, le suivi toutes les
+    5 s, l'ouverture d'un rapport de l'historique.
+  - **Hôte** : `POST /api/forge/analyses` (`host/forge-analyses.js`, script fermé par SSH ; `422`, `409`, `502`,
+    `202`).
+  - **sparkd** : `forge.scan` et `scan_type` dans les listes fermées du journal.
+  - **Unitaires** : composant 12, hôte 6, route 6 (par requête directe, sans écran), sparkd 1 ; la liste des
+    onglets de la Forge, figée par sa preuve. Console : 2 193.
+  - Manuel M8 « Analyser la Forge » ; SPK-DS-61.
+- **Reste** : l'épreuve visuelle sur la machine du banc (`e2e/forge-vm/epreuves/spk199-securite.mjs`), et ses
+  captures observées.
 
 ### [ ] SPK-200 · Mettre en quarantaine un fichier détecté, et le restaurer
 

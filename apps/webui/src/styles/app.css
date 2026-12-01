@@ -1747,3 +1747,10 @@ textarea.controle { resize: vertical; }
 .cle-lecture p { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .cle-lecture .technique { overflow-wrap: anywhere; }
 .cle-lecture > .confirmation { margin-top: var(--space-2); }
+
+/* SPK-199 · DAT §79.7 · DESIGN_SYSTEM_APP SPK-DS-61 : l'onglet « Sécurité ». Le rapport
+   ouvert est UNE carte (un sujet) ; ses parties en h3 se séparent par un filet. Un chemin
+   de fichier est un jeton unique et long : il se replie, il ne défile pas (SPK-DS-15). */
+.rapport__partie { margin-top: var(--space-6); padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
+.rapport__partie h3 { margin: 0 0 var(--space-2); }
+.cellule-repliee { overflow-wrap: anywhere; }

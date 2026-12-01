@@ -50,6 +50,9 @@ test('le journal est un onglet de l’FORGE, à côté de Pools et Images', () =
                              '#/forge/propositions',
                              '#/forge/supervision', '#/forge/sla', '#/forge/sante',
                              '#/forge/mises-a-jour',
+                             // SPK-199 · §79.7 : les analyses de sécurité, après les mises à
+                             // jour — elles aussi décrivent le système de la machine.
+                             '#/forge/securite',
                              // SPK-161 : la destination de la sauvegarde externe, entre les alertes
                              // et le journal — elle décrit où partent les disques de la FORGE.
                              '#/forge/alertes', '#/forge/sauvegarde', '#/forge/journal']);

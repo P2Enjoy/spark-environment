@@ -346,6 +346,10 @@ export const ONGLETS_FORGE = [['#/forge', 'Pools'], ['#/forge/images', 'Images']
                              // SPK-171 · §70.5 : ce que le SYSTÈME de la Forge
                              // attend — paquets, redémarrage, version, pools.
                              ['#/forge/mises-a-jour', 'Mises à jour'],
+                             // SPK-199 · §79.7 : ce que les analyses de sécurité de la
+                             // Forge ont trouvé — sur elle et sur les disques de ses
+                             // Sparks. Elle suit les mises à jour : c'est aussi le système.
+                             ['#/forge/securite', 'Sécurité'],
                              // SPK-62 · §47.3.0 bis : un canal d'alerte décrit
                              // la FORGE, et les gestes qu'il rapporte portent
                              // sur n'importe lequel de ses Sparks. Il vient

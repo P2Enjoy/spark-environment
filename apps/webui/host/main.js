@@ -24,6 +24,7 @@ import { TunnelManager, TunnelError, READY } from './tunnel.js';
 import { poserSignataires } from './forge-signataires.js';
 import { Applications, ApplicationRefusee, executerApplication, validerPaquets }
   from './forge-paquets.js';
+import { AnalyseRefusee, MOTIFS_LANCEMENT, lancerAnalyse, validerType } from './forge-analyses.js';
 import { load as loadAnchors, save as saveAnchors, confronter as confronterAncre }
   from './anchor.js';
 import { comparer as comparerBuild, etatDepot, resoudreCommit,
@@ -153,6 +154,35 @@ export function createConsoleHost(options = {}) {
       return false;
     }
   }
+
+  /**
+   * SPK-199 · §79.7 : l'hôte déclare l'analyse qu'il lance en SSH. La demande est
+   * SIGNÉE, comme tout geste de la console (§36.10.8) ; l'issue de l'analyse est
+   * son rapport, que sparkd lit et inscrit lui-même (SPK-201).
+   */
+  async function declarerAnalyse(tunnel, resultat, message, type) {
+    if (!tunnel?.localPort) return false;
+    const corps = { action: 'forge.scan', result: resultat, target_type: 'forge',
+                    target_id: tunnel.server?.name ?? null, message, payload: { scan_type: type } };
+    let signature = {};
+    try {
+      const vu = await signer({ method: 'POST', path: '/v1/audit', actor: tunnel.actorHeader,
+                                body: corps, action: null, ts: new Date().toISOString() }, tunnel);
+      signature = signatureService.entetes(vu);
+    } catch { /* §36.10.8 : ne pas pouvoir signer n'empêche jamais le geste */ }
+    try {
+      const reponse = await fetchFn(`http://127.0.0.1:${tunnel.localPort}/v1/audit`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-spark-actor': tunnel.actorHeader, ...signature },
+        body: JSON.stringify(corps),
+      });
+      return reponse.ok;
+    } catch {
+      return false;
+    }
+  }
+  // SPK-199 · §79.7 : injectable pour éprouver la route sans machine distante.
+  const lancer = options.launchScan ?? lancerAnalyse;
 
   const applications = options.applications ?? new Applications({
     executer: (serveur, paquets) => executerApplication(serveur, paquets,
@@ -1149,6 +1179,48 @@ export function createConsoleHost(options = {}) {
           return { status: erreur.status, body: { error: erreur.code, message: erreur.message } };
         }
         return { status: 502, body: { error: 'apply_failed', message: erreur.message } };
+      }
+    },
+
+    /**
+     * SPK-199 · §79.7 : « Analyser maintenant ». Le type est l'un des deux de
+     * l'analyseur ; une analyse qui tourne déjà, lue À L'INSTANT dans sparkd,
+     * refuse le geste. L'hôte lance l'unité `-console` par SSH, sans attendre
+     * qu'elle finisse : l'onglet suit ensuite le relevé de sparkd.
+     */
+    'POST /api/forge/analyses': async (corps) => {
+      const nom = String(corps?.server ?? '');
+      const serveur = (await load(inventoryPath)).find((c) => c.name === nom);
+      if (!serveur) {
+        return { status: 404, body: { error: 'unknown_server', message: `Aucun serveur « ${nom} ».` } };
+      }
+      if (serveur.kind === 'local') {
+        return { status: 422, body: { error: 'local_server',
+          message: 'Une Forge locale n’a pas de transport SSH : ses analyses se lancent sur la machine.' } };
+      }
+      try {
+        const type = validerType(corps?.type);
+        const tunnel = tunnels.require(nom);
+        const releve = await fetchFn(`http://127.0.0.1:${tunnel.localPort}/v1/forge/analyses`,
+          { headers: { 'x-spark-actor': tunnel.actorHeader } }).then((r) => r.json());
+        if (releve?.en_cours?.etat === 'en_cours') {
+          throw new AnalyseRefusee(409, 'busy', 'Une analyse tourne déjà sur cette Forge : '
+            + 'attendez son rapport.');
+        }
+        const libelle = type === 'complete' ? 'complète' : 'rapide';
+        await declarerAnalyse(tunnel, 'ok', `Analyse ${libelle} demandée.`, type);
+        const issue = await lancer(serveur, type);
+        if (!issue.lancee) {
+          await declarerAnalyse(tunnel, 'error', `Analyse ${libelle} non lancée (${issue.motif}).`, type);
+          return { status: 502, body: { error: 'scan_not_started', motif: issue.motif,
+            message: MOTIFS_LANCEMENT[issue.motif] ?? MOTIFS_LANCEMENT.transport, sortie: issue.sortie } };
+        }
+        return { status: 202, body: { server: nom, type } };
+      } catch (erreur) {
+        if (erreur instanceof AnalyseRefusee) {
+          return { status: erreur.status, body: { error: erreur.code, message: erreur.message } };
+        }
+        return { status: 502, body: { error: 'scan_failed', message: erreur.message } };
       }
     },
 

@@ -68,6 +68,7 @@ from . import isolation as isolation_service
 from . import sortie as sortie_service
 from . import systeme as systeme_service
 from . import analyses as analyses_service
+from .analyse import TYPES as analyse_types
 from . import reseaux as reseaux_service
 from . import projets as projets_service
 from . import environnement as env_service
@@ -2558,7 +2559,12 @@ def create_app(config: Config) -> FastAPI:
                            #: SPK-181 · §73.2 : l'hôte console applique des
                            #: paquets par SSH ; sparkd, durci, ne le peut pas. Il
                            #: déclare la demande (signée) puis l'issue.
-                           "system.upgrade")
+                           "system.upgrade",
+                           #: SPK-199 · §79.7 : l'hôte console démarre une
+                           #: analyse de sécurité par SSH ; ni sparkd (durci) ni
+                           #: le navigateur ne lancent l'unité. Il déclare la
+                           #: demande, signée ; l'issue est le rapport lui-même.
+                           "forge.scan")
 
     #: Clés admises dans la charge. Un champ libre deviendrait le dépôt de
     #: secrets en clair que le §37.5 interdit précisément.
@@ -2576,7 +2582,10 @@ def create_app(config: Config) -> FastAPI:
                         "repository", "fingerprint", "access",
                         #: SPK-181 : les noms des paquets, séparés par des
                         #: espaces, bornés plus bas comme le dépôt.
-                        "packages")
+                        "packages",
+                        #: SPK-199 : le type d'une analyse de sécurité, borné
+                        #: plus bas aux deux types de l'analyseur.
+                        "scan_type")
 
     #: Formes admises des trois valeurs de SPK-178 (§71.5). Le dépôt est celui que
     #: la console a déjà validé ; la borne est refaite ici parce que la console
@@ -2641,7 +2650,8 @@ def create_app(config: Config) -> FastAPI:
                 ("fingerprint", lambda v: isinstance(v, str) and FORME_EMPREINTE.match(v)),
                 ("access", lambda v: v in ACCES_DECLARABLES),
                 ("packages", lambda v: isinstance(v, str) and len(v) <= 8000
-                 and FORME_PAQUETS.match(v))):
+                 and FORME_PAQUETS.match(v)),
+                ("scan_type", lambda v: v in analyse_types)):
             if cle in brut and not valable(brut[cle]):
                 raise HTTPException(status_code=422, detail={
                     "error": "payload_refused",

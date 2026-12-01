@@ -71,6 +71,7 @@ import { brancherModale } from './components/modale.js';
 import { renderSupervisionForge, SUPERVISION_VIDE }
   from './components/supervision.js';
 import { renderMisesAJour, SYSTEME_VIDE } from './components/forge-systeme.js';
+import { renderSecurite, SECURITE_VIDE } from './components/forge-securite.js';
 import { SURVEILLANCE_VIDE, renderSlaForge, renderSanteForge, lectureTranche, trancheSousLePointeur }
   from './components/forge-surveillance.js';
 import { tunnelContextOf, tunnelFailureMessage, signatureMotifOf, formatBytes }
@@ -102,6 +103,9 @@ const etat = { status: 'loading', sparks: [], usage: {}, error: null, forgeListe
                // SPK-171 · §70.5 : les mises à jour du système, relevées à la
                // demande et en lecture seule.
                systeme: { ...SYSTEME_VIDE },
+               // SPK-199 · §79.7 : les analyses de sécurité, lues à l'ouverture et au
+               // bouton ; suivies toutes les 5 s tant qu'une analyse tourne.
+               securite: { ...SECURITE_VIDE },
                // SPK-188 · §76 : le SLA et la santé de TOUS les Sparks, lus à
                // l'ouverture et au bouton, jamais en tâche de fond (§76.4).
                surveillance: { sla: { ...SURVEILLANCE_VIDE }, sante: { ...SURVEILLANCE_VIDE } },
@@ -243,7 +247,8 @@ function marquerNavigation() {
   const courant = etat.route === 'serveurs' ? '#/serveurs'
     : etat.route === 'manuel' ? '#/manuel'
     : ['forge', 'images', 'environnement', 'journal', 'forgedns',
-       'supervision', 'misesajour', 'alertes', 'sauvegarde', 'propositions', 'forgesla', 'forgesante'].includes(etat.route)
+       'supervision', 'misesajour', 'securite', 'alertes', 'sauvegarde', 'propositions', 'forgesla',
+       'forgesante'].includes(etat.route)
       ? '#/forge' : '#/sparks';
   for (const lien of racine.querySelectorAll('nav a')) {
     if (lien.getAttribute('href') === courant) lien.setAttribute('aria-current', 'page');
@@ -386,6 +391,8 @@ function peindre() {
         + renderSupervisionForge(etat.supervision)
       : etat.route === 'misesajour'
       ? renderOngletsForge('#/forge/mises-a-jour') + renderMisesAJour(etat.systeme)
+      : etat.route === 'securite'
+      ? renderOngletsForge('#/forge/securite') + renderSecurite(etat.securite)
       : etat.route === 'forgesla'
       ? renderOngletsForge('#/forge/sla') + renderSlaForge(etat.surveillance.sla)
       : etat.route === 'forgesante'
@@ -492,6 +499,7 @@ function brancher() {
   racine.querySelector('[data-action="relire-systeme"]')
     ?.addEventListener('click', () => chargerSysteme({ focus: true }));
   if (etat.route === 'misesajour') brancherMisesAJour();
+  if (etat.route === 'securite') brancherSecurite();
   // SPK-188 · §76.4 : relire ne change rien sur la Forge — pas de confirmation.
   for (const bouton of racine.querySelectorAll('[data-surveillance-relire]')) {
     bouton.addEventListener('click', () => chargerSurveillance(bouton.dataset.surveillanceRelire, { focus: true }));
@@ -5945,6 +5953,120 @@ function brancherMisesAJour() {
   racine.querySelector('[data-action="maj-confirmer"]')?.addEventListener('click', appliquerMisesAJour);
 }
 
+/**
+ * L'onglet « Sécurité » de la Forge (SPK-199).
+ *
+ * @spec docs/BACKLOG.md#SPK-199 · docs/DAT.md §79.6 (ce que sparkd lit), §79.7
+ *       (« Analyser maintenant » par l'hôte console ; le suivi toutes les 5 s) ·
+ *       docs/DESIGN_SYSTEM.md §1.3 (l'état relu), §6.13 (pendant une relecture,
+ *       l'ancien relevé n'est pas montré comme actuel), §14.3 (le focus suit le
+ *       geste) · docs/DESIGN_SYSTEM_APP.md SPK-DS-61
+ */
+let minuterieSecurite = null;
+
+async function lireRapport(identifiant) {
+  const ui = etat.securite;
+  ui.rapportId = identifiant;
+  ui.rapport = null;
+  ui.rapportErreur = null;
+  try {
+    const rapport = await api(`/v1/forge/analyses/${encodeURIComponent(identifiant)}`);
+    if (etat.securite === ui && ui.rapportId === identifiant) ui.rapport = rapport;
+  } catch (erreur) {
+    if (etat.securite === ui && ui.rapportId === identifiant) ui.rapportErreur = erreur.message;
+  }
+}
+
+async function chargerSecurite({ focus = null, garder = {} } = {}) {
+  etat.route = 'securite';
+  clearTimeout(minuterieSecurite);
+  const ouvert = garder.rapportId ?? null;
+  etat.securite = { ...SECURITE_VIDE, status: 'loading', ...garder };
+  peindre();
+  try {
+    const donnees = await api('/v1/forge/analyses');
+    const ui = etat.securite;
+    Object.assign(ui, { status: 'pret', donnees, luA: new Date().toISOString() });
+    const voulu = ouvert && (donnees.rapports ?? []).some((r) => r.id === ouvert) ? ouvert : donnees.dernier?.id;
+    peindre();
+    if (voulu) await lireRapport(voulu);
+    if (donnees.en_cours?.etat === 'en_cours') suivreSecurite();
+  } catch (erreur) {
+    etat.securite = { ...SECURITE_VIDE, status: 'erreur', error: erreur.message };
+  }
+  if (etat.route !== 'securite') return;
+  peindre();
+  if (focus) racine.querySelector(focus)?.focus();
+}
+
+/**
+ * §79.7 : tant qu'une analyse tourne, l'onglet relit toutes les 5 s ; à sa fin, le
+ * nouveau rapport s'ouvre. `attente` : juste après un lancement, l'unité n'a pas
+ * forcément déjà écrit son état ; on relit encore quelques fois avant de conclure
+ * qu'aucune analyse ne tourne.
+ */
+function suivreSecurite(attente = 0) {
+  clearTimeout(minuterieSecurite);
+  minuterieSecurite = setTimeout(async () => {
+    if (etat.route !== 'securite') return;
+    const ui = etat.securite;
+    const donnees = await api('/v1/forge/analyses').catch(() => null);
+    if (!donnees || etat.securite !== ui) return suivreSecurite(attente);
+    const fini = donnees.dernier?.id && donnees.dernier.id !== ui.donnees?.dernier?.id;
+    Object.assign(ui, { donnees, luA: new Date().toISOString() });
+    if (fini) await lireRapport(donnees.dernier.id);
+    peindre();
+    if (donnees.en_cours?.etat === 'en_cours') suivreSecurite();
+    else if (!fini && attente > 0) suivreSecurite(attente - 1);
+  }, 5000);
+}
+
+async function analyserMaintenant(type) {
+  const ui = etat.securite;
+  Object.assign(ui, { envoi: type, refus: null, lancee: null });
+  peindre();
+  try {
+    const reponse = await fetch('/api/forge/analyses', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ server: etat.server, type }) });
+    const corps = await reponse.json().catch(() => ({}));
+    if (!reponse.ok) {
+      ui.refus = { message: corps?.message ?? `HTTP ${reponse.status}`, sortie: corps?.sortie ?? '' };
+    } else {
+      ui.lancee = type;
+      // L'état relu, jamais espéré (§1.3) : l'analyse en cours vient de sparkd.
+      ui.donnees = await api('/v1/forge/analyses').catch(() => ui.donnees);
+      suivreSecurite(6);
+    }
+  } catch (erreur) {
+    ui.refus = { message: erreur.message, sortie: '' };
+  }
+  ui.envoi = null;
+  if (etat.securite !== ui) return;
+  peindre();
+  racine.querySelector(ui.refus ? `[data-action="analyser"][data-type="${type}"]` : '#securite-lancee')?.focus?.();
+}
+
+function brancherSecurite() {
+  racine.querySelector('[data-action="relire-securite"]')?.addEventListener('click',
+    () => chargerSecurite({ focus: '[data-action="relire-securite"]',
+                            garder: { rapportId: etat.securite.rapportId } }));
+  for (const bouton of racine.querySelectorAll('[data-action="analyser"]')) {
+    bouton.addEventListener('click', () => analyserMaintenant(bouton.dataset.type));
+  }
+  for (const bouton of racine.querySelectorAll('[data-action="ouvrir-rapport"]')) {
+    bouton.addEventListener('click', async () => {
+      const identifiant = bouton.dataset.rapport;
+      const lecture = lireRapport(identifiant);
+      peindre();
+      await lecture;
+      if (etat.route !== 'securite') return;
+      peindre();
+      racine.querySelector('#titre-rapport')?.focus();
+    });
+  }
+}
+
 async function chargerAlertes() {
   etat.route = 'alertes';
   etat.alertes = { ...ALERTES_VIDE, status: 'loading' };
@@ -7415,6 +7537,7 @@ function brancherGraphiques() {
 function router() {
   arreterSupervision();
   clearTimeout(minuterieMaj);
+  clearTimeout(minuterieSecurite);   // SPK-199 : le suivi d'une analyse ne survit pas à l'onglet
   arreterSuiviTravaux();      // SPK-165 : le suivi des travaux ne survit pas à l'onglet qui le montre
   // SPK-164 : le message de sortie d'une destruction ne vit que sur la liste où l'on atterrit ; naviguer ailleurs le ferme.
   if (etat.sortie && location.hash !== '#/sparks') etat.sortie = null;
@@ -7425,6 +7548,7 @@ function router() {
   if (location.hash === '#/forge/alertes') return chargerAlertes();
   if (location.hash === '#/forge/sauvegarde') return chargerSauvegarde();
   if (location.hash === '#/forge/mises-a-jour') return chargerSysteme();
+  if (location.hash === '#/forge/securite') return chargerSecurite();
   if (location.hash === '#/forge/sla') return chargerSurveillance('sla');
   if (location.hash === '#/forge/sante') return chargerSurveillance('sante');
   if (location.hash === '#/forge/propositions') return chargerPropositionsForge();

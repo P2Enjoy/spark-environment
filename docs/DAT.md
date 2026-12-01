@@ -20056,8 +20056,9 @@ signatures sont téléchargées par `freshclam`, comme sur une Forge ; la machin
 
 ### 79.7 L'onglet « Sécurité » de la Forge (SPK-199)
 
-Un onglet de plus dans les sections de la Forge, `#/forge/securite`. **Sept états** : chargement, erreur, jamais
-analysée, analyse en cours, propre, détection, échec. Il montre :
+Un onglet de plus dans les sections de la Forge, `#/forge/securite`, après *Mises à jour*. **Sept états** :
+chargement, erreur, jamais analysée, analyse en cours, propre, détection, échec. Une analyse **interrompue** (son état
+survit, personne ne tient le verrou) se dit aussi, sans retenir les gestes. Il montre :
 
 - **l'en-tête** : le dernier rapport (type, date, durée, statut), l'âge des signatures (en rouge au-delà de 3 jours),
   les deux prochaines échéances ;
@@ -20070,12 +20071,21 @@ analysée, analyse en cours, propre, détection, échec. Il montre :
 en SSH, comme l'application des mises à jour (§73.2) : `POST /api/forge/analyses` avec `{"server", "type"}` lance
 `sudo -n systemctl start --no-block spark-analyse@<type>-console.service` (§79.4). Les réponses :
 
-- `422` pour un type hors liste ;
-- `409` si une analyse tourne déjà ;
-- `202` sinon, après quoi l'onglet relit l'état toutes les 5 s.
+- `422` pour un type hors liste, et pour une Forge locale (pas de transport SSH) ;
+- `409` si une analyse tourne déjà, lue **à l'instant** dans sparkd (`en_cours.etat`) ;
+- `502` si la Forge refuse de lancer l'unité (pas de droit d'administration, unité absente) : le motif et la sortie
+  de la Forge sont rendus ;
+- `202` sinon, après quoi l'onglet relit l'état toutes les 5 s, tant que l'analyse tourne, puis ouvre son rapport.
+  Juste après le lancement, il relit encore quelques fois avant de conclure : l'unité n'a pas toujours déjà écrit son
+  état quand le geste rend la main.
+
+Le script est fermé, lu sur stdin par `sh -s` ; son seul argument est le type, qu'il revalide lui-même. L'hôte n'est
+pas la seule porte vers la Forge, et le script ne fait pas confiance à son appelant.
 
 Pas de confirmation : le geste ne détruit rien ; une analyse complète dure longtemps, et l'onglet le dit avant le
-clic. Journal : `forge.scan`, **signé** (§36.10.8).
+clic. Journal : `forge.scan`, **signé** (§36.10.8), avec `scan_type` ; une seconde ligne `error` quand la Forge
+refuse de lancer l'unité. L'action et la clé entrent dans les listes fermées de ce que sparkd accepte d'un appelant
+extérieur (§37.4.6), `scan_type` bornée aux deux types.
 
 ### 79.8 La quarantaine et sa restauration (SPK-200)
 

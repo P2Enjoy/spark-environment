@@ -2462,6 +2462,48 @@ reste dans la modale). Chargement, erreur et vide se disent, seuls, et une erreu
 
 Preuves observées : `e2e/captures/spk166-recuperation-controles.jpg` (et `-mobile`), `-deroule`, `-rapport` (et `-mobile`), `spk166-spark-recupere`, `spk166-autre-forge` (et `-refus-cle`, `-controles`, `-controles-mobile`, `-rapport`), `spk166-cles-de-lecture`.
 
+### SPK-DS-61 · L'onglet « Sécurité » : un état relu, deux gestes qui attendent leur tour, un rapport qui s'ouvre
+
+**Date** : 2026-12-01 · SPK-199 · `docs/DAT.md` §79.7 · `docs/manuel/M8-exploiter.md` ·
+**Règles communes appliquées** : §1.3 (l'état relu, jamais espéré), §1.5, §1.5 bis, §5.4 (une destination de la
+Forge), §6.4, §6.13 (états de vue ; un relevé se date), §6.14, §9.3, §9.7, §9.9 (un geste indisponible dans un état
+connu reste visible et dit pourquoi), §14.3, §14.5, §14.6, §14.7 · SPK-DS-08, SPK-DS-15, SPK-DS-46 (le patron)
+
+**La place.** Un onglet **Sécurité** de la Forge, juste après *Mises à jour* : lui aussi décrit le système de la
+machine. Une carte **Analyses** (l'état et les gestes), puis **le rapport ouvert**, puis **l'Historique**.
+
+**L'état se lit en paires terme / valeur** (§6.4) : *Dernière analyse* (pastille ET mot : « rien à signaler »
+`success`, « détection » `danger`, « analyse en échec » `accent` ; un statut inconnu retombe au neutre, §14.7 ; avec
+la date, la durée, et « lancée depuis la console » le cas échéant), *Signatures de l'antivirus* (la base et son âge,
+« périmées » en `accent` au-delà de 3 jours), *Prochaines analyses* (une échéance par minuteur, « minuteur inactif » ou
+« minuteur absent » en `accent`). Jamais analysée : « jamais analysée » (`neutral`) et « aucun rapport sur cette
+Forge » (§14.5).
+
+**Une analyse en cours est un fait, pas un refus** (SPK-DS-08) : un bloc `.avertissement` en `role="status"` et
+`aria-busy`, daté, qui nomme l'étape. Une analyse **interrompue** (l'unité tuée) se dit aussi, sans retenir les gestes.
+
+**Les deux gestes** — *Analyse rapide*, *Analyse complète* — sont des boutons ordinaires : ils ne détruisent rien,
+donc pas de confirmation (§6.24). Pendant une analyse, ils restent **présents et désactivés** (§9.9), liés par
+`aria-describedby` à la phrase « Une analyse tourne : attendez son rapport. » — l'écran le sait par la lecture de
+sparkd ; le serveur refuse de toute façon (`409`). L'issue suit SPK-DS-08 : « lancée » en `.succes` `role="status"`,
+qui **reçoit le focus** ; un refus en `.refus` `role="alert"`, avec la sortie de la Forge en `refus__sortie`
+(SPK-DS-18), et le focus rendu au bouton. L'onglet relit toutes les 5 s tant qu'une analyse tourne, et ouvre le
+nouveau rapport à sa fin, sans geste.
+
+**Le rapport ouvert est UNE carte** (un sujet : ce rapport), titrée « Rapport de l'analyse … du … » (`h2`, qui
+reçoit le focus quand on en ouvre un), et découpée en trois parties `h3` séparées par un filet
+(`.rapport__partie`) : **Détections** d'abord — une table (outil, cible, chemin, signature ou motif), le chemin
+relatif à la cellule et **replié** (`.cellule-repliee`, SPK-DS-15 : un chemin est un jeton long), « Aucun fichier
+n'a été touché » ; puis **Constats reconnus et informations**, repliés (`details`), chaque reconnu avec sa preuve ;
+puis le **Périmètre** — les Sparks lus (liens vers leur fenêtre), ceux qui ne l'ont pas été avec leur motif, et les
+analyses sautées. Aucune colonne « Quarantaine » tant que le geste n'existe pas (§1.4, SPK-200).
+
+**L'historique** est une table des 30 rapports ; la ligne ouverte porte `aria-current="true"` et le mot « ouvert » ;
+les autres un bouton compact **Ouvrir**, dont le nom accessible nomme le rapport (§10.2).
+
+**Accessibilité.** Tout au clavier ; les états portent leur mot ; les tables défilent dans leur conteneur et le disent
+(§8.1). **Responsive** : à 390 px, aucun défilement horizontal de la page.
+
 ### SPK-DS-E01 · Pas de Tailwind
 
 **Date** : 2026-08-19

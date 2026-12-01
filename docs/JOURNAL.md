@@ -16714,3 +16714,25 @@ l'intervalle : aucune détection sur 376 452 fichiers. Ses 1 401 avertissements 
 très probablement de `/var/lib/incus-lxcfs`, que l'analyse manuelle n'excluait pas et que l'analyseur exclut. ClamAV
 n'imprime pas le chemin de ces avertissements : c'est une explication, pas une preuve. SPK-198 reste `[~]` : la DoD
 demande une analyse par l'unité sur une Forge réelle, qui attend l'instruction du responsable.
+
+**SPK-199, l'onglet « Sécurité » : codé, l'épreuve visuelle en attente du verrou (2026-12-01).** Lecture intégrale
+des deux documents du design system avant d'écrire l'écran. Le modèle est l'onglet *Mises à jour* (SPK-DS-46) : un
+relevé daté et un geste qui passe par l'hôte console, en SSH.
+
+**Ce qui s'est décidé en écrivant :**
+
+- **le rapport ouvert est une seule carte**, ses parties en `h3`. J'avais d'abord posé un titre `h2` entre des cartes,
+  avec une classe qui n'existait pas. La garde des classes (§12.3) l'aurait vu ; la structure est surtout plus juste :
+  une surface, un sujet, ce rapport ;
+- **les gestes restent présents et désactivés pendant une analyse** (§9.9) : l'écran le sait par la lecture de
+  sparkd, et le serveur refuse de toute façon ;
+- **aucune colonne « Quarantaine »** tant que le geste n'existe pas (§1.4).
+
+**Deux défauts trouvés avant tout commit :**
+
+- un `${1:-}` de shell dans un gabarit JavaScript était pris pour une substitution, et le module ne se chargeait pas ;
+- le suivi s'arrêtait au premier relevé si l'unité n'avait pas encore écrit son état. Il relit désormais quelques
+  fois après un lancement.
+
+**Le verrou des épreuves lourdes** est tenu par la session du lot 10 (`spk195-sortie`) : l'épreuve `spk199-securite`
+attend.
