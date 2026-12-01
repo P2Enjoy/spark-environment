@@ -11292,7 +11292,7 @@ Ordre : SPK-193, SPK-194, SPK-195, SPK-202, puis le déploiement (OP-63) et SPK-
   nommée, la sortie acceptée passe réellement dans la cellule) ; captures `spk195-*` observées à 1440 et 390 px ; suite console 2205 verts. Une course de l'épreuve corrigée : le focus de
   l'issue se lit après le rechargement du détail, pas à l'instant où le texte paraît. **Seed fait le 2026-12-01** : `crm-production` porte deux sorties propres (SPK-193), `boutique` une proposition de sorties en attente avec ses trois cas — une ligne nouvelle (`tcp 465`), une déjà ouverte par le socle (`tcp 443`), une refusée (`tcp 80 10.77.0.20`, une adresse du réseau privé de la Forge) ; `verify()` du seed et `test_une_proposition_de_sorties_attend_avec_ses_trois_cas` la constatent (la lire ne la consomme pas). **Reste** : le déploiement (OP-63).
 
-### [ ] SPK-202 · Le parc existant filtré au déploiement : la migration 033 et la réconciliation au démarrage
+### [~] SPK-202 · Le parc existant filtré au déploiement : la migration 033 et la réconciliation au démarrage
 
 - Spécification : `docs/DAT.md` **§78.5 bis**, §78.11 (temps 1) · §78.3, arbitrage 4.
 - Dépend de : SPK-193.
