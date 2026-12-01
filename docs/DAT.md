@@ -20285,9 +20285,30 @@ Une alerte Suricata dont la **source** est l'adresse privée d'un Spark est attr
 3. **La levée** est un geste de l'exploitant, confirmé dans le flux. Elle rétablit les règles propres du Spark et
    l'état filtré ou non filtré d'avant. Elle est journalisée et signée.
 
-Une restriction automatique ne s'applique pas à un Spark **protégé** (§35) : il reçoit l'alerte, pas la coupure. La
-protection est là pour que rien d'automatique ne touche ce Spark, et la restriction en est une. **Ce point dépend du
-lot 10** (SPK-193 et suivants), qui porte le filtre de sortie ; il se coordonne avec lui.
+**Les contraintes relevées par le lot 10** (session de SPK-193, le 2026-12-01), qui fixent le mécanisme :
+
+- **restreindre, c'est détacher l'ACL du Spark**, pas supprimer ses règles : l'`eth0` ne porte plus que `spark-socle`,
+  avec `default.egress.action=reject`. Les règles restent au registre et dans l'ACL du Spark ; lever la restriction,
+  c'est la rattacher. Suspendre ne perd rien ;
+- **l'état vit dans une colonne à part** du Spark (la date de la restriction et la référence de l'alerte), et **non**
+  dans une troisième valeur de `egress_filtered`. Les deux états sont orthogonaux : un Spark non filtré qu'on restreint
+  reçoit le socle et le `reject` comme un filtré, et la levée doit retrouver l'état d'origine ;
+- **une seule fonction calcule les clés de l'`eth0`** (`sortie.cles_eth0`), appelée à la création, au filtre, à la
+  réconciliation du démarrage et à la récupération (§78.15). Elle doit lire l'état restreint. Sans cela, un démarrage
+  ou une réapplication rattacherait l'ACL du Spark et **lèverait la restriction en silence** : c'est le piège
+  principal ;
+- **pendant la restriction**, une sortie acceptée depuis `firewall.?` ou ajoutée depuis la console va dans l'ACL du
+  Spark mais n'agit pas. La facette, `/etc/spark/firewall` (en-tête « SORTIE RESTREINTE ») et la section « Sortie » du
+  briefing le disent, faute de quoi un agent croira sa demande inefficace ;
+- **le contrôle NET-SORTIE du préflight** gagne un troisième cas : aujourd'hui, un `eth0` qui ne porte que le socle
+  se lit « sortie libre ».
+
+**La protection** (`DESIGN_SYSTEM.md` §6.23, appliqué au §78.8). Restreindre **réduit** l'exposition : la restriction
+s'applique donc aussi à un Spark **protégé** — une protection ne bloque jamais un geste qui réduit un risque.
+**Lever** la restriction élargit un accès, ce que la règle « ajouter un accès à un objet protégé se refuse »
+refuserait (`423`). C'est à trancher par le responsable (§80.12, point 6).
+
+Ce point dépend du **lot 10** (SPK-193 et suivants) et se code avec lui.
 
 ### 80.7 Le journal des flux suspects, conservé pour analyse
 
@@ -20348,6 +20369,10 @@ Les Sparks dont la sortie est restreinte sont nommés, chacun avec un lien vers 
 4. **30 jours de rétention** pour les alertes Suricata.
 5. **Le dépôt amont de CrowdSec**, à empreinte vérifiée, plutôt que le paquet d'Ubuntu, plus ancien, qui n'a pas le
    videur nftables.
-6. **Pas de restriction automatique sur un Spark protégé** : il reçoit l'alerte seulement.
+6. **Révisée le 2026-12-01, avant toute confirmation** : la première version écartait la restriction d'un Spark
+   protégé, ce qui contredisait le `DESIGN_SYSTEM.md` §6.23. La restriction s'applique donc à un Spark protégé. Reste à
+   trancher par le responsable : **lever** la restriction d'un Spark protégé est-il refusé (`423`, lever la protection
+   d'abord) ou permis, confirmé dans le flux ? Proposition du rédacteur : refusé, comme tout ajout d'accès à un objet
+   protégé.
 7. **L'adresse de la console est relevée à chaque ouverture de tunnel** et mise en liste blanche.
 8. **L'onglet s'appelle « Intrusions ».**
