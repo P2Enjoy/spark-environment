@@ -16740,3 +16740,27 @@ attend.
 **Lot 10 : le parc existant est filtré au déploiement (2026-12-01, troisième message).** Le responsable a précisé sa demande : « après mon déploiement, tu ajoutes les suggestions egress pour récupérer la connectivité perdue en fonction du contenu de chaque Spark, et tu rétroportes le changement sur chaque sous-dossier projet du parent ». J'avais lu le second message (« ne pas disrupter ») comme une demande de garder le parc non filtré jusqu'au geste du propriétaire. **Ce n'était pas l'intention** : la coupure est acceptée, et le rétablissement revient à l'agent. Deux questions posées, deux réponses. (1) Les Sparks existants sont filtrés d'office, et j'**ouvre** moi-même ce que leur contenu demande, sans attendre d'acceptation. (2) Je déclare leurs sorties dans le dépôt de chaque projet hébergé, puis je committe dans ce dépôt. **Conséquences** : la migration 032 ne se réécrit pas, car un registre qui l'a déjà appliquée refuserait son empreinte ; c'est donc une migration 033 qui filtre le parc, et `sparkd` attache les ACL au démarrage (SPK-202). Le relevé du trafic (SPK-197) est abandonné : il ne verrait pas ce qu'un filtre posé au déploiement refuse déjà, et la lecture du contenu le remplace (SPK-203). **Un constat du banc, sans rapport avec la sortie** : la console courante n'atteint pas le `sparkd` d'avant (`099528b`) pour créer un Spark ni pour ouvrir sa fenêtre ; la requête n'arrive jamais au serveur, seuls les relevés de santé passent. Non investigué ; l'épreuve `spk195-sortie` met donc `sparkd` à jour avant d'ouvrir la console.
 
 **SPK-202, le code (2026-12-01).** Ce qui m'a fait choisir l'endroit : `translate` ne rend l'`eth0` qu'à la création d'une cellule, et la migration ne parle pas à Incus. Le seul moment où chaque cellule existante peut recevoir son filtre sans geste est donc le **démarrage** de `sparkd`, à côté de la reprise de l'ingress, qui suit la même logique (§51.5). La passe repose le socle et l'ACL de chaque Spark, ce qui ne coûte rien. Elle n'attache les clés qu'à une cellule **filtrée qui ne les porte pas**, et ne journalise que celles-là : une Forge à jour qui redémarre n'écrit rien. Elle ne filtre jamais en douce un Spark non filtré (une archive d'avant la sortie). Le retour arrière de la 033 ne défait rien : il ne sait pas ce qui était non filtré avant, et remettre `0` couperait au registre un filtre que les cellules portent encore. **L'épreuve du banc** a été adaptée : après la mise à jour, le Spark qui existait est filtré sans geste et sa sortie hors socle est refusée ; « Filtrer la sortie » n'existe plus sur Incus réel que pour une archive d'avant la sortie, et son rendu est éprouvé par les preuves de la console. **Un défaut de mon épreuve**, trouvé en route : elle servait la roue depuis son propre processus Node, que ses appels SSH synchrones gelaient, et `pip` ne l'obtenait jamais. Elle la sert désormais par un processus à part.
+
+**Lot 12, l'IDS de la Forge : la spécification avant le code (2026-12-01).**
+
+**Demande.** Pendant le lot 11, le responsable a proposé un IDS dans la Forge : un journal des flux suspects, entrants
+et sortants, conservé pour analyse ; une réponse progressive (lent, ban temporaire, ban permanent) ; des outils tenus
+à jour par minuteur et amorcés à l'installation.
+
+**Proposition du rédacteur** :
+
+- Suricata en IDS passif sur `eno1` et `sparkbr0`, où la source d'une sortie est encore l'adresse privée d'un Spark ;
+- CrowdSec pour décider, son bouncer nftables pour appliquer, dans une table à lui ;
+- une liste blanche qui contient au moins le poste de l'exploitant ;
+- le mode IPS en ligne déconseillé : un faux positif couperait un service.
+
+**Arbitrages du responsable** (DAT §80.2) :
+
+- CrowdSec ;
+- le partage communautaire en opt-in Forge par Forge (sa réponse, plus fine que les deux options proposées) ;
+- « alerte + sortie restreinte » pour un Spark suspect, au lieu de l'alerte seule recommandée ;
+- l'échelle proposée.
+
+**Conséquences.** DAT §80, lot 12 (SPK-204 à SPK-209, la plage laissée par la session du lot 10, qui a réservé
+SPK-202 et SPK-203). La sortie restreinte réutilise le filtre du lot 10 et se coordonne avec lui. Huit décisions du
+rédacteur restent à confirmer (§80.12) ; aucun code avant.

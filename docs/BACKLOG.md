@@ -11444,6 +11444,46 @@ Ordre interne : SPK-198, puis SPK-199, puis SPK-200 et SPK-201.
   - la phrase du briefing, et son test.
 - DoD : §79.11, dont l'alerte reçue par un vrai récepteur, puis l'absence de nouvelle alerte au rapport suivant.
 
+## Lot 12 — Détecter les intrusions et y répondre par degrés
+
+**Demandé par le responsable le 2026-12-01** : un IDS dans la Forge, un journal des flux suspects conservé pour
+analyse, une réponse progressive (lent, ban temporaire, ban permanent), tenus à jour par minuteur et amorcés à
+l'installation. Contrat : `docs/DAT.md` **§80**, écrit et committé avant le code. Arbitrages du responsable le même
+jour (§80.2) :
+
+- Suricata pour la détection, CrowdSec pour la réponse ;
+- le partage communautaire en opt-in, Forge par Forge ;
+- une sortie suspecte d'un Spark donne une alerte et une sortie restreinte au socle ;
+- l'échelle lent, 4 h, 24 h, 7 jours, permanent, sur 30 jours.
+
+**Les décisions du rédacteur (§80.12) restent à confirmer : aucun code avant.** SPK-207 dépend du lot 10 (le filtre de
+sortie).
+
+### [ ] SPK-204 · Installer et tenir à jour Suricata et CrowdSec
+
+- Spécification : `docs/DAT.md` **§80.8**, §80.3 · §79.3 (le patron de l'installation).
+
+### [ ] SPK-205 · La détection Suricata et le journal des alertes
+
+- Spécification : `docs/DAT.md` **§80.3**, §80.7. Dépend de : SPK-204.
+
+### [ ] SPK-206 · CrowdSec : l'échelle progressive, « lent » et la liste blanche
+
+- Spécification : `docs/DAT.md` **§80.4**, §80.5, §80.7. Dépend de : SPK-204.
+
+### [ ] SPK-207 · La sortie restreinte d'un Spark suspect
+
+- Spécification : `docs/DAT.md` **§80.6** · §78.5, §78.5 bis. Dépend de : SPK-205 et le lot 10 (SPK-193).
+
+### [ ] SPK-208 · L'onglet « Intrusions » de la console
+
+- Spécification : `docs/DAT.md` **§80.9** · `docs/DESIGN_SYSTEM.md` (à lire intégralement avant le code).
+- Dépend de : SPK-205, SPK-206.
+
+### [ ] SPK-209 · L'opt-in de partage de CrowdSec, Forge par Forge
+
+- Spécification : `docs/DAT.md` **§80.2** point 2, §80.9. Dépend de : SPK-206.
+
 ## Réservé, non planifié
 
 - **Serveur MCP sur un Spark** : piste étudiée le 2026-09-02 et laissée hors

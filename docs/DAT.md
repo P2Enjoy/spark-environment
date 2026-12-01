@@ -20198,3 +20198,156 @@ Proposées par le rédacteur et confirmées le même jour, toutes, sans modifica
 - **Un Spark arrêté n'est pas analysé.** Il est nommé comme tel dans le rapport.
 - **Une Forge compromise peut falsifier ses propres rapports.** L'analyse tourne sur la machine qu'elle juge.
 - **Qui surveille le surveillant ?** Une Forge éteinte n'analyse rien et n'alerte pas (§75.7).
+
+## 80. Détecter les intrusions et y répondre par degrés : Suricata, CrowdSec, journal des flux suspects : contrat (SPK-204 à SPK-209)
+
+*Contrat écrit le 2026-12-01, avant le code. Les arbitrages du responsable sont au §80.2. Les décisions du rédacteur,
+rassemblées au §80.12, restent à confirmer. Aucun code n'est écrit avant cette confirmation.*
+
+### 80.1 La demande
+
+Le 2026-12-01, après les analyses de sécurité (§79), le responsable a demandé : « pourquoi pas un intrusion detection
+system dans la Forge, avec un journal des egress et ingress suspects conservés pour analyse ? avec des fonctions de
+progressive response, genre slow, tempban, permaban ». Il demande aussi que, comme ClamAV, les outils soient tenus à
+jour par un minuteur sur la Forge, et que tout soit amorcé à l'installation par le cloud-init.
+
+### 80.2 Les arbitrages du responsable (2026-12-01)
+
+1. **Le moteur de réponse est CrowdSec**, à côté de **Suricata** pour la détection réseau.
+2. **Le partage communautaire de CrowdSec est un opt-in, Forge par Forge.** Désactivé par défaut. Le partage envoie
+   les adresses des attaquants et le scénario déclenché au service central de CrowdSec, et rapporte en échange des
+   listes de blocage communautaires.
+3. **La réponse à une sortie suspecte d'un Spark est « alerte + sortie restreinte ».** Le Spark est ramené
+   automatiquement au **socle de sortie** de la Forge (§78.5), ses propres sorties suspendues, jusqu'à ce que
+   l'exploitant lève la restriction.
+4. **L'échelle progressive, par adresse entrante, sur 30 jours glissants** :
+
+   | Infraction | Réponse |
+   |---|---|
+   | 1ʳᵉ | **lent** : débit de nouvelles connexions limité |
+   | 2ᵉ | ban de 4 h |
+   | 3ᵉ | ban de 24 h |
+   | 4ᵉ | ban de 7 jours |
+   | 5ᵉ | **ban permanent** |
+
+   Chaque étape se lève depuis la console, le ban permanent compris.
+
+### 80.3 Ce que chaque pièce fait
+
+- **Suricata, en IDS passif** (capture `af-packet`, jamais en ligne). Il écoute **`eno1`**, ce qui entre et sort
+  d'Internet, et **`sparkbr0`**, ce qui sort des Sparks **avant** le NAT : la source y est l'adresse privée du Spark,
+  donc attribuable (§15). Règles **ET Open**. Il ne coupe rien lui-même : un faux positif ne doit pas couper un
+  service. Ses alertes vont dans `eve.json`.
+- **CrowdSec, l'agent**, lit les journaux et applique des **scénarios**. Ses sources : `sshd` (le journal système), les
+  accès de Caddy, et les alertes de Suricata (`eve.json`). Une infraction devient une **décision** : une adresse, une
+  réponse, une durée.
+- **Le videur nftables de CrowdSec** (`crowdsec-firewall-bouncer`) pose les décisions dans une table **à lui**, qui
+  n'est ni `spark_filter` (§48) ni les ACL d'Incus (§78). Une table par propriétaire : aucun des trois ne réécrit les
+  règles d'un autre.
+- **« Lent »** n'est pas une réponse native du videur. C'est un ensemble nftables du produit, rempli par les décisions
+  de type `throttle` (§80.4).
+- **sparkd** ne pose aucune règle de pare-feu. Il **lit** les alertes et les décisions pour la console, inscrit au
+  journal et alerte (§47), et porte les gestes de l'exploitant (lever une décision, la liste blanche, l'opt-in) vers
+  CrowdSec par sa CLI.
+
+### 80.4 L'échelle progressive
+
+Un **profil CrowdSec** compte les décisions déjà prises contre la même adresse sur 30 jours, et choisit la réponse
+suivante dans la table du §80.2. Le compteur vit dans la base de CrowdSec, pas dans le registre de sparkd.
+
+**« Lent »** : les nouvelles connexions TCP de l'adresse sont limitées (`limit rate`) sur les ports publics de la Forge,
+22, 80, 443 et les ports publiés (§39). Le débit est une décision du rédacteur (§80.12). Une connexion établie n'est
+jamais coupée par « lent ».
+
+**Un ban** rejette tout ce qui vient de l'adresse vers la Forge et vers les Sparks (ports publiés compris). Il ne
+touche pas ce qui sort.
+
+### 80.5 Ce qui ne se bannit jamais
+
+Une **liste blanche par Forge**, tenue dans le registre de sparkd et poussée vers CrowdSec. Elle contient :
+
+- les adresses déclarées par l'exploitant, par exemple celles de son poste ;
+- l'adresse depuis laquelle la console est connectée, **relevée** à chaque ouverture de tunnel, jamais supposée ;
+- les réseaux privés de la Forge (`10.77.0.0/24`, les réseaux privés du §58).
+
+Une adresse en liste blanche peut déclencher une alerte ; elle ne reçoit **aucune** décision. Sans cette liste, la
+première fausse alerte sur SSH enfermerait l'exploitant dehors.
+
+### 80.6 La sortie suspecte d'un Spark
+
+Une alerte Suricata dont la **source** est l'adresse privée d'un Spark est attribuée à ce Spark. Elle devient :
+
+1. une ligne au journal, `spark.egress_suspect` (acteur `ids`, classe `runtime`), notifiée hors bande (§47.2,
+   exception nommée) ;
+2. **la sortie restreinte** : le Spark est filtré (§78.5 bis) et ses règles propres sont **suspendues**. Seul le socle
+   de la Forge passe. L'état « restreinte » est porté par le registre, rendu par l'API, montré dans la facette
+   *Sortie* et compté par le préflight. Il n'est jamais déduit.
+3. **La levée** est un geste de l'exploitant, confirmé dans le flux. Elle rétablit les règles propres du Spark et
+   l'état filtré ou non filtré d'avant. Elle est journalisée et signée.
+
+Une restriction automatique ne s'applique pas à un Spark **protégé** (§35) : il reçoit l'alerte, pas la coupure. La
+protection est là pour que rien d'automatique ne touche ce Spark, et la restriction en est une. **Ce point dépend du
+lot 10** (SPK-193 et suivants), qui porte le filtre de sortie ; il se coordonne avec lui.
+
+### 80.7 Le journal des flux suspects, conservé pour analyse
+
+- **Alertes Suricata** : `eve.json`, filtré aux événements `alert`, avec rotation quotidienne et **30 jours** gardés
+  (§80.12).
+- **Décisions de CrowdSec** : sa propre base. sparkd en garde une trace au journal de la Forge (`forge.ids_decision`
+  à chaque décision et à chaque levée).
+- **Pour l'analyse**, l'onglet de la console (§80.9) lit une alerte avec son contexte. Il ne copie jamais une charge
+  utile de paquet : les règles ET peuvent en extraire, et elle peut porter des données d'un locataire.
+
+### 80.8 Installation et mise à jour
+
+- **Les paquets.** `suricata` vient d'Ubuntu. `crowdsec` et `crowdsec-firewall-bouncer-nftables` viennent du dépôt
+  amont de CrowdSec, à empreinte de clé vérifiée **avant** toute confiance, comme Zabbly pour Incus (§3.1). Les poser
+  revient à la phase `dependencies` de l'exécuteur (§79.3), sans leurs recommandations.
+- **Les mises à jour.** Un minuteur nocturne, `spark-ids-maj.timer`, lance `suricata-update` (les règles ET Open) puis
+  `cscli hub upgrade` (les scénarios et les analyseurs). Il recharge les deux services seulement si quelque chose a
+  changé. Les paquets eux-mêmes suivent le chemin de tous les paquets (§70.5, §73).
+- **Le préflight** gagne des contrôles : les deux services actifs, le videur actif, des règles de moins de 3 jours, et
+  la liste blanche posée.
+- **Tout est amorcé à l'installation**, par la même phase que le reste. Une Forge existante le reçoit au rejeu de son
+  amorce.
+
+### 80.9 La console
+
+Un onglet de la Forge, après *Sécurité* : **Intrusions**. Il porte :
+
+- les **alertes récentes** (source, destination, Spark le cas échéant, signature, gravité, date) ;
+- les **décisions en cours** (adresse, réponse, échéance, rang dans l'échelle), chacune avec **Lever** ;
+- les **bans permanents** ;
+- la **liste blanche**, modifiable dans une modale ;
+- l'**opt-in de partage** de cette Forge : une case et une confirmation qui disent ce qui sort.
+
+Les Sparks dont la sortie est restreinte sont nommés, chacun avec un lien vers sa facette *Sortie*, où la levée se fait.
+
+### 80.10 Ce que cela ne fait pas
+
+- **Le trafic chiffré reste opaque** : Suricata voit les en-têtes, le SNI et les tailles, pas le contenu.
+- **Un IDS n'est pas une prévention** : entre l'alerte et la décision, quelques paquets passent.
+- **Des faux positifs existeront.** D'où la liste blanche, l'échelle qui commence par « lent », la levée à chaque
+  étape, et une sortie de Spark restreinte plutôt que coupée.
+- **Une Forge compromise peut mentir** sur ses propres alertes, comme pour les analyses (§79.13).
+
+### 80.11 Les unités
+
+- **SPK-204** : installation et mises à jour (paquets, dépôt vérifié, minuteur, préflight).
+- **SPK-205** : la détection Suricata et le journal des alertes.
+- **SPK-206** : CrowdSec, l'échelle progressive, « lent », la liste blanche.
+- **SPK-207** : la sortie restreinte d'un Spark suspect, avec le lot 10.
+- **SPK-208** : l'onglet *Intrusions* de la console.
+- **SPK-209** : l'opt-in de partage, Forge par Forge.
+
+### 80.12 Décisions du rédacteur, à confirmer
+
+1. **Suricata en IDS passif**, jamais en ligne (IPS) : un faux positif ne coupe pas un service.
+2. **Une table nftables au videur de CrowdSec**, séparée de `spark_filter` et des ACL d'Incus.
+3. **« Lent » = 10 nouvelles connexions par minute** par adresse, sur les ports publics.
+4. **30 jours de rétention** pour les alertes Suricata.
+5. **Le dépôt amont de CrowdSec**, à empreinte vérifiée, plutôt que le paquet d'Ubuntu, plus ancien, qui n'a pas le
+   videur nftables.
+6. **Pas de restriction automatique sur un Spark protégé** : il reçoit l'alerte seulement.
+7. **L'adresse de la console est relevée à chaque ouverture de tunnel** et mise en liste blanche.
+8. **L'onglet s'appelle « Intrusions ».**
