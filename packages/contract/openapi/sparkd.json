@@ -3559,7 +3559,7 @@
     },
     "/v1/sparks/{name}/egress/filter": {
       "post": {
-        "description": "« Filtrer la sortie » (§78.5 bis) : attache les ACL, puis le registre le retient.\n\nIncus D'ABORD : un registre qui dirait « filtrée » sur une cellule qui ne\nl'est pas serait le pire des deux écarts. 409 si le Spark l'est déjà ; le\ngeste inverse n'existe pas.",
+        "description": "« Filtrer la sortie » (§78.5 bis) : attache les ACL, puis le registre le retient.\n\nIncus D'ABORD : un registre qui dirait « filtrée » sur une cellule qui ne\nl'est pas serait le pire des deux écarts. 409 si le Spark l'est déjà ; le\ngeste inverse n'existe pas.\n\n**Ouvert sur un Spark protégé**, comme refermer une sortie : filtrer RÉDUIT\nl'exposition (`DESIGN_SYSTEM.md` §6.23).",
         "operationId": "filter_egress_v1_sparks__name__egress_filter_post",
         "parameters": [
           {
@@ -3661,7 +3661,7 @@
     },
     "/v1/sparks/{name}/egress/{rule_id}": {
       "delete": {
-        "description": "Referme une sortie du Spark (§78.8). Le socle ne se retire pas d'ici (SPK-196).",
+        "description": "Referme une sortie du Spark (§78.8). Le socle ne se retire pas d'ici (SPK-196).\n\n**Ouvert sur un Spark protégé** (§78.8, `DESIGN_SYSTEM.md` §6.23) : refermer une sortie\nRÉDUIT ce que le Spark peut joindre, et une protection ne retient jamais un geste qui\nréduit un risque. L'audit le dit ; l'écran le confirme en nommant la protection.",
         "operationId": "delete_egress_v1_sparks__name__egress__rule_id__delete",
         "parameters": [
           {

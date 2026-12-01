@@ -19655,8 +19655,8 @@ Une colonne `egress_filtered` sur le Spark, au registre :
 - **un Spark qui existait au déploiement est posé à `0` par la migration** : sa sortie reste libre, exactement comme
   avant. C'est l'arbitrage 4 du §78.3 ;
 - **le geste « Filtrer la sortie »** (`POST /v1/sparks/{name}/egress/filter`) le passe à `1` et attache les ACL.
-  C'est une écriture : journalisée, refusée sur un Spark protégé (`423`). Le geste inverse n'existe pas : une sortie
-  qui manque s'ouvre par une règle, pas en levant le filtre.
+  C'est une écriture, journalisée ; elle **réduit** l'exposition, et reste donc ouverte sur un Spark protégé (§78.8).
+  Le geste inverse n'existe pas : une sortie qui manque s'ouvre par une règle, pas en levant le filtre.
 
 Ce n'est **pas une option cachée** (CLAUDE.md §3) : c'est un état du Spark, rendu par l'API, montré dans la facette
 « Sortie » (« Sortie non filtrée : tout sort ») et compté par le préflight en `AVERTISSEMENT` tant qu'il en reste un.
@@ -19764,8 +19764,13 @@ vide pas le fichier (§75.9). La grammaire est lue par la console, comme celle d
     POST   /v1/sparks/{name}/egress/validate   → 200 (aucune écriture)
     POST   /v1/sparks/{name}/egress/filter     → 200 | 409 | 423                (§78.5 bis)
 
-- Chaque écriture est **journalisée** à l'audit, et **refusée sur un Spark protégé** (`423`), comme toute écriture
-  sur un Spark.
+- Chaque écriture est **journalisée** à l'audit. Sur un Spark **protégé**, la règle est celle de
+  `DESIGN_SYSTEM.md` §6.23 — « ajouter un accès à un objet protégé se refuse, en retirer un se confirme » —, et elle
+  est appliquée par le serveur : **ouvrir** une sortie (`POST …/egress`, l'acceptation d'un `firewall.?`) est refusé
+  (`423`) ; **refermer** une sortie et **filtrer** réduisent ce que le Spark peut joindre, et une protection ne retient
+  jamais un geste qui réduit un risque : ils aboutissent, sans lever la protection, et l'audit porte
+  `protected: true`. L'écran les confirme en nommant la protection. Corrigé le 2026-12-01, à la lecture du design
+  system avant la facette : la première rédaction refusait les trois.
 - Chaque écriture **régénère l'ACL du Spark** (et, avec SPK-194, `/etc/spark/firewall`) **avant** que la transaction
   ne soit validée : un refus d'Incus est rendu (`502 incus_failed`) et le registre n'a pas changé. « Filtrer la sortie »
   attache les ACL **avant** d'écrire l'état : un registre qui dirait « filtrée » sur une cellule qui ne l'est pas serait

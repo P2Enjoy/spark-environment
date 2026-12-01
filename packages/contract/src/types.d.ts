@@ -1555,6 +1555,9 @@ export interface paths {
          *     Incus D'ABORD : un registre qui dirait « filtrée » sur une cellule qui ne
          *     l'est pas serait le pire des deux écarts. 409 si le Spark l'est déjà ; le
          *     geste inverse n'existe pas.
+         *
+         *     **Ouvert sur un Spark protégé**, comme refermer une sortie : filtrer RÉDUIT
+         *     l'exposition (`DESIGN_SYSTEM.md` §6.23).
          */
         post: operations["filter_egress_v1_sparks__name__egress_filter_post"];
         delete?: never;
@@ -1596,6 +1599,10 @@ export interface paths {
         /**
          * Delete Egress
          * @description Referme une sortie du Spark (§78.8). Le socle ne se retire pas d'ici (SPK-196).
+         *
+         *     **Ouvert sur un Spark protégé** (§78.8, `DESIGN_SYSTEM.md` §6.23) : refermer une sortie
+         *     RÉDUIT ce que le Spark peut joindre, et une protection ne retient jamais un geste qui
+         *     réduit un risque. L'audit le dit ; l'écran le confirme en nommant la protection.
          */
         delete: operations["delete_egress_v1_sparks__name__egress__rule_id__delete"];
         options?: never;

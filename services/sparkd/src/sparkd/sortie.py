@@ -263,8 +263,10 @@ def retirer(connection: sqlite3.Connection, spark: dict[str, Any], regle_id: str
         raise RegleAbsente(f"Aucune règle « {regle_id} » sur le Spark « {spark['name']} ».")
     regle = _ligne(row)
     connection.execute("DELETE FROM egress_rule WHERE id = ?", (regle_id,))
+    # §78.8 : ouvert sur un Spark protégé (le geste réduit l'exposition) — le journal le dit.
     audit.record(connection, None, "egress.rule.remove", "ok", f"Sortie refermée : {decrire(regle)}",
-                 target_type="spark", target_id=spark["id"], payload=regle)
+                 target_type="spark", target_id=spark["id"],
+                 payload={**regle, "protected": bool(spark.get("protected"))})
     return regle
 
 
@@ -272,7 +274,8 @@ def marquer_filtre(connection: sqlite3.Connection, spark: dict[str, Any]) -> Non
     connection.execute("UPDATE spark SET egress_filtered = 1 WHERE id = ?", (spark["id"],))
     audit.record(connection, None, "egress.filter", "ok",
                  "Sortie filtrée : tout ce que le socle et les règles du Spark n'ouvrent pas est refusé.",
-                 target_type="spark", target_id=spark["id"])
+                 target_type="spark", target_id=spark["id"],
+                 payload={"protected": bool(spark.get("protected"))})
 
 
 def decrire(regle: dict[str, Any]) -> str:

@@ -2,8 +2,9 @@
            un Spark non filtré garde sa sortie libre jusqu'au geste « Filtrer la
            sortie »), §78.6 (les ACL d'Incus : posées avant l'instance, réécrites
            en entier, retirées avec le Spark), §78.8 (la surface d'API : audit,
-           423 sur un Spark protégé, 404, un refus d'Incus rendu et le registre
-           inchangé) · §35.2 · CLAUDE.md §10
+           423 pour OUVRIR sur un Spark protégé, refermer et filtrer ouverts, 404,
+           un refus d'Incus rendu et le registre inchangé) · §35.2 · CLAUDE.md §10 ·
+           docs/DESIGN_SYSTEM.md §6.23
 
 Contre le VRAI registre et le doublon d'Incus. Le doublon refuse ce que le vrai
 refuse (une ACL inconnue nommée par l'`eth0`, le retrait d'une ACL employée) :
@@ -14,6 +15,7 @@ mesures M1 à M5 de la machine du banc (`e2e/forge-vm/epreuves/spk193-mesures.mj
 
 from __future__ import annotations
 
+import json
 import tempfile
 
 import pytest
@@ -188,21 +190,31 @@ def test_spark_inconnu(c):
 # --- un Spark protégé : refus par requête DIRECTE ---------------------------------------
 
 
-def test_un_spark_protege_refuse_toute_ecriture_de_sa_sortie(c):
-    """CLAUDE.md §10 : la règle est dans le serveur. Requêtes directes, vrai mot de passe de protection."""
+def test_un_spark_protege_refuse_d_OUVRIR_mais_pas_de_refermer_ni_de_filtrer(c):
+    """CLAUDE.md §10, et `DESIGN_SYSTEM.md` §6.23 : « ajouter un accès à un objet protégé se refuse, en retirer
+    un se confirme ». Ouvrir une sortie élargit ce que le Spark peut joindre : refusé. Refermer une sortie et
+    filtrer la réduisent : une protection ne retient jamais un geste qui réduit un risque. Requêtes directes,
+    vrai mot de passe de protection."""
     creer(c, "garde")
     regle = c.post("/v1/sparks/garde/egress", json={"protocol": "tcp", "ports": "587"}).json()["rule"]
     rendre_ancien(c, "garde")
     assert c.post("/v1/sparks/garde/protection", json={"password": "mot-de-garde"}).status_code == 200
-    for reponse in (c.post("/v1/sparks/garde/egress", json={"protocol": "tcp", "ports": "5432"}),
-                    c.delete(f"/v1/sparks/garde/egress/{regle['id']}"),
-                    c.post("/v1/sparks/garde/egress/filter")):
-        assert reponse.status_code == 423, reponse.text
-        assert reponse.json()["detail"]["error"] == "spark_protected"
-    etat = c.get("/v1/sparks/garde/egress").json()
-    assert etat["filtered"] is False and [r["id"] for r in etat["rules"]] == [regle["id"]]
+    ouvrir = c.post("/v1/sparks/garde/egress", json={"protocol": "tcp", "ports": "5432"})
+    assert ouvrir.status_code == 423, ouvrir.text
+    assert ouvrir.json()["detail"]["error"] == "spark_protected"
     # Valider n'est pas écrire : ouvert sur un Spark protégé.
     assert c.post("/v1/sparks/garde/egress/validate", json={"protocol": "tcp", "ports": "5432"}).status_code == 200
+    refermer = c.delete(f"/v1/sparks/garde/egress/{regle['id']}")
+    assert refermer.status_code == 200, refermer.text
+    filtrer = c.post("/v1/sparks/garde/egress/filter")
+    assert filtrer.status_code == 200, filtrer.text
+    etat = c.get("/v1/sparks/garde/egress").json()
+    assert etat["filtered"] is True and etat["rules"] == []
+    # Le journal dit que la protection était là.
+    assert json.loads(audit(c, "egress.rule.remove")[0]["payload"])["protected"] is True
+    assert json.loads(audit(c, "egress.filter")[0]["payload"])["protected"] is True
+    # Et la protection n'a pas été levée au passage.
+    assert c.get("/v1/sparks/garde/protection").json()["protected"] is True
 
 
 # --- un Spark qui existait : libre jusqu'au geste ---------------------------------------

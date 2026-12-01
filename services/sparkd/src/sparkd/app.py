@@ -2363,11 +2363,15 @@ def create_app(config: Config) -> FastAPI:
 
     @app.delete("/v1/sparks/{name}/egress/{rule_id}", tags=["sortie"])
     def delete_egress(name: str, rule_id: str) -> dict:
-        """Referme une sortie du Spark (§78.8). Le socle ne se retire pas d'ici (SPK-196)."""
+        """Referme une sortie du Spark (§78.8). Le socle ne se retire pas d'ici (SPK-196).
+
+        **Ouvert sur un Spark protégé** (§78.8, `DESIGN_SYSTEM.md` §6.23) : refermer une sortie
+        RÉDUIT ce que le Spark peut joindre, et une protection ne retient jamais un geste qui
+        réduit un risque. L'audit le dit ; l'écran le confirme en nommant la protection.
+        """
         with registry() as connection:
             try:
                 spark = service.by_name(connection, name)
-                protection_service.ensure_writable(connection, name, "sortie")
                 with transaction(connection):
                     retiree = sortie_service.retirer(connection, spark, rule_id)
                     sortie_service.poser_acl(connection, app.state.incus, spark)
@@ -2383,11 +2387,13 @@ def create_app(config: Config) -> FastAPI:
         Incus D'ABORD : un registre qui dirait « filtrée » sur une cellule qui ne
         l'est pas serait le pire des deux écarts. 409 si le Spark l'est déjà ; le
         geste inverse n'existe pas.
+
+        **Ouvert sur un Spark protégé**, comme refermer une sortie : filtrer RÉDUIT
+        l'exposition (`DESIGN_SYSTEM.md` §6.23).
         """
         with registry() as connection:
             try:
                 spark = service.by_name(connection, name)
-                protection_service.ensure_writable(connection, name, "sortie")
                 if sortie_service.filtre(spark):
                     raise HTTPException(status_code=409, detail={
                         "error": "already_filtered",
