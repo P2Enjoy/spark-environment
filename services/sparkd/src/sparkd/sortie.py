@@ -7,6 +7,8 @@
       entrée ; MESURÉ le 2026-12-01, M1 à M5), §78.7 (ce qui est refusé, et
       pourquoi), §78.8 (la surface d'API), §78.15 (la récupération d'une
       archive : la cellule importée nomme l'ACL de l'ORIGINAL)
+@spec docs/BACKLOG.md#SPK-196 · docs/DAT.md §78.16 (modifier le socle : `ajouter_socle`, `retirer_socle`, `sparks_du_socle`, `poser_acl_socle`,
+      `SocleProtege` ; ouvrir est refusé tant qu'un Spark filtré est protégé, retirer ne l'est jamais, seule l'ACL du socle est reposée)
 @spec docs/BACKLOG.md#SPK-202 · docs/DAT.md §78.5 bis, §78.11 (temps 1 : au démarrage, le filtre attaché à
       chaque cellule d'un Spark filtré qui ne le porte pas) — pour `reconcilier`
 
@@ -67,6 +69,25 @@ class SortieError(ValueError):
 class RegleAbsente(SortieError):
     def __init__(self, message: str) -> None:
         super().__init__(message, code="not_found")
+
+
+class SocleProtege(SortieError):
+    """Ouvrir le socle est refusé tant qu'un Spark FILTRÉ est protégé (§78.16.2).
+
+    Le socle est un accès accordé à chaque Spark filtré : l'ouvrir élargit ce que
+    le Spark protégé peut joindre, et « ajouter un accès à un objet protégé se
+    refuse » (`DESIGN_SYSTEM.md` §6.23). `sparks` nomme ceux qui retiennent.
+    """
+
+    def __init__(self, sparks: list[str]) -> None:
+        noms = ", ".join(f"« {nom} »" for nom in sparks)
+        sujet = (f"Le Spark {noms} est protégé et filtré" if len(sparks) == 1
+                 else f"Les Sparks {noms} sont protégés et filtrés")
+        super().__init__(
+            f"{sujet} : le socle lui est appliqué, et l'ouvrir élargirait ce qu'il peut joindre. Levez sa protection, "
+            "ouvrez la sortie, puis réarmez — ou ouvrez-la pour les seuls Sparks voulus, par une règle de Spark.",
+            code="egress_socle_protected")
+        self.sparks = sparks
 
 
 def _maintenant() -> str:
@@ -224,6 +245,15 @@ def etat(connection: sqlite3.Connection, spark: dict[str, Any]) -> dict[str, Any
             "socle": socle(connection), "rules": regles(connection, spark["id"])}
 
 
+def sparks_du_socle(connection: sqlite3.Connection) -> dict[str, Any]:
+    """Ce que le socle gouverne (§78.16.1) : les Sparks FILTRÉS, les non filtrés (qu'il ne concerne pas : aucune
+    ACL ne leur est attachée, §78.5 bis), et les noms des protégés parmi les filtrés."""
+    lignes = connection.execute("SELECT name, egress_filtered, protected_at FROM spark ORDER BY name").fetchall()
+    filtres = [ligne for ligne in lignes if ligne["egress_filtered"]]
+    return {"filtered": len(filtres), "unfiltered": len(lignes) - len(filtres),
+            "protected_filtered": [ligne["name"] for ligne in filtres if ligne["protected_at"] is not None]}
+
+
 def ouverte_par(connection: sqlite3.Connection, spark_id: str, regle: dict[str, Any]) -> dict[str, Any] | None:
     """La règle du socle ou du Spark qui ouvre déjà ce que `regle` demande, s'il y en a une."""
     for existante in socle(connection) + regles(connection, spark_id):
@@ -255,6 +285,50 @@ def ajouter(connection: sqlite3.Connection, spark: dict[str, Any], definition: d
     audit.record(connection, None, "egress.rule.add", "ok", f"Sortie ouverte : {decrire(pose)}",
                  target_type="spark", target_id=spark["id"], payload={**regle, "origin": origine})
     return {"rule": pose, "already_open": False}
+
+
+def ajouter_socle(connection: sqlite3.Connection, definition: dict[str, Any]) -> dict[str, Any]:
+    """Pose une règle du SOCLE (§78.16). Rend `{"rule", "already_open"}`, ou lève `SortieError`.
+
+    Même grammaire qu'une règle de Spark. Une règle que le socle ouvre DÉJÀ n'écrit rien et n'est
+    pas refusée, même avec un Spark protégé : elle n'élargit rien. Sinon, le socle étant un accès
+    accordé à chaque Spark filtré, un Spark filtré ET protégé retient l'écriture (`SocleProtege`).
+    """
+    regle = normaliser(connection, definition)
+    for existante in socle(connection):
+        if couvre(existante, regle):
+            return {"rule": existante, "already_open": True}
+    gouvernes = sparks_du_socle(connection)
+    if gouvernes["protected_filtered"]:
+        raise SocleProtege(gouvernes["protected_filtered"])
+    identifiant = token_hex(8)
+    connection.execute(
+        "INSERT INTO egress_rule (id, scope, spark_id, protocol, ports, destination, label, origin, created_at) "
+        "VALUES (?, 'forge', NULL, ?, ?, ?, ?, 'console', ?)",
+        (identifiant, regle["protocol"], regle["ports"], regle["destination"], regle["label"], _maintenant()))
+    pose = _ligne(connection.execute("SELECT * FROM egress_rule WHERE id = ?", (identifiant,)).fetchone())
+    audit.record(connection, None, "egress.socle.add", "ok",
+                 f"Sortie ouverte au socle de la Forge : {decrire(pose)} ({gouvernes['filtered']} Spark(s) filtré(s)).",
+                 target_type="forge", target_id="egress",
+                 payload={**regle, "filtered_sparks": gouvernes["filtered"]})
+    return {"rule": pose, "already_open": False}
+
+
+def retirer_socle(connection: sqlite3.Connection, regle_id: str) -> dict[str, Any]:
+    """Retire une règle du SOCLE (§78.16.2). Jamais refusé pour un Spark protégé : le geste RÉDUIT ce que
+    chaque Spark filtré peut joindre. Le journal nomme les protégés, l'écran les confirme."""
+    row = connection.execute("SELECT * FROM egress_rule WHERE id = ? AND scope = 'forge'", (regle_id,)).fetchone()
+    if row is None:
+        raise RegleAbsente(f"Aucune règle « {regle_id} » au socle de la Forge.")
+    regle = _ligne(row)
+    connection.execute("DELETE FROM egress_rule WHERE id = ?", (regle_id,))
+    gouvernes = sparks_du_socle(connection)
+    audit.record(connection, None, "egress.socle.remove", "ok",
+                 f"Sortie refermée au socle de la Forge : {decrire(regle)} ({gouvernes['filtered']} Spark(s) filtré(s)).",
+                 target_type="forge", target_id="egress",
+                 payload={**regle, "filtered_sparks": gouvernes["filtered"],
+                          "protected_sparks": gouvernes["protected_filtered"]})
+    return regle
 
 
 def retirer(connection: sqlite3.Connection, spark: dict[str, Any], regle_id: str) -> dict[str, Any]:
@@ -309,6 +383,11 @@ def corps_acl(regles_: list[dict[str, Any]], description: str) -> dict[str, Any]
     return {"description": description, "egress": [_regle_incus(r) for r in regles_], "ingress": []}
 
 
+def poser_acl_socle(connection: sqlite3.Connection, incus) -> None:
+    """Repose, en entier, la SEULE ACL du socle (§78.16.3) : Incus propage à chaque interface qui la nomme. Lève `IncusError`."""
+    incus.put_network_acl(ACL_SOCLE, corps_acl(socle(connection), "Spark : le socle de sortie de la Forge"))
+
+
 def poser_acl(connection: sqlite3.Connection, incus, spark: dict[str, Any]) -> None:
     """Pose, en entier, l'ACL du socle et celle du Spark. Lève `IncusError`.
 
@@ -316,7 +395,7 @@ def poser_acl(connection: sqlite3.Connection, incus, spark: dict[str, Any]) -> N
     et filtrer n'a plus qu'à les attacher. C'est aussi ce qui permet de créer
     l'instance avec ses clés `security.acls` : Incus refuse une ACL inconnue.
     """
-    incus.put_network_acl(ACL_SOCLE, corps_acl(socle(connection), "Spark : le socle de sortie de la Forge"))
+    poser_acl_socle(connection, incus)
     incus.put_network_acl(nom_acl(spark["id"]),
                           corps_acl(regles(connection, spark["id"]), f"Spark « {spark['name']} » : ses sorties"))
 

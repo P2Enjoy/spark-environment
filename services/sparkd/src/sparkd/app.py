@@ -2308,9 +2308,13 @@ def create_app(config: Config) -> FastAPI:
             except (service.NotFound, health_service.SanteError) as erreur:
                 raise _erreurs_sante(erreur) from erreur
 
-    # --- ce qui sort d'un Spark (SPK-193, docs/DAT.md §78) -------------------
+    # --- ce qui sort d'un Spark (SPK-193, docs/DAT.md §78) ; le SOCLE de la Forge se modifie ici aussi (SPK-196, §78.16) -----
 
     def _erreurs_sortie(erreur: Exception) -> HTTPException:
+        if isinstance(erreur, sortie_service.SocleProtege):
+            # §78.16.2 : 423, comme toute protection (§35.5), et la réponse NOMME les Sparks qui retiennent.
+            return HTTPException(status_code=423, detail={
+                "error": erreur.code, "message": str(erreur), "sparks": erreur.sparks})
         if isinstance(erreur, (service.NotFound, sortie_service.RegleAbsente)):
             return HTTPException(status_code=404, detail={
                 "error": "not_found", "message": str(erreur)})
@@ -2334,9 +2338,65 @@ def create_app(config: Config) -> FastAPI:
 
     @app.get("/v1/forge/egress", tags=["sortie"])
     def get_forge_egress() -> dict:
-        """Le socle de sortie de la Forge (§78.5). Lecture du registre seule."""
+        """Le socle de sortie de la Forge et ce qu'il gouverne (§78.5, §78.16.1). Lecture du registre seule."""
         with registry() as connection:
-            return {"default": sortie_service.DEFAUT_SORTIE, "rules": sortie_service.socle(connection)}
+            return {"default": sortie_service.DEFAUT_SORTIE, "rules": sortie_service.socle(connection),
+                    "sparks": sortie_service.sparks_du_socle(connection)}
+
+    def _rattraper_briefings_du_parc(connection) -> None:
+        """Le socle a changé POUR TOUS : le dossier de chaque Spark qui a une cellule le dit (§78.16.3).
+        Une projection, jamais bloquante : `_rattraper_briefing` avale ce qu'Incus refuse, et le démarrage reprend."""
+        for spark in service.listing(connection):
+            _rattraper_briefing(connection, spark)
+
+    @app.post("/v1/forge/egress/validate", tags=["sortie"])
+    def validate_forge_egress(body: dict = Body(...)) -> dict:
+        """Valide une règle du socle SANS l'écrire (§78.16.1). Ouvert même avec un Spark protégé : ce n'est pas une écriture."""
+        with registry() as connection:
+            try:
+                regle = sortie_service.normaliser(connection, body)
+            except sortie_service.SortieError as erreur:
+                raise _erreurs_sortie(erreur) from erreur
+            for existante in sortie_service.socle(connection):
+                if sortie_service.couvre(existante, regle):
+                    return {"valid": True, **regle, "already_open": True, "open_by": existante}
+            return {"valid": True, **regle, "already_open": False, "open_by": None}
+
+    @app.post("/v1/forge/egress", tags=["sortie"], status_code=201)
+    def post_forge_egress(response: Response, body: dict = Body(...)) -> dict:
+        """Ouvre une sortie AU SOCLE (§78.16) : elle vaut pour chaque Spark filtré.
+
+        201 posée ; 200 quand le socle l'ouvrait déjà (rien n'est écrit) ; 422 grammaire ;
+        **423 tant qu'un Spark filtré est protégé** (le serveur seul décide, CLAUDE.md §10) ;
+        502 si Incus refuse l'ACL, le registre étant alors inchangé. Seule l'ACL du socle est reposée.
+        """
+        with registry() as connection:
+            try:
+                with transaction(connection):
+                    resultat = sortie_service.ajouter_socle(connection, body)
+                    if not resultat["already_open"]:
+                        sortie_service.poser_acl_socle(connection, app.state.incus)
+            except (sortie_service.SortieError, IncusError, InstanceAbsente) as erreur:
+                raise _erreurs_sortie(erreur) from erreur
+            if resultat["already_open"]:
+                response.status_code = 200
+            else:
+                _rattraper_briefings_du_parc(connection)
+            return resultat
+
+    @app.delete("/v1/forge/egress/{rule_id}", tags=["sortie"])
+    def delete_forge_egress(rule_id: str) -> dict:
+        """Referme une sortie du socle (§78.16.2). **Jamais refusé pour un Spark protégé** : le geste RÉDUIT ce que
+        chaque Spark filtré peut joindre. L'audit nomme les protégés ; l'écran les confirme."""
+        with registry() as connection:
+            try:
+                with transaction(connection):
+                    retiree = sortie_service.retirer_socle(connection, rule_id)
+                    sortie_service.poser_acl_socle(connection, app.state.incus)
+            except (sortie_service.SortieError, IncusError, InstanceAbsente) as erreur:
+                raise _erreurs_sortie(erreur) from erreur
+            _rattraper_briefings_du_parc(connection)
+            return {"removed": retiree}
 
     @app.get("/v1/sparks/{name}/egress", tags=["sortie"])
     def get_egress(name: str) -> dict:
@@ -2392,7 +2452,7 @@ def create_app(config: Config) -> FastAPI:
 
     @app.delete("/v1/sparks/{name}/egress/{rule_id}", tags=["sortie"])
     def delete_egress(name: str, rule_id: str) -> dict:
-        """Referme une sortie du Spark (§78.8). Le socle ne se retire pas d'ici (SPK-196).
+        """Referme une sortie du Spark (§78.8). Le socle ne se retire pas d'ici : `DELETE /v1/forge/egress/{id}` (§78.16).
 
         **Ouvert sur un Spark protégé** (§78.8, `DESIGN_SYSTEM.md` §6.23) : refermer une sortie
         RÉDUIT ce que le Spark peut joindre, et une protection ne retient jamais un geste qui

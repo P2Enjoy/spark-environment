@@ -149,6 +149,20 @@ du parc joignaient hors 22, 80, 443 et ICMP (OP-63 : la coupure est acceptée, D
 
 ## 3. Opérations en attente
 
+### OP-65 · Modifier le socle de sortie de la Forge : `sparkd` et la console (SPK-196, tranche A : le serveur)
+
+```
+État          : EN ATTENTE — APRÈS OP-63 (le socle et ses ACL doivent exister). Le serveur seul est codé ; l'écran (l'onglet « Sortie » de la Forge) suit dans la même opération. Non mesuré sur Incus réel (M6, DAT §78.16.3).
+Quoi          : `POST /v1/forge/egress`, `POST /v1/forge/egress/validate`, `DELETE /v1/forge/egress/{id}` ; `GET /v1/forge/egress` rend en plus `sparks` ; l'audit `egress.socle.add` et `egress.socle.remove` ;
+                le texte du dossier de chaque Spark dit que le socle se règle à la console.
+Migration     : AUCUNE (la table `egress_rule` porte déjà `scope = 'forge'`, DAT §78.5). Retour arrière : le code seul ; les règles posées au socle restent au registre et dans l'ACL `spark-socle`.
+À redéployer  : sparkd ; la console quand l'écran existera.
+Variables     : AUCUNE.
+Effet à connaître : **ouvrir une sortie au socle l'ouvre à TOUS les Sparks filtrés**, et est refusé tant qu'un Spark filtré est protégé (423). Retirer une règle du socle coupe, sur chaque Spark filtré, ce qu'elle ouvrait : le geste ne l'empêche pas.
+Vérifier      : `curl -s localhost:<port>/v1/forge/egress` rend `sparks` ; sur un Spark de TEST filtré, ajouter `udp 123` au socle puis `incus network acl show spark-socle` la montre, et la retirer la retire — **sans redémarrer la cellule** (c'est la mesure M6, jamais jouée sur une Forge réelle).
+Risques       : la propagation d'une ACL partagée à une cellule en marche est mesurée sur le banc (Incus 7.7) seulement ; la Forge est documentée en Incus 7.4.
+```
+
 ### OP-64 · Les analyses de sécurité de la Forge : outils, analyseur et minuteurs (SPK-198, première tranche)
 
 ```

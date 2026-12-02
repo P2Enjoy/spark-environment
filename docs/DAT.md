@@ -4106,6 +4106,7 @@ les refus non éprouvés — précisément ceux où les défauts se logent.
 | Journal d'audit couvrant `ok`, `denied`, `error` | les trois résultats du §21 |
 | Projets « Client Martin », « Données », « Archives » (SPK-116) | un onglet par projet, un Spark dans deux projets (`postgres-dedie`), un Spark protégé rangé (`analytics`), un projet vide (§61.4) |
 | `crm-production` avec deux sorties propres (une large, une bornée à une adresse) et `boutique` avec une proposition de sorties en attente — une ligne nouvelle, une déjà ouverte par le socle, une refusée (SPK-193, SPK-195, §78.7) | la facette « Sortie » : la liste des sorties du Spark, la bannière des propositions, leur relecture ligne par ligne et le refus nommé |
+| le **socle de la Forge** porte une sortie de plus que ses quatre d'origine — `udp 123`, « Heure : NTP. », origine console, posée par la route du produit **avant** l'armement de la protection d'`analytics` — ; l'ouvrir de nouveau est ensuite refusé en `423`, le serveur nommant `analytics` (SPK-196, §78.16) | l'onglet « Sortie » de la Forge : une règle de la console parmi les règles d'origine, et le refus d'un Spark protégé, que le seed n'a pas fabriqué |
 | `crm-production` relancée **hors du produit**, reprise par le vrai veilleur (SPK-133) | la ligne *automatique* `spark.cell_started` au journal, et `/run/spark/secrets` reposé (§43.5.3) |
 
 ### 28.6 Reproductible veut dire : rejouable à l'identique
@@ -19788,7 +19789,7 @@ vide pas le fichier (§75.9). La grammaire est lue par la console, comme celle d
 
 ### 78.8 La surface d'API (SPK-193, SPK-194)
 
-    GET    /v1/forge/egress                    → 200 { "rules": [ … ] }            (le socle)
+    GET    /v1/forge/egress                    → 200 { "default", "rules": [ … ], "sparks": { … } }   (le socle, et ce qu'il gouverne — l'écriture du socle est au §78.16)
     GET    /v1/sparks/{name}/egress            → 200 { "filtered", "cell_filtered", "default", "socle": [ … ], "rules": [ … ] }
     POST   /v1/sparks/{name}/egress            → 201 | 200 (déjà ouverte) | 422 | 423 | 502
     DELETE /v1/sparks/{name}/egress/{id}       → 200 | 404 | 423 | 502

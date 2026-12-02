@@ -436,3 +436,20 @@ def test_une_proposition_de_sorties_attend_avec_ses_trois_cas(seede):
     # « tcp 443 » est déjà ouvert par le socle : la ligne est une démonstration, pas une règle propre de « boutique ».
     regles = seede.get("/v1/sparks/boutique/egress").json()
     assert all(r.get("ports") != "465" for r in regles["rules"]), "la ligne nouvelle ne doit pas être déjà une règle : elle attend"
+
+
+def test_le_socle_porte_une_sortie_de_plus_et_l_ouvrir_encore_est_refuse_en_nommant_le_spark_protege(seede):
+    """SPK-196 · §78.16 : sans elle, l'onglet « Sortie » de la Forge ne montrerait ni une règle de la console ni le refus d'un Spark protégé.
+
+    La règle est posée par la route du produit ; le refus n'est pas fabriqué : c'est ce que la route répond, « analytics » étant protégé ET filtré.
+
+    @verifies docs/BACKLOG.md#SPK-196 · docs/DAT.md §78.16.1, §78.16.2 · CLAUDE.md §8 (le seed démontre chaque fonctionnalité livrée, par les mêmes routes que l'application)
+    """
+    socle = seede.get("/v1/forge/egress").json()
+    ajoutees = [r for r in socle["rules"] if r["origin"] == "console"]
+    assert [(r["protocol"], r["ports"]) for r in ajoutees] == [("udp", "123")]
+    assert len(socle["rules"]) == 5, "les quatre d'origine et la sortie du seed"
+    assert "analytics" in socle["sparks"]["protected_filtered"]
+    refus = seede.post("/v1/forge/egress", json={"protocol": "tcp", "ports": "8443"})
+    assert refus.status_code == 423 and "analytics" in refus.json()["detail"]["sparks"]
+    assert len(seede.get("/v1/forge/egress").json()["rules"]) == 5, "le refus n'a rien écrit"

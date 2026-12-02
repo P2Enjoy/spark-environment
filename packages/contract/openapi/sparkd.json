@@ -1337,7 +1337,7 @@
     },
     "/v1/forge/egress": {
       "get": {
-        "description": "Le socle de sortie de la Forge (§78.5). Lecture du registre seule.",
+        "description": "Le socle de sortie de la Forge et ce qu'il gouverne (§78.5, §78.16.1). Lecture du registre seule.",
         "operationId": "get_forge_egress_v1_forge_egress_get",
         "responses": {
           "200": {
@@ -1354,6 +1354,141 @@
           }
         },
         "summary": "Get Forge Egress",
+        "tags": [
+          "sortie"
+        ]
+      },
+      "post": {
+        "description": "Ouvre une sortie AU SOCLE (§78.16) : elle vaut pour chaque Spark filtré.\n\n201 posée ; 200 quand le socle l'ouvrait déjà (rien n'est écrit) ; 422 grammaire ;\n**423 tant qu'un Spark filtré est protégé** (le serveur seul décide, CLAUDE.md §10) ;\n502 si Incus refuse l'ACL, le registre étant alors inchangé. Seule l'ACL du socle est reposée.",
+        "operationId": "post_forge_egress_v1_forge_egress_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Post Forge Egress V1 Forge Egress Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Forge Egress",
+        "tags": [
+          "sortie"
+        ]
+      }
+    },
+    "/v1/forge/egress/validate": {
+      "post": {
+        "description": "Valide une règle du socle SANS l'écrire (§78.16.1). Ouvert même avec un Spark protégé : ce n'est pas une écriture.",
+        "operationId": "validate_forge_egress_v1_forge_egress_validate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Validate Forge Egress V1 Forge Egress Validate Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Validate Forge Egress",
+        "tags": [
+          "sortie"
+        ]
+      }
+    },
+    "/v1/forge/egress/{rule_id}": {
+      "delete": {
+        "description": "Referme une sortie du socle (§78.16.2). **Jamais refusé pour un Spark protégé** : le geste RÉDUIT ce que\nchaque Spark filtré peut joindre. L'audit nomme les protégés ; l'écran les confirme.",
+        "operationId": "delete_forge_egress_v1_forge_egress__rule_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "title": "Rule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Delete Forge Egress V1 Forge Egress  Rule Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Forge Egress",
         "tags": [
           "sortie"
         ]
@@ -3661,7 +3796,7 @@
     },
     "/v1/sparks/{name}/egress/{rule_id}": {
       "delete": {
-        "description": "Referme une sortie du Spark (§78.8). Le socle ne se retire pas d'ici (SPK-196).\n\n**Ouvert sur un Spark protégé** (§78.8, `DESIGN_SYSTEM.md` §6.23) : refermer une sortie\nRÉDUIT ce que le Spark peut joindre, et une protection ne retient jamais un geste qui\nréduit un risque. L'audit le dit ; l'écran le confirme en nommant la protection.",
+        "description": "Referme une sortie du Spark (§78.8). Le socle ne se retire pas d'ici : `DELETE /v1/forge/egress/{id}` (§78.16).\n\n**Ouvert sur un Spark protégé** (§78.8, `DESIGN_SYSTEM.md` §6.23) : refermer une sortie\nRÉDUIT ce que le Spark peut joindre, et une protection ne retient jamais un geste qui\nréduit un risque. L'audit le dit ; l'écran le confirme en nommant la protection.",
         "operationId": "delete_egress_v1_sparks__name__egress__rule_id__delete",
         "parameters": [
           {

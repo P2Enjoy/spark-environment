@@ -10,6 +10,9 @@
       plafonné », en marche),
       docs/BACKLOG.md#SPK-193 · docs/DAT.md §78.5 bis (des Sparks nés filtrés, deux
       sorties propres à « crm-production »),
+      docs/BACKLOG.md#SPK-196 · docs/DAT.md §78.16 (le socle porte une sortie de plus que ses quatre
+      d'origine, posée par la route du produit ; l'ouvrir de nouveau est ensuite refusé, « analytics »
+      étant protégé et filtré),
       §28.3 (les mêmes chemins que l'application), §28.5 (ce qu'il démontre),
       §28.6 (rejouable à l'identique) · CLAUDE.md §8
 
@@ -653,6 +656,13 @@ def populate(client: TestClient, incus, caddy, sondes) -> dict[str, int]:
     cellule.push_file("crm-production", suggestions_service.chemin("readme"), reel)
     compte["propositions"] += 1
 
+    # SPK-196 · docs/DAT.md §78.16 : le SOCLE de la Forge porte une sortie de plus que ses quatre d'origine — l'heure (NTP) —, posée par la route
+    # du produit. Elle l'est AVANT l'armement de la protection d'« analytics » : un Spark filtré protégé retient l'ouverture du socle (423, §78.16.2),
+    # et c'est précisément ce que l'onglet « Sortie » montre ensuite, sans que le seed ait à le fabriquer.
+    _attendu(client.post("/v1/forge/egress", json={"protocol": "udp", "ports": "123", "label": "Heure : NTP."}), 201,
+             quoi="sortie ajoutée au socle de la Forge")
+    compte["sorties_socle"] = 1
+
     # --- Un Spark PROTÉGÉ (SPK-34, docs/DAT.md §35). Sans lui, l'écran ne peut
     # montrer ni le badge, ni le refus 423, ni la confirmation de révocation qui
     # nomme les Sparks protégés. Le mot de passe est celui du manuel M8 : c'est
@@ -925,6 +935,17 @@ def verify(client: TestClient) -> None:
         if s["kind"] == "firewall")
     if not sorties_boutique["present"] or "tcp 465" not in sorties_boutique["body"]:
         raise SeedError("la proposition de sorties de « boutique » devrait attendre, avec « tcp 465 »")
+
+    # SPK-196 · §78.16 : le socle porte la sortie ajoutée par le seed (origine console), et l'ouvrir de nouveau est refusé en 423 — le serveur
+    # nomme « analytics », protégé et filtré. Ce n'est pas un état fabriqué : c'est ce que la route répond à la requête d'un propriétaire.
+    socle = client.get("/v1/forge/egress").json()
+    if not any(r["protocol"] == "udp" and r["ports"] == "123" and r["origin"] == "console" for r in socle["rules"]):
+        raise SeedError("le socle devrait porter la sortie `udp 123` posée par la console")
+    if "analytics" not in socle["sparks"]["protected_filtered"]:
+        raise SeedError("« analytics » devrait être protégé ET filtré : il retient l'ouverture du socle")
+    refus = client.post("/v1/forge/egress", json={"protocol": "tcp", "ports": "8443", "label": "Une sortie refusée."})
+    if refus.status_code != 423 or "analytics" not in refus.json()["detail"]["sparks"]:
+        raise SeedError(f"ouvrir le socle devrait être refusé en 423 et nommer « analytics » ({refus.status_code})")
 
     # SPK-112 · §55.9.2, §18.3 quater : la proposition de routes attend, et une
     # de ses lignes demande `clair` ; une route en clair existe hors d'un Spark

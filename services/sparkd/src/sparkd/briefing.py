@@ -580,6 +580,7 @@ def _lignes_sortie(model: dict[str, Any], niveau: str = "##") -> list[str]:
 
     @spec docs/BACKLOG.md#SPK-193 · docs/DAT.md §78.4, §78.5 bis, §78.10 (une définition, jamais un état qui
           périme ; ce qui distingue un refus du produit d'un filtrage de l'hébergeur), §44.2 quinquies
+    @spec docs/BACKLOG.md#SPK-196 · docs/DAT.md §78.16.3 (le socle se règle à la console et change pour tous : le texte le dit)
     """
     sortie = model.get("egress")
     if not sortie:
@@ -598,6 +599,8 @@ def _lignes_sortie(model: dict[str, Any], niveau: str = "##") -> list[str]:
                "Le DNS et le DHCP de la Forge, et les réponses aux connexions qui ENTRENT (routes, ports publiés), ne "
                "sont pas concernés. Une connexion qui **expire** au lieu d'être refusée est fermée par l'**hébergeur**, "
                "pas par le plan de contrôle : c'est à lui qu'il faut la demander.",
+               "Le socle est celui de la Forge, commun à tous ses Sparks : le propriétaire le règle à la console (il peut "
+               "changer entre deux de vos lectures), la cellule ne le modifie pas.",
                f"Ce qui est ouvert se lit à jour dans `{sortie['file']}`. **Une ouverture se PROPOSE** dans "
                f"`{sortie['proposals']}` — une ligne `tcp 587`, avec juste au-dessus une ligne `#` qui dit à quoi "
                "elle sert : le propriétaire décide, rien ne s'ouvre avant."]

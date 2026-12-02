@@ -11365,7 +11365,7 @@ Un relevé du trafic ne voit pas ce qu'un filtre posé au déploiement refuse d�
   apparaît dans son `firewall.?`, s'accepte à la console, et le Spark filtré garde cette sortie.
 - **Jouée sur les Forges réelles après le déploiement.**
 
-### [ ] SPK-196 · Modifier le socle de sortie de la Forge depuis la console
+### [~] SPK-196 · Modifier le socle de sortie de la Forge depuis la console
 
 - Spécification : `docs/DAT.md` **§78.16, écrite le 2026-12-02 avant le code** (la surface d'API, ce que le serveur refuse, l'atomicité, l'onglet « Sortie » de la Forge, les décisions du rédacteur, les preuves) · §78.5 (le socle est une
   donnée du registre), §78.8 · `docs/DESIGN_SYSTEM.md` §6.23 · `docs/DESIGN_SYSTEM_APP.md` SPK-DS-63 (à écrire avec l'écran).
@@ -11374,6 +11374,9 @@ Un relevé du trafic ne voit pas ce qu'un filtre posé au déploiement refuse d�
   transaction ; l'onglet « Sortie » de l'écran Forge ; le lien depuis la facette « Sortie » d'un Spark ; le seed ; le manuel M16.
 - **Décisions du rédacteur à confirmer par le responsable** (§78.16.5) : l'ouverture du socle refusée tant qu'un Spark protégé est filtré ; le retrait jamais refusé ; pas d'alerte hors bande ; le nom de l'onglet. Le code suit la lecture la plus prudente.
 - DoD : §78.16.7, dont **la mesure M6 sur Incus réel** (une cellule en marche, sans redémarrage).
+- **Tranche A, faite le 2026-12-02** : `sortie.py` (`ajouter_socle`, `retirer_socle`, `sparks_du_socle`, `poser_acl_socle`, `SocleProtege`), les trois routes et la lecture enrichie, le `423` par requête directe, l'audit `egress.socle.add` / `egress.socle.remove`,
+  les briefings de tout le parc rafraîchis, le contrat d'API régénéré, le seed (une sortie `udp 123` au socle ; l'ouvrir de nouveau refusé en nommant `analytics`), la phrase du dossier de l'agent. **Prouvé** : 32 preuves nouvelles (16 du service sans HTTP ; 15 de l'API contre le vrai registre,
+  dont le refus par requête directe, le retrait sur un Spark protégé, le `502` à registre intact, « seule l'ACL du socle est reposée », la phrase du dossier de l'agent ; 1 du seed, rouge sans lui) ; `make sparkd-test` : **3134 verts** ; `make contract-check` vert. **Pas encore** : l'écran, l'E2E, la mesure M6.
 - **Tranches** (le plan de découpage est un artefact, `CLAUDE.md` §5) : **A** le serveur — `sortie.py`, les trois routes, le refus `423`, l'audit, le briefing, le contrat d'API, le seed, les tests unitaires et d'API · **B** l'écran — l'onglet « Sortie »,
   le lien de la facette, SPK-DS-63, le manuel M16, l'E2E à la souris et au clavier, les captures observées · **C** la mesure M6 et l'épreuve `spk196-socle` sur le banc (Incus réel), ajoutée à la campagne `make forge-vm-campagne`.
 
