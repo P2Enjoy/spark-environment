@@ -11,7 +11,9 @@
       docs/BACKLOG.md#SPK-169, docs/DAT.md §70.1 (STO-MIROIR, SYS-RAID : l'état
       du miroir, pas seulement son pilote) ·
       docs/BACKLOG.md#SPK-119, docs/DAT.md §46.8 (SSH-COMPTES : la configuration
-      effective de chaque compte par usage) · docs/PROD_MIGRATIONS.md
+      effective de chaque compte par usage) · docs/BACKLOG.md#SPK-204,
+      docs/DAT.md §80.8, §80.13, §80.14 (SEC-IDS-* : les outils, les services, les
+      règles et le partage de la détection d'intrusions) · docs/PROD_MIGRATIONS.md
 
 La même série sert AVANT l'installation — pour savoir ce qui manque — et APRÈS,
 pour constater que le serveur est en état. Deux listes distinctes finiraient par
@@ -35,7 +37,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable, NamedTuple
 
-from . import caddy_unite, pare_feu, sortie
+from . import caddy_unite, ids, pare_feu, sortie
 from .translate import CLES_ISOLATION
 
 GIO = 1024**3
@@ -1028,6 +1030,103 @@ def signatures_d_analyse(hote: Hote, maintenant: float | None = None) -> Verdict
                    "`sudo systemctl restart clamav-freshclam` relance la mise à jour (docs/DAT.md §79.3).")
 
 
+#: SPK-204 · docs/DAT.md §80.8 : la détection d'intrusions. Les règles de Suricata ont moins de 3 jours (le minuteur les met à jour chaque nuit).
+SERVICES_IDS = ("suricata.service", "crowdsec.service")
+REGLES_PERIMEES_S = 3 * 86400
+_REMEDE_AMORCE_IDS = ("Rejouer l'amorce (`sudo /opt/spark-amorce.sh`), qui installe Suricata et CrowdSec sans leurs recommandations "
+                      "(docs/DAT.md §80.8, docs/PROD_MIGRATIONS.md OP-66).")
+
+
+def outils_ids(hote: Hote) -> Verdict:
+    """Contrôle SEC-IDS-OUTILS : Suricata, `suricata-update`, `cscli` et le videur de CrowdSec sont installés.
+
+    @spec docs/BACKLOG.md#SPK-204 · docs/DAT.md §80.8
+
+    Un AVERTISSEMENT, pas un échec, pour la raison de SEC-ANALYSE-OUTILS : une mise à jour de sparkd seule ne pose pas les paquets (seul le
+    rejeu de l'amorce le fait), et un échec ferait refuser la mise à jour elle-même. Le videur est contrôlé ici comme PAQUET posé ; il n'est
+    pas exigé actif (§80.14, décision 4).
+    """
+    titre = "Les outils de détection d'intrusions sont installés"
+    absents = [binaire for binaire in ids.BINAIRES if not hote.presence(binaire)]
+    if not absents:
+        return Verdict("SEC-IDS-OUTILS", titre, OK, ", ".join(ids.BINAIRES))
+    return Verdict("SEC-IDS-OUTILS", titre, AVERTISSEMENT, f"absents : {', '.join(absents)}", _REMEDE_AMORCE_IDS)
+
+
+def services_ids(hote: Hote) -> Verdict:
+    """Contrôle SEC-IDS-SERVICES : Suricata et l'agent CrowdSec sont actifs. Le videur ne l'est PAS exigé (§80.14, décision 4).
+
+    @spec docs/BACKLOG.md#SPK-204 · docs/DAT.md §80.8, §80.14
+    """
+    titre = "Suricata et l'agent CrowdSec tournent"
+    if not (hote.presence("suricata") and hote.presence("cscli")):
+        return Verdict("SEC-IDS-SERVICES", titre, INCONNU, "Suricata ou CrowdSec non installé")
+    brut = hote.executer(["systemctl", "show", *SERVICES_IDS, "-p", "Id", "-p", "ActiveState"])
+    if brut is None:
+        return Verdict("SEC-IDS-SERVICES", titre, INCONNU, "systemctl illisible")
+    etats: dict[str, str] = {}
+    for bloc in brut.split("\n\n"):
+        champs = dict(l.split("=", 1) for l in bloc.splitlines() if "=" in l)
+        if champs.get("Id"):
+            etats[champs["Id"]] = champs.get("ActiveState", "inconnu")
+    inactifs = [f"{identifiant.removesuffix('.service')} ({etats.get(identifiant, 'illisible')})"
+                for identifiant in SERVICES_IDS if etats.get(identifiant) != "active"]
+    if not inactifs:
+        return Verdict("SEC-IDS-SERVICES", titre, OK, "suricata et crowdsec actifs")
+    return Verdict("SEC-IDS-SERVICES", titre, AVERTISSEMENT, f"inactifs : {', '.join(inactifs)}",
+                   "Lire `journalctl -u suricata` et `journalctl -u crowdsec`, puis réinstaller sparkd (`python -m sparkd.install`), qui "
+                   "aligne les deux services (docs/DAT.md §80.8, docs/PROD_MIGRATIONS.md OP-66).")
+
+
+def regles_ids(hote: Hote, maintenant: float | None = None) -> Verdict:
+    """Contrôle SEC-IDS-REGLES : les règles de Suricata ont moins de 3 jours.
+
+    @spec docs/BACKLOG.md#SPK-204 · docs/DAT.md §80.8, §80.13 (M2 : sans `suricata.rules`, le service ne démarre pas)
+
+    L'âge se lit sur `suricata.rules`, que `suricata-update` réécrit à chaque passage du minuteur. Sans Suricata, rien à mesurer.
+    """
+    titre = "Les règles de détection sont à jour"
+    if not hote.presence("suricata"):
+        return Verdict("SEC-IDS-REGLES", titre, INCONNU, "Suricata absent")
+    brut = hote.executer(["stat", "-c", "%Y", "/" + ids.REGLES])
+    if not (brut and brut.strip().isdigit()):
+        return Verdict("SEC-IDS-REGLES", titre, AVERTISSEMENT, f"aucun fichier de règles (/{ids.REGLES})",
+                       "Lancer `sudo suricata-update`, ou réinstaller sparkd : Suricata ne démarre pas sans règles (docs/DAT.md §80.13, M2).")
+    age = (time.time() if maintenant is None else maintenant) - int(brut.strip())
+    jours = f"{age / 86400:.1f} jour(s)"
+    if age <= REGLES_PERIMEES_S:
+        return Verdict("SEC-IDS-REGLES", titre, OK, f"mises à jour il y a {jours}")
+    return Verdict("SEC-IDS-REGLES", titre, AVERTISSEMENT, f"mises à jour il y a {jours}, au-delà de 3 jours",
+                   "Lire `journalctl -u spark-ids-maj` : la Forge joint-elle rules.emergingthreats.net ? "
+                   "`sudo systemctl start spark-ids-maj` relance la mise à jour (docs/DAT.md §80.8).")
+
+
+def partage_ids(hote: Hote) -> Verdict:
+    """Contrôle SEC-IDS-PARTAGE : la Forge n'est PAS enrôlée auprès du service central de CrowdSec (aucun contact sans opt-in).
+
+    @spec docs/BACKLOG.md#SPK-204 · docs/DAT.md §80.2 point 2, §80.13 (M5 : le paquet enrôle la machine à l'installation), §80.14
+          (décisions 3 et 6 : le produit ne désenrôle pas une Forge déjà enrôlée, il la DIT) · CLAUDE.md §11
+
+    Les identifiants ne sont jamais recopiés dans le relevé : seule leur présence compte.
+    """
+    titre = "Aucun contact avec le service central de CrowdSec"
+    if not hote.presence("cscli"):
+        return Verdict("SEC-IDS-PARTAGE", titre, INCONNU, "CrowdSec absent")
+    identifiants = hote.lire("/etc/crowdsec/online_api_credentials.yaml")
+    if identifiants is None:
+        return Verdict("SEC-IDS-PARTAGE", titre, INCONNU, "identifiants en ligne illisibles")
+    if not identifiants.strip():
+        return Verdict("SEC-IDS-PARTAGE", titre, OK, "Forge non enrôlée : aucun contact avec le service central")
+    locale = hote.lire("/etc/crowdsec/config.yaml.local") or ""
+    if "sharing: false" in locale:
+        return Verdict("SEC-IDS-PARTAGE", titre, AVERTISSEMENT, "Forge déjà enrôlée auprès du service central ; partage coupé",
+                       "Elle a été enrôlée par une installation antérieure ; le produit ne la désenrôle pas (`cscli capi` le ferait). "
+                       "Le partage est coupé par `config.yaml.local` (docs/DAT.md §80.14, décision 6).")
+    return Verdict("SEC-IDS-PARTAGE", titre, AVERTISSEMENT, "Forge enrôlée auprès du service central : PARTAGE ACTIF",
+                   "Les adresses des attaquants et le scénario déclenché partent au service central. Réinstaller sparkd "
+                   "(`python -m sparkd.install`) pose `config.yaml.local`, qui coupe le partage (docs/DAT.md §80.13, M5).")
+
+
 def _x11_effectif(hote: Hote) -> bool | None:
     """Ce que `sshd` applique VRAIMENT, fragments et préséance compris.
 
@@ -1372,6 +1471,11 @@ CONTROLES: tuple[Callable[[Hote], Verdict], ...] = (
     outils_d_analyse,
     minuteurs_d_analyse,
     signatures_d_analyse,
+    # SPK-204 · §80.8 : la détection d'intrusions de la Forge.
+    outils_ids,
+    services_ids,
+    regles_ids,
+    partage_ids,
 )
 
 

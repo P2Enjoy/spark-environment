@@ -19,7 +19,7 @@ import subprocess
 
 import pytest
 
-from sparkd import forge_install
+from sparkd import forge_install, ids
 from sparkd.forge_install import ForgeInstallationError
 
 #: Forme de `zpool import` sans argument, pour le pool qu'une installation ratée
@@ -45,10 +45,13 @@ class Machine:
     def __init__(self, reponses: dict[str, tuple[int, str]]):
         self.reponses = reponses
         self.appels: list[str] = []
+        self.entrees: dict[str, str] = {}
 
     def __call__(self, command, *, timeout=120, input_text=None, check=True):
         ligne = " ".join(command)
         self.appels.append(ligne)
+        if input_text is not None:
+            self.entrees[ligne] = input_text
         code, sortie = self.reponses.get(ligne, (0, ""))
         if check and code:
             raise ForgeInstallationError(f"{command[0]} a refusé l'opération")
@@ -251,6 +254,9 @@ def _dependances(monkeypatch, tmp_path, absents: set[str]) -> Machine:
         f"gpg --show-keys --with-colons {tmp_path}/etc/apt/keyrings/.zabbly.asc.tmp": (
             0, f"fpr:::::::::{forge_install.ZABBLY_FINGERPRINT}:\n"),
         "dpkg --print-architecture": (0, "amd64\n"),
+        # SPK-204 : la clé du dépôt de CrowdSec, lue sous son nom temporaire.
+        f"gpg --show-keys --with-colons {tmp_path}/etc/apt/keyrings/.crowdsec.asc.tmp": (
+            0, f"pub:-:4096:1:376ED5326E93CD0C:1623225161:::-:::escaESCA::::::23::0:\nfpr:::::::::{ids.CROWDSEC_EMPREINTE}:\n"),
     })
     monkeypatch.setattr(forge_install, "_run", machine)
     monkeypatch.setattr(forge_install.shutil, "which",
@@ -299,3 +305,62 @@ def test_une_forge_qui_a_deja_tout_n_est_pas_touchee(monkeypatch, tmp_path):
     machine = _dependances(monkeypatch, tmp_path, set())
     assert forge_install.phase_dependencies()["changed"] is False
     assert not any(a.startswith("apt-get") for a in machine.appels)
+
+
+# --- SPK-204 · §80.8 : la détection d'intrusions est une dépendance de la Forge ---------------------------------------------------
+
+
+def test_une_forge_sans_detection_recoit_suricata_et_crowdsec_sans_leurs_recommandations(monkeypatch, tmp_path):
+    """@verifies docs/BACKLOG.md#SPK-204 · docs/DAT.md §80.8 (les paquets, sans leurs recommandations), §80.13 (M2 : `suricata-update` est un paquet à part)"""
+    machine = _dependances(monkeypatch, tmp_path, {"suricata", "cscli"})
+    assert forge_install.phase_dependencies()["changed"] is True
+    suricata = next(a for a in machine.appels if a.startswith("apt-get install") and "suricata" in a)
+    assert "--no-install-recommends" in suricata.split() and " suricata-update" in suricata
+    crowdsec = next(a for a in machine.appels if a.startswith("env DEBIAN_FRONTEND=noninteractive apt-get install") and " crowdsec " in a + " ")
+    assert "--no-install-recommends" in crowdsec.split() and "crowdsec-firewall-bouncer-nftables" in crowdsec
+
+
+def test_la_question_debconf_est_repondue_AVANT_l_installation_de_crowdsec(monkeypatch, tmp_path):
+    """@verifies docs/BACKLOG.md#SPK-204 · docs/DAT.md §80.2 point 2, §80.13 (M5), §80.14 (décision 3) · CLAUDE.md §11
+
+    Mesuré sur la machine du banc : sans cette réponse, la postinst du paquet enrôle la Forge auprès du service central de CrowdSec et active le partage des
+    signaux — contre l'arbitrage du responsable. `DISABLE_ONLINE_API` n'y est pas lue. C'est un contact avec un tiers : l'ordre est la preuve.
+    """
+    machine = _dependances(monkeypatch, tmp_path, {"cscli"})
+    forge_install.phase_dependencies()
+    reponse = machine.appels.index("debconf-set-selections")
+    installation = next(i for i, a in enumerate(machine.appels) if a.startswith("env DEBIAN_FRONTEND=noninteractive apt-get install") and "crowdsec" in a)
+    assert reponse < installation
+    assert machine.entrees["debconf-set-selections"].strip() == "crowdsec crowdsec/capi boolean false"
+    # Et aucune commande de l'exécuteur ne s'adresse au service central.
+    assert not any("capi" in a.split() or "cscli" in a.split() for a in machine.appels)
+
+
+def test_le_depot_de_crowdsec_est_pose_puis_connu_d_apt_avant_l_installation(monkeypatch, tmp_path):
+    machine = _dependances(monkeypatch, tmp_path, {"cscli"})
+    forge_install.phase_dependencies()
+    assert (tmp_path / "etc/apt/sources.list.d/crowdsec.sources").read_text() == ids.source_apt_crowdsec()
+    assert (tmp_path / "etc/apt/keyrings/crowdsec.asc").read_bytes() == b"cle"
+    mises_a_jour = [i for i, a in enumerate(machine.appels) if a == "apt-get update"]
+    installation = next(i for i, a in enumerate(machine.appels) if a.startswith("env DEBIAN_FRONTEND=noninteractive apt-get install"))
+    assert mises_a_jour[-1] < installation, "apt doit connaître le dépôt avant d'y chercher crowdsec"
+
+
+def test_une_cle_d_empreinte_inattendue_arrete_l_installation_avant_crowdsec(monkeypatch, tmp_path):
+    """@verifies docs/BACKLOG.md#SPK-204 · docs/DAT.md §80.8 : l'empreinte est vérifiée AVANT toute confiance."""
+    machine = _dependances(monkeypatch, tmp_path, {"cscli"})
+    machine.reponses[f"gpg --show-keys --with-colons {tmp_path}/etc/apt/keyrings/.crowdsec.asc.tmp"] = (
+        0, "pub:-:4096:1:AAAA:1:::-:::escaESCA::::::23::0:\nfpr:::::::::" + "B" * 40 + ":\n")
+    with pytest.raises(ForgeInstallationError, match="empreinte"):
+        forge_install.phase_dependencies()
+    assert not any("crowdsec" in a for a in machine.appels if a.startswith(("env ", "debconf")))
+    assert not (tmp_path / "etc/apt/keyrings/crowdsec.asc").exists()
+    assert not (tmp_path / "etc/apt/sources.list.d/crowdsec.sources").exists()
+
+
+@pytest.mark.parametrize("binaire", ids.BINAIRES)
+def test_les_binaires_de_detection_font_partie_de_ce_que_la_phase_exige(binaire, monkeypatch, tmp_path):
+    """Une Forge à laquelle il manque un seul binaire de détection rejoue la phase : le rejeu de l'amorce la rattrape (OP-66)."""
+    machine = _dependances(monkeypatch, tmp_path, {binaire})
+    assert forge_install.phase_dependencies()["changed"] is True
+    assert any(a.startswith("apt-get install") for a in machine.appels)

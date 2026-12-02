@@ -149,6 +149,27 @@ du parc joignaient hors 22, 80, 443 et ICMP (OP-63 : la coupure est acceptée, D
 
 ## 3. Opérations en attente
 
+### OP-66 · La détection d'intrusions : Suricata et CrowdSec, sans partage, sans videur actif (SPK-204)
+
+```
+État          : EN ATTENTE — à jouer sur instruction du responsable. MESURÉE sur la machine du banc (Ubuntu 26.04) ; PAS sur une Forge réelle, ni sur Ubuntu 24.04 (Suricata y est une autre version).
+Avant         : **le responsable recoupe l'empreinte de la clé du dépôt de CrowdSec** — `6A89E3C2303A901A889971D3376ED5326E93CD0C` — avec la documentation de CrowdSec. Elle a été relevée par TLS sur le dépôt lui-même
+                (DAT §80.14, décision 2) : cela prouve que c'est celle qu'il sert, pas qu'elle est la bonne.
+Quoi          : les paquets `suricata`, `suricata-update` (Ubuntu), `crowdsec` et `crowdsec-firewall-bouncer-nftables` (dépôt amont, suite `any`), sans leurs recommandations ; l'unité de Suricata (drop-in
+                `/etc/systemd/system/suricata.service.d/spark.conf`, interface de la route par défaut) ; `/etc/crowdsec/config.yaml.local` (aucun partage) ; `spark-ids-maj.service` et `.timer` ; les contrôles de préflight SEC-IDS-*.
+Migration     : AUCUNE. Retour arrière : `systemctl disable --now spark-ids-maj.timer suricata crowdsec`, `apt-get remove --purge suricata suricata-update crowdsec crowdsec-firewall-bouncer-nftables`, puis
+                supprimer `/etc/apt/sources.list.d/crowdsec.sources`, `/etc/apt/keyrings/crowdsec.asc` et le drop-in.
+À redéployer  : sparkd (la mise à jour de la console), **puis rejouer l'amorce** (`sudo /opt/spark-amorce.sh`), qui pose les paquets : une mise à jour de sparkd seule n'installe rien (le préflight le dit : SEC-IDS-OUTILS).
+Variables     : AUCUNE.
+Effet à connaître : **+ 620 Mio de mémoire résidente** (Suricata 467 Mio avec 53 625 règles, CrowdSec 176 Mio) ; une Forge à mémoire serrée le sentira. La Forge joint `rules.emergingthreats.net` (46 Mio de règles, chaque nuit),
+                `packagecloud.io` (le dépôt) et le hub de CrowdSec. **Aucun port n'est ouvert** (CrowdSec n'écoute que sur 127.0.0.1:8080 et :6060). **Aucun contact avec le service central de CrowdSec** : la Forge n'y est pas enrôlée
+                (réponse `debconf` `crowdsec/capi=false`) et le partage est coupé en ceinture. **Rien n'est encore bloqué** : le videur est installé mais désactivé (SPK-206), Suricata alerte sans couper.
+Vérifier      : `sudo python -m sparkd.preflight` : SEC-IDS-OUTILS, SEC-IDS-SERVICES, SEC-IDS-REGLES, SEC-IDS-PARTAGE verts ; `sudo wc -c /etc/crowdsec/online_api_credentials.yaml` rend 0 ;
+                `systemctl is-enabled crowdsec-firewall-bouncer` rend `disabled` ; `sudo nft list tables` ne montre aucune table `crowdsec` ; `systemctl list-timers spark-ids-maj.timer` donne une échéance.
+Risques       : **une Forge DÉJÀ enrôlée** (un CrowdSec posé à la main avant) n'est pas désenrôlée : le préflight le dit (SEC-IDS-PARTAGE) et le partage y est coupé par `config.yaml.local` ; Suricata sur Ubuntu 24.04 n'est pas mesuré ;
+                la suite `any` du dépôt amont n'est pas celle d'une distribution : une version incompatible avec la distribution de la Forge se verrait à l'installation, jamais en silence.
+```
+
 ### OP-65 · Modifier le socle de sortie de la Forge : `sparkd` et la console (SPK-196, tranche A : le serveur)
 
 ```

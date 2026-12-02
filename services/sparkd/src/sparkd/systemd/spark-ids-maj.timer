@@ -1,0 +1,17 @@
+# La mise à jour de la détection d'intrusions, chaque nuit.
+#
+# @spec docs/BACKLOG.md#SPK-204 · docs/DAT.md §80.8 (nocturne), §80.13 (M3 : 23 s de téléchargement, 18 s de contrôle des
+#       règles). 02:30, avant l'analyse de sécurité de 03:30 (§79.4) : les deux ne se disputent ni la mémoire ni le disque.
+#       Rattrapée au démarrage si la Forge était éteinte.
+
+[Unit]
+Description=Mise à jour de la détection d'intrusions, chaque nuit
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+RandomizedDelaySec=20min
+Persistent=true
+Unit=spark-ids-maj.service
+
+[Install]
+WantedBy=timers.target

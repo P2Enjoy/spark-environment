@@ -1,0 +1,27 @@
+# La mise à jour de la détection d'intrusions de la Forge : les règles de Suricata, puis le hub de CrowdSec.
+#
+# @spec docs/BACKLOG.md#SPK-204 · docs/DAT.md §80.8 (le minuteur nocturne ; un rechargement seulement si quelque chose a
+#       changé), §80.13 (M3)
+#
+# `@SPARKD_PYTHON@` est rendu par `python -m sparkd.install`, comme pour `sparkd.service` : la mise à jour est un module du
+# paquet installé.
+#
+# Pas de `ProtectSystem=` : `suricata-update` écrit ses règles sous `/var/lib/suricata` et `cscli hub upgrade` sous
+# `/etc/crowdsec`, et desserrer un bac à sable chemin par chemin ferait dépendre l'unité de la disposition interne de deux
+# outils tiers. Elle ne sort que vers leurs dépôts, et ne s'élève pas (`NoNewPrivileges`).
+
+[Unit]
+Description=Mise à jour de la détection d'intrusions (règles de Suricata, hub de CrowdSec)
+Documentation=https://github.com/P2Enjoy/spark-environment
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=@SPARKD_PYTHON@ -m sparkd.ids_maj
+User=root
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=45min
+NoNewPrivileges=yes
+PrivateTmp=yes

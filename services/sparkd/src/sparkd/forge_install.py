@@ -9,7 +9,10 @@
       n'est pas importé) · docs/BACKLOG.md#SPK-176, docs/DAT.md §70.6 (la mise
       à niveau ZFS, facultative et demandée) · docs/BACKLOG.md#SPK-198,
       docs/DAT.md §79.3 (les outils d'analyse de sécurité, des dépendances de la
-      Forge) · docs/PROD_MIGRATIONS.md
+      Forge) · docs/BACKLOG.md#SPK-204, docs/DAT.md §80.8, §80.13, §80.14 (la
+      détection d'intrusions : Suricata, CrowdSec, le dépôt amont à empreinte
+      vérifiée, la réponse `debconf` donnée AVANT l'installation) ·
+      docs/PROD_MIGRATIONS.md
 
 Le navigateur ne fournit jamais une commande. Il fournit le plan versionné du
 §50.4 ; ce module revalide chaque valeur et chaque invariant sur la Forge avant
@@ -34,7 +37,7 @@ from typing import Any, Callable
 
 from . import __version__
 from . import install as package_install
-from . import caddy_unite, pare_feu
+from . import caddy_unite, ids, pare_feu
 from .preflight import INCUS_MINIMUM, verifier
 
 
@@ -235,8 +238,9 @@ def _incus_version() -> tuple[int, int] | None:
 def phase_dependencies() -> dict[str, object]:
     # SPK-198 · §79.3 : les outils d'analyse sont des dépendances de la Forge.
     # Une Forge qui ne les a pas encore les reçoit au prochain passage.
+    # SPK-204 · §80.8 : la détection d'intrusions l'est aussi (Suricata, `suricata-update`, `cscli`, le videur de CrowdSec).
     required = ("incus", "zfs", "python3", "caddy", "nft",
-                "clamscan", "freshclam", "chkrootkit", "debsums")
+                "clamscan", "freshclam", "chkrootkit", "debsums", *ids.BINAIRES)
     missing = [binary for binary in required if shutil.which(binary) is None]
     if not missing and (_incus_version() or (0, 0)) >= INCUS_MINIMUM:
         return {"changed": False, "incus": ".".join(map(str, _incus_version() or ())) }
@@ -278,10 +282,40 @@ def phase_dependencies() -> dict[str, object]:
          timeout=1800)
     # §79.3 : les signatures se tiennent à jour par l'unité du paquet.
     _run(["systemctl", "enable", "--now", "clamav-freshclam.service"])
+    _poser_detection_d_intrusions()
     version = _incus_version()
     if version is None or version < INCUS_MINIMUM:
         raise ForgeInstallationError("Incus reste plus ancien que 6.19 après installation")
     return {"changed": True, "incus": ".".join(map(str, version))}
+
+
+def _poser_detection_d_intrusions() -> None:
+    """Suricata (Ubuntu) et CrowdSec (dépôt amont) : les PAQUETS seulement (SPK-204, docs/DAT.md §80.8).
+
+    Leur configuration — l'unité de Suricata sur l'interface publique, la configuration locale de CrowdSec, le minuteur — est
+    posée plus tard par `python -m sparkd.install`, qui connaît le réseau de la Forge. Trois précautions, mesurées (§80.13) :
+
+    - **sans leurs recommandations** ;
+    - **la clé du dépôt de CrowdSec n'est posée qu'après la vérification de son empreinte épinglée** ;
+    - **la question `debconf` `crowdsec/capi` est répondue `false` AVANT l'installation** : sans cela, la postinst du paquet enrôle
+      la Forge auprès du service central de CrowdSec et active le partage des signaux, contre l'arbitrage du responsable (M5).
+    """
+    _run(["apt-get", "install", "-y", "--no-install-recommends", *ids.PAQUETS_SURICATA], timeout=1800)
+
+    def telecharger(url: str) -> bytes:
+        return urllib.request.urlopen(url, timeout=30).read()
+
+    def empreintes(chemin: Path) -> str:
+        return _run(["gpg", "--show-keys", "--with-colons", str(chemin)]).stdout
+
+    try:
+        ids.poser_depot_crowdsec(Path("/"), telecharger, empreintes)
+    except ids.IdsError as erreur:
+        raise ForgeInstallationError(str(erreur)) from erreur
+    _run(["apt-get", "update"], timeout=900)
+    _run(["debconf-set-selections"], input_text=f"{ids.DEBCONF_CAPI}\n")
+    _run(["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "--no-install-recommends",
+          *ids.PAQUETS_CROWDSEC], timeout=1800)
 
 
 def _atomic_write(path: Path, content: str, mode: int) -> None:

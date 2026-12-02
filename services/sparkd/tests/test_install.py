@@ -160,6 +160,8 @@ def test_l_installateur_pose_les_unites_du_paquet_et_le_commit(monkeypatch, tmp_
         # SPK-198 · §79.4 : les minuteurs des analyses de sécurité.
         ["systemctl", "enable", "--now", "spark-analyse-rapide.timer",
          "spark-analyse-complete.timer"],
+        # SPK-204 · §80.8 : le minuteur de la détection d'intrusions. Sans les paquets (aucun binaire), aucun service.
+        ["systemctl", "enable", "--now", "spark-ids-maj.timer"],
         ["systemctl", "enable", "sparkd"],
         ["systemctl", "restart", "sparkd"],
     ]
@@ -278,3 +280,60 @@ def test_une_mise_a_jour_sur_une_forge_alignee_ne_touche_pas_a_caddy(monkeypatch
     commandes: list[list[str]] = []
     install.install(cible, runner=commandes.append, **arguments)
     assert not any("caddy" in " ".join(c) for c in commandes)
+
+
+# --- SPK-204 · docs/DAT.md §80.8 : la détection d'intrusions -------------------------------------------------------------------
+
+
+IDS_PRESENTS = {"suricata", "suricata-update", "cscli", "crowdsec-firewall-bouncer"}
+
+
+def _lire_ids(commande):
+    if commande[:2] == ["ip", "-o"]:
+        return "1.1.1.1 via 10.0.2.2 dev enp0s2 src 10.0.2.15 uid 0"
+    if commande[:2] == ["systemctl", "is-active"]:
+        return "inactive"
+    return ALIGNEE(commande)
+
+
+def test_l_installateur_pose_la_detection_d_intrusions_quand_les_paquets_sont_la(monkeypatch, tmp_path):
+    """@verifies docs/BACKLOG.md#SPK-204 · docs/DAT.md §80.8 : l'unité de Suricata sur l'interface RELEVÉE, la configuration de CrowdSec sans partage,
+    le minuteur de mise à jour — et le videur DÉSACTIVÉ, jamais activé (§80.14, décision 4)."""
+    cible = paths(tmp_path)
+    commandes: list[list[str]] = []
+    monkeypatch.setattr(install, "commit_du_paquet", lambda: "abc123def456")
+    install.install(cible, runner=commandes.append, healthcheck=lambda: True, preflight=lambda: 0, uid=0,
+                    sleep=lambda _: None, announce=lambda *_: None, lire=_lire_ids,
+                    presence=lambda b: b in IDS_PRESENTS)
+    assert (cible.racine / "etc/systemd/system/suricata.service.d/spark.conf").read_text(encoding="utf-8").count("--af-packet=enp0s2") == 1
+    assert "sharing: false" in (cible.racine / "etc/crowdsec/config.yaml.local").read_text(encoding="utf-8")
+    assert ["systemctl", "enable", "--now", "spark-ids-maj.timer"] in commandes
+    assert ["systemctl", "disable", "--now", "crowdsec-firewall-bouncer"] in commandes
+    assert not any(c[:2] == ["systemctl", "enable"] and "crowdsec-firewall-bouncer" in c for c in commandes)
+    # L'unité d'écriture du drop-in précède le `daemon-reload` commun, qui la relit.
+    assert (cible.racine / "etc/systemd/system/suricata.service.d/spark.conf").is_file()
+    assert commandes.index(["systemctl", "daemon-reload"]) < commandes.index(["systemctl", "restart", "suricata"])
+
+
+def test_la_mise_a_jour_de_detection_est_une_unite_du_paquet_rendue_avec_son_python(monkeypatch, tmp_path):
+    cible = paths(tmp_path)
+    monkeypatch.setattr(install, "commit_du_paquet", lambda: "abc123def456")
+    install.install(cible, runner=lambda _: None, healthcheck=lambda: True, preflight=lambda: 0, uid=0,
+                    sleep=lambda _: None, announce=lambda *_: None, lire=ALIGNEE, presence=lambda b: False)
+    service = (cible.systemd / "spark-ids-maj.service").read_text(encoding="utf-8")
+    assert f"ExecStart={cible.python} -m sparkd.ids_maj" in service
+    assert "@SPARKD_PYTHON@ -m" not in "\n".join(l for l in service.splitlines() if not l.startswith("#"))
+    assert "OnCalendar=*-*-* 02:30:00" in (cible.systemd / "spark-ids-maj.timer").read_text(encoding="utf-8")
+    assert "Persistent=true" in (cible.systemd / "spark-ids-maj.timer").read_text(encoding="utf-8")
+
+
+def test_sans_les_paquets_aucune_commande_de_detection_n_est_passee(monkeypatch, tmp_path):
+    """Une mise à jour de sparkd seule ne pose pas les paquets (seul le rejeu de l'amorce le fait)."""
+    cible = paths(tmp_path)
+    commandes: list[list[str]] = []
+    monkeypatch.setattr(install, "commit_du_paquet", lambda: "abc123def456")
+    install.install(cible, runner=commandes.append, healthcheck=lambda: True, preflight=lambda: 0, uid=0,
+                    sleep=lambda _: None, announce=lambda *_: None, lire=ALIGNEE, presence=lambda b: False)
+    for commande in commandes:
+        assert "suricata" not in " ".join(commande) and "crowdsec" not in " ".join(commande), commande
+    assert not (cible.racine / "etc/systemd/system/suricata.service.d").exists()

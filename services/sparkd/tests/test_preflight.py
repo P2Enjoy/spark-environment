@@ -335,6 +335,8 @@ def test_chaque_controle_porte_un_code_stable_et_unique():
         "SSH-COMPTES",
         # SPK-198 · §79.3 : les outils, les minuteurs et les signatures des analyses.
         "SEC-ANALYSE-OUTILS", "SEC-ANALYSE-MINUTEURS", "SEC-ANALYSE-SIGNATURES",
+        # SPK-204 · §80.8 : les outils, les services, les règles et le partage de la détection d'intrusions.
+        "SEC-IDS-OUTILS", "SEC-IDS-SERVICES", "SEC-IDS-REGLES", "SEC-IDS-PARTAGE",
     }
 
 

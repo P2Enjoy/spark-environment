@@ -7,7 +7,10 @@
       docs/BACKLOG.md#SPK-129 · docs/DAT.md §51.5 (la mise à jour aligne aussi
       l'unité qui porte Caddy) · docs/PROD_MIGRATIONS.md#OP-28 ·
       docs/BACKLOG.md#SPK-198 · docs/DAT.md §79.4 (l'unité d'analyse et ses deux
-      minuteurs, posés et activés à chaque installation)
+      minuteurs, posés et activés à chaque installation) ·
+      docs/BACKLOG.md#SPK-204 · docs/DAT.md §80.8, §80.13 (la détection d'intrusions :
+      l'unité de Suricata, la configuration de CrowdSec sans partage, le minuteur de
+      mise à jour ; le videur n'est jamais activé ici)
 
 Le dépôt n'est volontairement pas une entrée de ce module. Une Forge reçoit le
 paquet Python directement depuis la source publique ; les migrations et les
@@ -32,7 +35,7 @@ from pathlib import Path
 from typing import Callable
 
 from . import __version__
-from . import caddy_unite, pare_feu
+from . import caddy_unite, ids, pare_feu
 from .build import commit_du_paquet
 
 
@@ -43,11 +46,14 @@ DEFAULT_SYSTEMD = Path("/etc/systemd/system")
 #: pose avec la tranche, avant `sparkd`.
 UNIT_NAMES = ("spark.slice", "spark-delegation.service", "sparkd.service",
               "spark-analyse@.service", "spark-analyse-rapide.timer",
-              "spark-analyse-complete.timer")
+              "spark-analyse-complete.timer",
+              "spark-ids-maj.service", "spark-ids-maj.timer")
 #: SPK-198 · docs/DAT.md §79.4 : les analyses de sécurité. Les minuteurs sont
 #: activés à chaque installation ; l'unité de service n'a pas à l'être, ce sont
 #: eux (ou un geste de la console) qui la lancent.
 ANALYSE_TIMERS = ("spark-analyse-rapide.timer", "spark-analyse-complete.timer")
+#: SPK-204 · docs/DAT.md §80.8 : la mise à jour nocturne de la détection d'intrusions.
+IDS_TIMER = "spark-ids-maj.timer"
 DELEGATION_UNIT = "spark-delegation.service"
 
 
@@ -179,7 +185,8 @@ def _render_unit(name: str, python: Path) -> str:
         raise InstallationError("interpréteur du paquet invalide")
     content = packaged_unit(name)
     # SPK-198 · §79.4 : l'analyseur est, comme sparkd, un module du paquet installé.
-    modules = {"sparkd.service": "sparkd", "spark-analyse@.service": "sparkd.analyse"}
+    modules = {"sparkd.service": "sparkd", "spark-analyse@.service": "sparkd.analyse",
+               "spark-ids-maj.service": "sparkd.ids_maj"}
     if name in modules:
         directive = f"ExecStart=@SPARKD_PYTHON@ -m {modules[name]}"
         if name == "spark-analyse@.service":
@@ -222,7 +229,7 @@ def install(paths: Paths | None = None, *, runner: Runner = _run,
             healthcheck: Healthcheck = _healthz, preflight: Preflight = _preflight,
             uid: int | None = None, sleep: Callable[[float], None] = time.sleep,
             start: bool = True, announce: Announcer = _announce,
-            lire: Lecteur = _lire) -> None:
+            lire: Lecteur = _lire, presence: ids.Presence = ids._presence_par_defaut) -> None:
     """Pose les unités du paquet et démarre la build nouvellement installée.
 
     ``--no-start`` sert seulement à préparer une Forge dont les dépendances ne
@@ -251,6 +258,10 @@ def install(paths: Paths | None = None, *, runner: Runner = _run,
     # SPK-129 · §51.5 : le complément de l'unité de Caddy est un fichier du
     # produit, posé au même moment et relu par le même `daemon-reload`.
     caddy_complement_change = caddy_unite.ecrire(racine=paths.racine)
+    # SPK-204 · §80.8 : l'unité de Suricata (sur l'interface publique RELEVÉE) et la configuration de CrowdSec sans partage
+    # sont posées avec les autres fichiers du produit, AVANT le `daemon-reload` commun. Sans les paquets, rien n'est écrit.
+    ids_changements = ids.ecrire(
+        paths.racine, ids.interface_publique(lire) if presence("suricata") else None, presence=presence)
     announce("units", "done")
 
     announce("daemon_reload", "in_progress")
@@ -295,6 +306,10 @@ def install(paths: Paths | None = None, *, runner: Runner = _run,
     # SPK-198 · §79.4 : les minuteurs des analyses de sécurité. `enable --now`
     # est idempotent ; une Forge mise à jour les reçoit par ce chemin.
     runner(["systemctl", "enable", "--now", *ANALYSE_TIMERS])
+    # SPK-204 · §80.8 : le minuteur de la détection d'intrusions, puis ses services — le videur de CrowdSec y est
+    # DÉSACTIVÉ, jamais activé (§80.14, décision 4).
+    runner(["systemctl", "enable", "--now", IDS_TIMER])
+    ids.aligner(runner, lire, paths.racine, ids_changements, presence=presence)
     runner(["systemctl", "enable", "sparkd"])
     announce("restart", "in_progress")
     runner(["systemctl", "restart", "sparkd"])
