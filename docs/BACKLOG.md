@@ -11544,7 +11544,9 @@ SPK-207 dépend du lot 10 (le filtre de sortie).
 
 ### [ ] SPK-204 · Installer et tenir à jour Suricata et CrowdSec
 
-- Spécification : `docs/DAT.md` **§80.8**, §80.3 · §79.3 (le patron de l'installation).
+- Spécification : `docs/DAT.md` **§80.8**, §80.3 · §79.3 (le patron de l'installation) · **§80.13 (les mesures du 2026-12-02, qui corrigent le §80.3 et le §80.8) et §80.14 (les décisions du rédacteur, à confirmer)**.
+- **Mesuré avant le code** (`spk204-mesures-suricata`, `-crowdsec`, `-partage`, `-videur`, sur Ubuntu 26.04) : l'interface publique n'est pas `eno1` ; `suricata-update` est un paquet à part ; **le dépôt amont de CrowdSec n'a pas de suite pour 26.04** (suite `any`) ; **le paquet CrowdSec active le partage avec le service central à l'installation** — évité par une réponse `debconf` ; le videur est installé inactif et crée ses propres tables (`input` et `forward`).
+- Portée : la phase `dependencies` (paquets, dépôt et clé vérifiés, réponse `debconf`) ; le rendu et la pose de l'unité de Suricata, de la configuration de CrowdSec (partage coupé) et du minuteur `spark-ids-maj.timer` ; les contrôles de préflight `SEC-IDS-OUTILS`, `SEC-IDS-SERVICES`, `SEC-IDS-REGLES`, `SEC-IDS-PARTAGE` ; l'épreuve du banc. **Hors portée, SPK-206** : le videur, la liste blanche, le profil de l'échelle.
 
 ### [ ] SPK-205 · La détection Suricata et le journal des alertes
 

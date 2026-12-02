@@ -20356,8 +20356,8 @@ jour par un minuteur sur la Forge, et que tout soit amorcé à l'installation pa
 
 ### 80.3 Ce que chaque pièce fait
 
-- **Suricata, en IDS passif** (capture `af-packet`, jamais en ligne). Il écoute **`eno1`**, ce qui entre et sort
-  d'Internet, et **`sparkbr0`**, ce qui sort des Sparks **avant** le NAT : la source y est l'adresse privée du Spark,
+- **Suricata, en IDS passif** (capture `af-packet`, jamais en ligne). Il écoute **l'interface de la route par défaut** — `eno1` sur Scaleway, `enp0s2` sur le banc :
+  relevée à l'installation, jamais supposée (§80.13, M1) —, ce qui entre et sort d'Internet, et **`sparkbr0`**, ce qui sort des Sparks **avant** le NAT : la source y est l'adresse privée du Spark,
   donc attribuable (§15). Règles **ET Open**. Il ne coupe rien lui-même : un faux positif ne doit pas couper un
   service. Ses alertes vont dans `eve.json`.
 - **CrowdSec, l'agent**, lit les journaux et applique des **scénarios**. Ses sources : `sshd` (le journal système), les
@@ -20444,14 +20444,17 @@ Ce point dépend du **lot 10** (SPK-193 et suivants) et se code avec lui.
 
 ### 80.8 Installation et mise à jour
 
-- **Les paquets.** `suricata` vient d'Ubuntu. `crowdsec` et `crowdsec-firewall-bouncer-nftables` viennent du dépôt
-  amont de CrowdSec, à empreinte de clé vérifiée **avant** toute confiance, comme Zabbly pour Incus (§3.1). Les poser
-  revient à la phase `dependencies` de l'exécuteur (§79.3), sans leurs recommandations.
+- **Les paquets.** `suricata` et `suricata-update` (un paquet à part : `suricata` ne l'apporte pas) viennent d'Ubuntu.
+  `crowdsec` et `crowdsec-firewall-bouncer-nftables` viennent du dépôt amont de CrowdSec, **suite générique `any`** (il n'en
+  publie pas pour Ubuntu 26.04 : §80.13, M4), à empreinte de clé vérifiée **avant** toute confiance, comme Zabbly pour Incus
+  (§3.1). Les poser revient à la phase `dependencies` de l'exécuteur (§79.3), **sans leurs recommandations**, et **la question
+  `debconf` `crowdsec/capi` est répondue `false` AVANT l'installation** : sans cela, le paquet enrôle la Forge auprès du service
+  central de CrowdSec et active le partage des signaux (§80.13, M5), contre l'arbitrage 2 du §80.2.
 - **Les mises à jour.** Un minuteur nocturne, `spark-ids-maj.timer`, lance `suricata-update` (les règles ET Open) puis
   `cscli hub upgrade` (les scénarios et les analyseurs). Il recharge les deux services seulement si quelque chose a
   changé. Les paquets eux-mêmes suivent le chemin de tous les paquets (§70.5, §73).
-- **Le préflight** gagne des contrôles : les deux services actifs, le videur actif, des règles de moins de 3 jours, et
-  la liste blanche posée.
+- **Le préflight** gagne des contrôles, **par unité** : SPK-204 — les outils posés, les deux services actifs (Suricata et
+  l'agent CrowdSec), des règles de moins de 3 jours ; SPK-206 — le videur actif et la liste blanche posée (§80.13, décision 4).
 - **Tout est amorcé à l'installation**, par la même phase que le reste. Une Forge existante le reçoit au rejeu de son
   amorce.
 
@@ -20498,3 +20501,27 @@ Les Sparks dont la sortie est restreinte sont nommés, chacun avec un lien vers 
    ajout d'accès à un objet protégé. Tranché par le responsable le 2026-12-01.
 7. **L'adresse de la console est relevée à chaque ouverture de tunnel** et mise en liste blanche.
 8. **L'onglet s'appelle « Intrusions ».**
+
+### 80.13 Ce que les mesures de SPK-204 ont établi, et corrigé (2026-12-02)
+
+Mesuré sur la machine du banc (Ubuntu 26.04, `resolute`, 4 vCPU, 5,9 Gio), par `e2e/forge-vm/epreuves/spk204-mesures-*.mjs`, avant tout code. Le §80.3 et le §80.8 supposaient des faits que personne n'avait vus.
+
+| | Fait mesuré | Conséquence |
+|---|---|---|
+| **M1** | L'interface publique du banc est `enp0s2` ; le §80.3 disait `eno1`, qui est celui de Scaleway. | L'interface est **celle de la route par défaut**, relevée à l'installation (`ip -o route get 1.1.1.1`). |
+| **M2** | `suricata` 8.0.3 vient d'Ubuntu (universe), s'installe en 9 s et n'ouvre **aucun port**. **`suricata-update` n'est pas livré avec lui** (1.3.7, un paquet à part). L'unité livrée échoue telle quelle : sa configuration capture `eth0`, et `suricata.rules` n'existe pas. | Poser `suricata-update` ; **mettre les règles à jour AVANT le premier démarrage** ; surcharger l'unité par un `drop-in` (`--af-packet=<interface>`). |
+| **M3** | `suricata-update` récupère ET Open en 23 s : 69 602 règles, 53 625 actives, 46 Mio, plus 18 s de `suricata -T`. Suricata chargé tient **467 Mio** (4 threads de capture). L'unité d'Ubuntu `suricata.service` sait recharger les règles (`suricatasc -c reload-rules`). | Le minuteur recharge **sans redémarrer** ; la mémoire est à compter dans le dimensionnement de la Forge. |
+| **M4** | Le dépôt amont de CrowdSec **n'a pas de suite pour Ubuntu 26.04** (`dists/resolute` : 404) ; `noble`, `jammy` et la suite générique **`any`** répondent. `any` pose `crowdsec` 1.8.2 et le videur nftables 0.0.38 ; le paquet d'Ubuntu est la 1.4.6, sans le videur. La clé du dépôt porte l'empreinte primaire **`6A89E3C2303A901A889971D3376ED5326E93CD0C`** (sous-clé `C358C5638A13ACC3A665A9419EB2753BF09DFB77`). | Suite **`any`**. L'empreinte est **épinglée au code** et vérifiée avant toute confiance. **Elle a été relevée le 2026-12-02 par TLS sur `packagecloud.io`, pas recoupée avec une source indépendante** : à faire par le responsable (§80.14). |
+| **M5** | **Le paquet enrôle la machine auprès de l'API centrale à l'installation** : « Sharing signals is enabled », « Pulling community blocklist is enabled ». `DISABLE_ONLINE_API` n'est **pas** honorée par la postinst. La question `debconf` **`crowdsec/capi`** (défaut `true`) commande `cscli capi register` : prépositionnée à `false`, le fichier d'identifiants reste vide, l'agent tourne sur l'API locale seule, `cscli capi status` dit « not registered ». Si la machine est déjà enrôlée, `config.yaml.local` (`api.server.online_client.sharing: false`, `pull.community: false`, `pull.blocklists: false`) coupe le partage **sans la désenrôler**. | **Contraire à l'arbitrage 2 (§80.2).** Réponse `debconf` **avant** l'installation ; `config.yaml.local` en ceinture ; une Forge déjà enrôlée par une installation antérieure est **dite** au préflight. |
+| **M6** | Le videur est **installé mais inactif et non configuré** après l'installation. `cscli bouncers add <nom> -o raw` rend une clé de 43 caractères ; posée dans `api_key`, le videur démarre et crée **deux tables à lui**, `ip crowdsec` et `ip6 crowdsec6`, avec des chaînes `input` **et `forward`** (priorité `filter - 10`). Elles ne touchent ni `spark_filter` ni `incus`. | Une table par propriétaire (§80.12, point 2) est **vérifiée**, et un ban couvre aussi ce qui va aux Sparks (`forward`, §80.4). |
+| **M7** | L'amorce de CrowdSec (`cscli setup`) détecte `sshd` (`auth.log`), `syslog`, `kern.log` et pose une acquisition `journalctl` pour **`caddy.service`** — or la Forge fait tourner **`caddy-api.service`** (§51.5). | L'acquisition de Caddy est **écrite par le produit** sur la bonne unité (SPK-206). |
+| **M8** | CrowdSec n'écoute que sur la boucle locale (`127.0.0.1:8080`, API ; `127.0.0.1:6060`, métriques) et tient **176 Mio**. | SEC-PORTS ne le voit pas ; mémoire de Suricata et de CrowdSec ensemble : **environ 650 Mio**. |
+
+### 80.14 Décisions du rédacteur de SPK-204, à confirmer par le responsable (2026-12-02)
+
+1. **L'interface capturée est celle de la route par défaut**, pas `eno1` (M1).
+2. **Le dépôt amont de CrowdSec, suite `any`, empreinte épinglée** (M4). **Il faut que le responsable recoupe l'empreinte `6A89E3C2…6E93CD0C` avec la documentation de CrowdSec** : elle a été relevée par TLS sur le dépôt lui-même, ce qui prouve qu'elle est celle que ce dépôt sert, pas qu'elle est la bonne.
+3. **Aucun contact avec le service central de CrowdSec avant l'opt-in de SPK-209** : réponse `debconf` `crowdsec/capi=false` et `config.yaml.local` (M5). C'est la posture de consentement du §80.2, tenue par le code et par un test, pas par une promesse (`CLAUDE.md` §11 : toute évolution de cette posture se soumet au responsable).
+4. **SPK-204 n'active PAS le videur.** Sans liste blanche (SPK-206), la première fausse alerte `ssh` enfermerait l'exploitant dehors (§80.5). L'agent CrowdSec tourne (il détecte, il décide, rien n'est appliqué), Suricata tourne (il alerte) ; **le videur est enregistré, configuré et démarré par SPK-206, avec la liste blanche et le profil de l'échelle**. Les contrôles de préflight « videur actif » et « liste blanche posée » viennent avec lui.
+5. **Suricata part d'une règle à jour** : l'installation lance `suricata-update` avant de démarrer le service, et le minuteur `spark-ids-maj.timer` le refait chaque nuit puis recharge Suricata **sans le redémarrer**.
+6. **Une Forge déjà enrôlée** (un CrowdSec posé à la main avant ce lot) n'est **pas désenrôlée** par le produit : elle est dite au préflight (`SEC-IDS-PARTAGE`), et le partage y est coupé par `config.yaml.local`.
