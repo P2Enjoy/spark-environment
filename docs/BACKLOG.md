@@ -8576,6 +8576,10 @@ réponse : « oui ».
   montre son code de sortie » — ne migre pas** : l'onglet Docker d'une cellule de la machine se heurte à la limite du `known_hosts` (DAT §51.6, mesurée : un `HOME`
   de banc n'y change rien, OpenSSH lit le répertoire du passwd) ; il reste sur la pile factice, avec tous les parcours Docker et terminal, **jusqu'à une décision** : un
   réseau privé configurable, ou une option `UserKnownHostsFile` par serveur de l'inventaire de la console.
+- **Phase 3, l'outil (2026-12-02)** : `make forge-vm-campagne` (`scripts/campagne-machine.sh`, DAT §51.6) rejoue TOUTES les épreuves de la machine en 21 groupes, une machine fraîche et un seul groupe à la fois ;
+  il fallait une commande qui les porte, sans quoi les parcours migrés ne seraient rejoués par personne. Le premier essai a rendu **deux épreuves périmées** (jamais le produit) : `spk152-plafond` attendait le
+  schéma 22 exactement alors que HEAD est au 33, `spk139-141-routes` cherchait le domaine d'une route dans un `span` alors que SPK-179 en a fait un lien — corrigées, groupe 2 vert (73 verdicts). Groupes 2, 8, 9, 14
+  joués par le script (verts) ; la campagne complète d'un trait reste à jouer.
 - **Phases** : `[x]` 1 `make runDev` sur la machine (livrée le 2026-11-29 : `--rapide`, Forge prête en 141 s, la console atteint la Forge réelle par son tunnel, `Ctrl-C` démonte machine, console et verrou) · `[ ]` 2 le seed client de l'API de la machine · `[ ]` 3 les parcours par
   lots · `[ ]` 4 captures et manuel · `[ ]` 5 le pilote factice retiré de la configuration du runtime.
 - Dépend de : SPK-137 (la VM qui remplace la pile factice).

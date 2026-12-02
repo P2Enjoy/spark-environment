@@ -26,7 +26,8 @@ const SPARK = 'epreuve-routes';
 const DOMAINE = 'epreuve.banc.test';
 const MOT = 'protection-du-banc';
 
-const ligne = (page) => page.locator(`li:has(span.technique:text-is("${DOMAINE}"))`);
+// Le domaine d'une route est un LIEN depuis SPK-179 (`a.technique.lien-externe`, avec son icône et son texte pour lecteurs d'écran) : ni `span`, ni texte exact.
+const ligne = (page) => page.locator(`li:has(.technique:has-text("${DOMAINE}"))`);
 
 async function retirer(page) {
   await ligne(page).locator(`[data-retire-route="${DOMAINE}"]`).click();

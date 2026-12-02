@@ -9906,6 +9906,19 @@ dossier copié et relu dans le presse-papier). Une épreuve qui a besoin d'un é
 Forge saine ne produit pas (une panne de `/v1/forge`) l'injecte **dans la page** et le
 dit dans son verdict : elle éprouve alors le rendu, jamais la Forge.
 
+**Une commande rejoue les épreuves : `make forge-vm-campagne`** (`scripts/campagne-machine.sh`, SPK-138, ajoutée le 2026-12-02). Une épreuve qui ne se rejoue que si l'on se souvient de sa
+ligne de commande ne garde rien : le script porte la LISTE des épreuves, en **21 groupes** — un groupe est un démarrage du banc (`make forge-vm`) avec ses arguments (`--rapide`, `--nue`,
+`--roue` d'avant), une machine fraîche par groupe. **Pourquoi des groupes et non un seul démarrage** : certaines épreuves laissent un état que d'autres supposent absent (`spk199-securite`
+suppose une Forge jamais analysée et rougit après `spk198-analyse`, mesuré le 2026-12-01), `spk195-sortie` et `repetition-deploiement` exigent un `sparkd` d'AVANT (roues construites par
+`git archive <commit>`), les épreuves `--nue` exigent une machine sans Forge. **Un groupe à la fois**, jamais deux (CLAUDE.md §15 bis) : avant chaque groupe, le script attend jusqu'à une
+minute que la machine précédente finisse de mourir, puis s'arrête avec le code 3 si une épreuve lourde tourne encore — il ne force rien, le verrou du banc reste la seule autorité. Réglages
+en ARGUMENTS NOMMÉS, aucune variable d'environnement : `--liste`, `--groupe <n>`, `--depuis <n>`, `--travail <dossier>`, `--help` ; un argument inconnu est refusé. Code de sortie 0 : tous
+les groupes joués sont verts ; 1 : au moins un rouge (le script les nomme et continue) ; 2 : argument invalide ; 3 : poste occupé. **Hors campagne, à dessein** : `spk68-adoption` (rouge tant
+que l'arbitrage de `docs/INCONSISTENCY_REPORT.md` n'a pas eu lieu — le défaut est connu, pas masqué) et les mesures (`mesure-*`, `spk160-export`, `spk193-mesures`), qui mesurent sans prouver.
+Une épreuve ajoutée à `e2e/forge-vm/epreuves/` entre dans un groupe du script dans le MÊME changement, sans quoi elle n'est rejouée par personne. **Durée** : plusieurs heures. **Vérifié** : les
+groupes 2, 8, 9 et 14 ont été joués par le script lui-même (verts) ; les autres l'ont été individuellement, avec les mêmes arguments, au fil des unités ; la campagne complète d'un trait n'a
+pas été jouée.
+
 ### 5.3 Un refus d'Incus se lit — écrit le 2026-09-02
 
 Signalé sur la Forge de démonstration. Supprimer un Spark rendait :

@@ -8,7 +8,7 @@ PY     := $(VENV)/bin/python
 
 .PHONY: help bootstrap sparkd-install sparkd-test sparkd-run webui-install \
         contract contract-check hooks test gestes e2e captures manuel runDev runProd seed build clean \
-        forge-vm s3-minio runDevFactice
+        forge-vm forge-vm-campagne s3-minio runDevFactice
 
 help:
 	@echo "bootstrap       installe les dependances des deux livrables"
@@ -27,6 +27,7 @@ help:
 	@echo "manuel          reproduit les illustrations du manuel utilisateur"
 	@echo "captures        captures d'interface, a OBSERVER (CLAUDE.md §16)"
 	@echo "forge-vm        Forge du cloud-init dans une VM, redemarree pour de vrai (SPK-129)"
+	@echo "forge-vm-campagne  toutes les epreuves de la machine, groupe par groupe (SPK-138, longue : des heures)"
 	@echo "s3-minio        les faits du protocole S3 contre trois MinIO ephemeres (SPK-160)"
 	@echo "test            toutes les suites de tests"
 	@echo "build           build de tous les paquets"
@@ -140,6 +141,15 @@ forge-reelle:
 # make forge-vm ARGS="--roue <x.whl>" une roue donnée — la preuve rouge d'avant
 forge-vm:
 	$(PLAFOND) node e2e/forge-vm/redemarrage.mjs $(ARGS)
+
+# SPK-138 · DAT §28.8 : TOUTES les epreuves de la machine, groupees par demarrage,
+# UN groupe a la fois (une machine fraiche par groupe). Longue : des heures.
+# make forge-vm-campagne                       tous les groupes
+# make forge-vm-campagne ARGS="--liste"        imprime les groupes, ne lance rien
+# make forge-vm-campagne ARGS="--groupe 6"     un seul groupe
+# make forge-vm-campagne ARGS="--depuis 6"     reprise apres un rouge
+forge-vm-campagne:
+	scripts/campagne-machine.sh $(ARGS)
 
 # SPK-160 · DAT §67.13 : les faits du protocole S3 (V1 a V11), contre trois MinIO
 # ephemeres sur la boucle locale. Rouge si un fait mesure cesse de tenir : c'est ce qui

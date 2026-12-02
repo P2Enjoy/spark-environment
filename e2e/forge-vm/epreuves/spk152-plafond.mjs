@@ -43,9 +43,9 @@ export default async function jouer({ console: url, verdict, dire, ssh, api }) {
   const fiche = async () => (await page.innerText(FICHE)).replace(/\s+/g, ' ');
 
   try {
-    // --- la Forge fraîche a passé la migration 022 -------------------------------
+    // --- la Forge fraîche a passé la migration 022 (et les suivantes : `>=`, la migration de SPK-152 n'est plus la dernière) --------------------
     const pret = api('GET', '/readyz');
-    verdict('SPK-152 : la Forge fraîche sert le schéma 22', pret.schema_version === 22,
+    verdict('SPK-152 : la Forge fraîche a passé la migration 022 (schéma 22 ou plus)', Number(pret.schema_version) >= 22,
             JSON.stringify(pret).slice(0, 160));
 
     // --- la création : le mode, ses deux champs, et un refus NOMMÉ -----------------
