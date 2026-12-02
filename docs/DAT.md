@@ -9895,7 +9895,7 @@ exigent le dépôt poussé et un accès à GitHub depuis la machine, et le banc 
 
 **Les épreuves du banc** (`e2e/forge-vm/epreuves/`), chacune jouée contre la console
 branchée sur la machine : `spk135-debit`, `spk139-141-routes`, `spk140-alertes`,
-`spk142-reseau`, `spk146-memoire`, `spk152-plafond`, `mesure-adoption-zpool` (une MESURE, pas une preuve : les trois gestes d'adoption d'un zpool qui porte des données, après une réinstallation fidèle), `repetition-deploiement` (la RÉPÉTITION du déploiement : le `sparkd` de la baseline de production et un locataire réel, le geste « Mettre à jour sparkd » de la console, les migrations, le retour arrière — `--roue` construite par `git archive <baseline>`), `fumee-fenetre-spark` (la fenêtre d'un Spark et chacune de ses facettes s'ouvrent depuis la liste, sans erreur du navigateur — la fumée à rejouer avant tout lot), `spk195-sortie` (la facette « Sortie » et la mise à jour d'une Forge qui portait déjà un Spark), `spk134-udp` (de vrais sockets UDP : public rouge et nommé, privé et boucle non dénoncés), `spk82-amorcage-joignable` (la commande SSH affichée aboutit, la
+`spk142-reseau`, `spk146-memoire`, `spk152-plafond`, `mesure-adoption-zpool` (une MESURE, pas une preuve : les trois gestes d'adoption d'un zpool qui porte des données, après une réinstallation fidèle), `repetition-deploiement` (la RÉPÉTITION du déploiement : le `sparkd` de la baseline de production et un locataire réel, le geste « Mettre à jour sparkd » de la console, les migrations, le retour arrière — `--roue` construite par `git archive <baseline>`), `fumee-fenetre-spark` (la fenêtre d'un Spark et chacune de ses facettes s'ouvrent depuis la liste, sans erreur du navigateur — la fumée à rejouer avant tout lot), `spk195-sortie` (la facette « Sortie » et la mise à jour d'une Forge qui portait déjà un Spark), `spk196-socle` (le socle de sortie modifié depuis l'onglet « Sortie » de la Forge, au clavier et à la souris ; **la mesure M6** : une règle ajoutée au socle ouvre une destination à une cellule EN MARCHE, retirée elle la referme, sans redémarrage ; le refus d'ouvrir le socle tant qu'un Spark filtré est protégé), `spk134-udp` (de vrais sockets UDP : public rouge et nommé, privé et boucle non dénoncés), `spk82-amorcage-joignable` (la commande SSH affichée aboutit, la
 révocation la refuse, un nouvel amorçage la rétablit), `spk136-notes-propositions` (les notes et
 les propositions `.?` posées par un « agent » dans une vraie cellule), `spk160-export` (mesures et
 séquence d'export), `spk166-recuperation` (le parcours du §67.15 sur un Incus réel), et,
@@ -9908,7 +9908,7 @@ Forge saine ne produit pas (une panne de `/v1/forge`) l'injecte **dans la page**
 dit dans son verdict : elle éprouve alors le rendu, jamais la Forge.
 
 **Une commande rejoue les épreuves : `make forge-vm-campagne`** (`scripts/campagne-machine.sh`, SPK-138, ajoutée le 2026-12-02). Une épreuve qui ne se rejoue que si l'on se souvient de sa
-ligne de commande ne garde rien : le script porte la LISTE des épreuves, en **21 groupes** — un groupe est un démarrage du banc (`make forge-vm`) avec ses arguments (`--rapide`, `--nue`,
+ligne de commande ne garde rien : le script porte la LISTE des épreuves, en **22 groupes** — un groupe est un démarrage du banc (`make forge-vm`) avec ses arguments (`--rapide`, `--nue`,
 `--roue` d'avant), une machine fraîche par groupe. **Pourquoi des groupes et non un seul démarrage** : certaines épreuves laissent un état que d'autres supposent absent (`spk199-securite`
 suppose une Forge jamais analysée et rougit après `spk198-analyse`, mesuré le 2026-12-01), `spk195-sortie` et `repetition-deploiement` exigent un `sparkd` d'AVANT (roues construites par
 `git archive <commit>`), les épreuves `--nue` exigent une machine sans Forge. **Un groupe à la fois**, jamais deux (CLAUDE.md §15 bis) : avant chaque groupe, le script attend jusqu'à une
@@ -19971,11 +19971,12 @@ Un onglet **« Sortie » de l'écran Forge** (le socle est à la Forge, pas à u
 - le **compte** : « n Sparks filtrés gouvernés · m non filtrés, non concernés · p protégés » — les noms des protégés et filtrés sont visibles ;
 - le **socle**, une ligne par règle : protocole, ports, destination (« toute adresse » en clair), étiquette, origine, date ; **« Retirer »** par ligne, qui ouvre une confirmation (§78.16.2) ;
 - **« Ajouter une sortie au socle »** : une modale, les champs de la facette d'un Spark, un **« Valider »** qui n'écrit pas et dit « déjà ouverte » quand c'est le cas, et un **« Ajouter au socle »** qui n'est actif que sur une règle valide. **La
-  confirmation d'ajout nomme l'effet** : « s'ouvre pour n Sparks filtrés ». Quand des Sparks protégés sont filtrés, l'écran le dit **d'avance** (aide d'interface) et le serveur refuse de toute façon ;
+  confirmation d'ajout nomme l'effet** : « s'ouvre pour n Sparks filtrés ». Quand des Sparks protégés sont filtrés, l'écran les **nomme d'avance** dans un avertissement, **sans désactiver « Ajouter »** (`DESIGN_SYSTEM.md` §14.9 : l'écran ne connaît pas la règle de façon fiable, le serveur la tient) ; le refus réel s'affiche dans la modale ;
 - la facette « Sortie » d'un Spark garde son bloc « Socle de la Forge » **en lecture seule**, avec un lien « Modifier le socle de la Forge » vers l'onglet.
 
 Au clavier : chaque geste est atteignable, la modale piège le focus et le rend, `Échap` ferme. À 390 px, une règle est une carte, jamais une table qui déborde. Les états de chargement, d'erreur, de succès et de socle vide sont écrits. Le dessin suit
-`docs/DESIGN_SYSTEM.md`, **lu en entier avant l'écran** et complété dans le même changement (SPK-DS-63).
+`docs/DESIGN_SYSTEM.md`, **lu en entier avant l'écran** et complété dans le même changement (SPK-DS-63). **Précisé à la lecture des captures** : les compteurs
+suivent leur terme (pas de `definitions--serrees` sur une carte pleine largeur) et une destination n'est pas redite après sa ligne (SPK-DS-60 corrigé).
 
 #### 78.16.5 Décisions du rédacteur, à confirmer par le responsable
 

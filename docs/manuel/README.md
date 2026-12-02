@@ -31,7 +31,7 @@ n'existe plus. Voir [DAT §30](../DAT.md).
 | [M13 · Relier des Sparks entre eux](M13-reseaux-prives.md) | réseaux privés : créer, attacher, se joindre par nom, détacher |
 | [M14 · Surveiller la santé d'un Spark](M14-sante.md) | sondes HTTPS et scripts, états, seuil d'échecs, alerte, proposition depuis la cellule |
 | [M15 · Sauvegarder les disques hors de la Forge](M15-sauvegarde-externe.md) | la destination S3, la clé de sauvegarde, les cinq états, les douze vérifications, les gestes gardés par mot de passe |
-| [M16 · Maîtriser ce qui sort d'un Spark](M16-sortie.md) | le socle de la Forge, les sorties d'un Spark, filtrer un Spark existant, les propositions de la cellule, refus du filtre ou de l'hébergeur |
+| [M16 · Maîtriser ce qui sort d'un Spark](M16-sortie.md) | le socle de la Forge et comment le modifier, les sorties d'un Spark, filtrer un Spark existant, les propositions de la cellule, refus du filtre ou de l'hébergeur |
 
 ## Essayer sans serveur
 

@@ -6,7 +6,10 @@
  *       « sortie filtrée » et le geste « Filtrer la sortie »), §78.7 (ce qui est refusé, « déjà ouverte »),
  *       §78.8 (sur un Spark protégé : ouvrir se refuse, refermer et filtrer se confirment) ·
  *       docs/DESIGN_SYSTEM_APP.md SPK-DS-60, SPK-DS-09 (une confirmation qui interrompt sans détruire est
- *       accent, avec un bouton ordinaire) · docs/DESIGN_SYSTEM.md §1.3 (l'état relu, jamais espéré),
+ *       accent, avec un bouton ordinaire)
+ * @spec docs/BACKLOG.md#SPK-196 · docs/DAT.md §78.16.4 (les quatre champs d'une règle et la zone d'aperçu sont
+ *       partagés avec l'onglet « Sortie » de la Forge ; le bloc « Socle de la Forge » mène à lui) ·
+ *       docs/DESIGN_SYSTEM_APP.md SPK-DS-63 · docs/DESIGN_SYSTEM.md §1.3 (l'état relu, jamais espéré),
  *       §1.5 (la couleur ne porte pas seule), §6.8 (la pastille d'un écart porte sa sortie), §6.13
  *       (l'absence se nomme), §6.19 (liste plate), §6.22 (confirmation dans le flux), §6.23 (une
  *       protection ne retient pas un geste qui réduit un risque), §6.27 (modale limitée à la section,
@@ -54,7 +57,13 @@ export function definitionDe(values) {
 
 /** Une sortie en une ligne, dans la grammaire de `firewall.?` : ce que l'agent écrirait. */
 export const enLigne = (r) => [r.protocol, r.ports, r.destination].filter(Boolean).join(' ');
-const versOu = (r) => (r.destination ? `vers ${r.destination}` : 'vers toute adresse');
+/**
+ * La destination « en clair », seulement quand la règle n'en a pas : une règle qui en a une la porte déjà dans sa ligne
+ * (`tcp 5432 203.0.113.10/32`), et la redire (« … vers 203.0.113.10/32 ») était du bruit — vu sur les captures de SPK-196.
+ */
+export const versOu = (r) => (r.destination ? '' : 'vers toute adresse');
+/** Une suite de phrase qui commence par une espace, ou rien. */
+const suite = (...morceaux) => { const m = morceaux.filter(Boolean).join(', '); return m ? ` ${m}` : ''; };
 
 // --- la zone d'aperçu ----------------------------------------------------------------------------------
 
@@ -63,7 +72,7 @@ const versOu = (r) => (r.destination ? `vers ${r.destination}` : 'vers toute adr
  * n'écrirait rien : la zone le dit, et le point d'engagement se désactive (§6.27 : une écriture
  * composable, sinon pas d'engagement actif).
  */
-export function renderZoneApercu(ui) {
+export function renderZoneApercu(ui, { pour = null } = {}) {
   if (ui.erreur) return `<p class="refus" role="alert"><strong>${echapper(ui.erreur)}</strong></p>`;
   const a = ui.apercu;
   if (!a) return `<p class="note">${ui.chargement ? 'Vérification…' : 'Complétez la sortie.'}</p>`;
@@ -71,10 +80,9 @@ export function renderZoneApercu(ui) {
     const par = a.open_by;
     const origine = par?.scope === 'forge' ? 'le socle de la Forge' : 'une sortie de ce Spark';
     return `<p class="avertissement" role="status"><strong>Déjà ouverte</strong> par ${origine} :
-      <span class="technique">${echapper(enLigne(par ?? a))}</span> ${echapper(versOu(par ?? a))}. Rien ne serait ajouté.</p>`;
+      <span class="technique">${echapper(enLigne(par ?? a))}</span>${echapper(suite(versOu(par ?? a)))}. Rien ne serait ajouté.</p>`;
   }
-  return `<p class="note" role="status">Ouvrira <span class="technique">${echapper(enLigne(a))}</span>
-    ${echapper(versOu(a))}.</p>`;
+  return `<p class="note" role="status">Ouvrira <span class="technique">${echapper(enLigne(a))}</span>${echapper(suite(versOu(a), pour))}.</p>`;
 }
 
 /** La saisie compose-t-elle une écriture ? Un refus, une absence d'aperçu ou « déjà ouverte » : non. */
@@ -82,41 +90,50 @@ export const ecritureComposable = (ui) => !ui.erreur && Boolean(ui.apercu) && !u
 
 // --- la modale --------------------------------------------------------------------------------------------
 
-function renderModaleSortie(ui) {
+/**
+ * Les quatre champs d'une règle et la zone d'aperçu, sous un préfixe d'identifiants (`sortie` pour la facette d'un
+ * Spark, `socle` pour l'onglet de la Forge). Une seule définition : la grammaire de la règle est la même des deux
+ * côtés (DAT §78.16.1), et deux copies diraient un jour deux choses.
+ */
+export function renderChampsRegle(ui, prefixe = 'sortie') {
   const v = ui.values;
   const icmp = v.protocol === 'icmp';
-  return renderModale({
-    ouverte: Boolean(ui.open), id: 'sortie', titre: 'Sorties de ce Spark',
-    engagement: 'Ouvrir cette sortie',
-    occupee: ui.busy, desactivee: !ecritureComposable(ui), refus: ui.refusal,
-    corps: `
+  return `
       <div class="champ">
-        <label for="sortie-protocol">Protocole</label>
-        <select class="controle" id="sortie-protocol" name="protocol">
+        <label for="${prefixe}-protocol">Protocole</label>
+        <select class="controle" id="${prefixe}-protocol" name="protocol">
           <option value="tcp"${v.protocol === 'tcp' ? ' selected' : ''}>TCP</option>
           <option value="udp"${v.protocol === 'udp' ? ' selected' : ''}>UDP</option>
           <option value="icmp"${icmp ? ' selected' : ''}>ICMP (ping, traceroute)</option>
         </select>
       </div>
-      <div class="champ" data-sortie-ports${icmp ? ' hidden' : ''}>
-        <label for="sortie-ports">Ports</label>
-        <input class="controle technique" id="sortie-ports" name="ports" type="text" autocomplete="off"
-               spellcheck="false" value="${echapper(v.ports)}" aria-describedby="sortie-ports-aide">
-        <p class="champ__aide" id="sortie-ports-aide">Un port (587), une plage (8000-8100) ou une liste (25,465,587).</p>
+      <div class="champ" data-${prefixe}-ports${icmp ? ' hidden' : ''}>
+        <label for="${prefixe}-ports">Ports</label>
+        <input class="controle technique" id="${prefixe}-ports" name="ports" type="text" autocomplete="off"
+               spellcheck="false" value="${echapper(v.ports)}" aria-describedby="${prefixe}-ports-aide">
+        <p class="champ__aide" id="${prefixe}-ports-aide">Un port (587), une plage (8000-8100) ou une liste (25,465,587).</p>
       </div>
       <div class="champ">
-        <label for="sortie-destination">Destination</label>
-        <input class="controle technique" id="sortie-destination" name="destination" type="text" autocomplete="off"
-               spellcheck="false" value="${echapper(v.destination)}" aria-describedby="sortie-destination-aide">
-        <p class="champ__aide" id="sortie-destination-aide">Une adresse IPv4 ou un réseau (203.0.113.0/24). Vide : toute adresse. Un nom de domaine ne se filtre pas.</p>
+        <label for="${prefixe}-destination">Destination</label>
+        <input class="controle technique" id="${prefixe}-destination" name="destination" type="text" autocomplete="off"
+               spellcheck="false" value="${echapper(v.destination)}" aria-describedby="${prefixe}-destination-aide">
+        <p class="champ__aide" id="${prefixe}-destination-aide">Une adresse IPv4 ou un réseau (203.0.113.0/24). Vide : toute adresse. Un nom de domaine ne se filtre pas.</p>
       </div>
       <div class="champ">
-        <label for="sortie-label">Étiquette</label>
-        <input class="controle" id="sortie-label" name="label" type="text" autocomplete="off" maxlength="120"
-               value="${echapper(v.label)}" aria-describedby="sortie-label-aide">
-        <p class="champ__aide" id="sortie-label-aide">À quoi sert cette sortie, en une ligne.</p>
+        <label for="${prefixe}-label">Étiquette</label>
+        <input class="controle" id="${prefixe}-label" name="label" type="text" autocomplete="off" maxlength="120"
+               value="${echapper(v.label)}" aria-describedby="${prefixe}-label-aide">
+        <p class="champ__aide" id="${prefixe}-label-aide">À quoi sert cette sortie, en une ligne.</p>
       </div>
-      <div id="sortie-apercu" aria-live="polite">${renderZoneApercu(ui)}</div>`,
+      <div id="${prefixe}-apercu" aria-live="polite">${renderZoneApercu(ui, prefixe === 'socle' ? { pour: 'pour tous les Sparks filtrés' } : {})}</div>`;
+}
+
+function renderModaleSortie(ui) {
+  return renderModale({
+    ouverte: Boolean(ui.open), id: 'sortie', titre: 'Sorties de ce Spark',
+    engagement: 'Ouvrir cette sortie',
+    occupee: ui.busy, desactivee: !ecritureComposable(ui), refus: ui.refusal,
+    corps: renderChampsRegle(ui, 'sortie'),
   });
 }
 
@@ -138,7 +155,7 @@ function renderRegle(r, ui, { protege }) {
        </div>`
     : '';
   return `<li data-sortie-regle="${echapper(r.id)}">
-    <span class="technique">${echapper(enLigne(r))}</span> <span class="absence">${echapper(versOu(r))}</span>
+    <span class="technique">${echapper(enLigne(r))}</span>${versOu(r) ? ` <span class="absence">${echapper(versOu(r))}</span>` : ''}
     <span class="actions-ligne">
       <button type="button" class="bouton bouton--compact" data-sortie-retrait="${echapper(r.id)}"
         aria-label="Retirer la sortie ${echapper(enLigne(r))}">Retirer</button>
@@ -155,7 +172,7 @@ function renderSocle(socle) {
     return '<p class="absence">Le socle de la Forge est vide : seules les sorties de ce Spark passent.</p>';
   }
   return `<ul class="liste-administrable">${socle.map((r) => `<li>
-    <span class="technique">${echapper(enLigne(r))}</span> <span class="absence">${echapper(versOu(r))}</span>
+    <span class="technique">${echapper(enLigne(r))}</span>${versOu(r) ? ` <span class="absence">${echapper(versOu(r))}</span>` : ''}
     ${r.label ? `<div class="sonde__corps"><p class="note">${echapper(r.label)}</p></div>` : ''}</li>`).join('')}</ul>`;
 }
 
@@ -223,7 +240,8 @@ export function renderSortieFacette(egress, ui = SORTIE_VIDE, { nom = '', proteg
 </section>
 <section class="carte bloc" aria-labelledby="titre-socle">
   <h2 id="titre-socle">Socle de la Forge</h2>
-  <p class="note">Pour tous les Sparks de la Forge ; il ne se modifie pas d’ici.</p>
+  <p class="note">Pour tous les Sparks de la Forge ; il ne se modifie pas d’ici, mais à l’onglet
+    <a href="#/forge/sortie">Sortie de la Forge</a>.</p>
   ${renderSocle(egress.socle)}
 </section>`;
 }

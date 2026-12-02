@@ -53,6 +53,9 @@ test('le journal est un onglet de l’FORGE, à côté de Pools et Images', () =
                              // SPK-199 · §79.7 : les analyses de sécurité, après les mises à
                              // jour — elles aussi décrivent le système de la machine.
                              '#/forge/securite',
+                             // SPK-196 · §78.16.4 : le socle de sortie décrit la FORGE (il vaut pour tous les
+                             // Sparks filtrés) : il suit la sécurité, dont il est le pendant réseau.
+                             '#/forge/sortie',
                              // SPK-161 : la destination de la sauvegarde externe, entre les alertes
                              // et le journal — elle décrit où partent les disques de la FORGE.
                              '#/forge/alertes', '#/forge/sauvegarde', '#/forge/journal']);

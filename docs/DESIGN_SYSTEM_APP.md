@@ -2489,9 +2489,10 @@ listé cessera de marcher. Sur un Spark **protégé**, les deux confirmations no
 un geste qui réduit l'exposition, et elle reste en place (`DESIGN_SYSTEM.md` §6.23). *Ouvrir* une sortie, lui, est
 refusé par le serveur sur un Spark protégé, et le refus s'affiche dans la modale.
 
-**Une sortie se lit dans la grammaire de la cellule** — `tcp 5432 203.0.113.10/32`, en `technique` —, suivie de sa
-destination en clair (« vers toute adresse » quand elle n'en a pas), de son **étiquette** (le pourquoi), et de son
-origine (« proposée depuis la cellule » ou « posée depuis la console »). C'est ce que l'agent écrit dans `firewall.?` et
+**Une sortie se lit dans la grammaire de la cellule** — `tcp 5432 203.0.113.10/32`, en `technique` —, suivie de
+« vers toute adresse » **quand elle n'a pas de destination** (une destination n'est jamais redite : la ligne la porte
+déjà, la répéter était du bruit, vu sur les captures de SPK-196 le 2026-12-02), de son **étiquette** (le pourquoi), et de
+son origine (« proposée depuis la cellule » ou « posée depuis la console »). C'est ce que l'agent écrit dans `firewall.?` et
 lit dans `/etc/spark/firewall` : une seule forme pour les deux côtés.
 
 **La modale** (*Sorties de ce Spark*, engagement **Ouvrir cette sortie**) a quatre champs : protocole (menu), ports (masqués
@@ -2586,6 +2587,55 @@ les autres un bouton compact **Ouvrir**, dont le nom accessible nomme le rapport
 - **L'issue** d'un geste vient sous la carte *Analyses* : `.succes` (`role="status"`) ou `.refus` (`role="alert"`), le
   message de la Forge tel quel. Elle **reçoit le focus**, puisque le bouton a disparu. L'écran relit le relevé et le
   rapport avant de l'afficher (§1.3).
+
+### SPK-DS-63 · L'onglet « Sortie » de la Forge : le socle, ce qu'il gouverne, un retrait qui se confirme, un ajout que le serveur peut refuser
+
+**Date** : 2026-12-02 · SPK-196 · `docs/DAT.md` §78.16 · `docs/manuel/M16-sortie.md` ·
+**Règles communes appliquées** : §1.3 (l'état relu, jamais espéré), §1.5, §1.5 bis (l'écran nomme, le manuel explique),
+§5.2 (l'onglet est une destination : un lien dans un `nav`), §6.4 (paires terme / valeur), §6.13 (le relevé se date), §6.19
+(liste plate), §6.22 (confirmation dans le flux), §6.23 (une protection ne retient pas un geste qui réduit un risque ; ajouter
+un accès à un objet protégé se refuse), §6.27 (modale limitée à la section), §9.7, §14.5, §14.6, §14.9 (le serveur fait autorité)
+
+**La place.** Un onglet **Sortie** de l'écran Forge, juste après *Sécurité* : le socle décrit la Forge, pas un Spark. Une
+section, nommable en une phrase — *Socle de sortie de la Forge* — dont la modale porte le même titre (§6.27). La facette *Sortie* d'un
+Spark garde son bloc « Socle de la Forge » **en lecture seule** et renvoie ici par un lien : le geste d'écriture n'a qu'un endroit.
+
+**Ce que le socle gouverne.** Deux paires terme / valeur — *Sparks filtrés*, *Sparks non filtrés* — lues au serveur. Elles suivent
+leur terme (`definitions`) : sur une carte pleine largeur, `definitions--serrees` rejetterait la valeur à l'autre bout de la
+carte (vu en capture). Les non filtrés sont comptés pour dire qu'ils ne sont **pas concernés**.
+
+**L'avertissement d'avance, jamais un bouton grisé.** Quand un Spark **filtré ET protégé** existe, un bloc `avertissement` le
+**nomme** : « Ouvrir une sortie au socle est refusé tant que ce Spark est protégé et filtré : « … ». Retirer une sortie reste
+possible. » **« Ajouter une sortie au socle » reste actif** : l'écran ne connaît pas la règle de façon fiable, le serveur la tient
+(§14.9). Le refus réel (`423`) s'affiche **dans la modale**, nomme les Sparks et garde la saisie (§6.27).
+
+**Retirer se confirme dans le flux**, en `.confirmation--sensible` avec un bouton ordinaire (SPK-DS-09) : elle **nomme** la règle,
+**compte** les Sparks filtrés qu'elle cesse d'ouvrir (« 3 Sparks filtrés »), dit que ce qu'ils joignaient par elle sera refusé
+sur-le-champ, et — quand il y en a — **nomme les Sparks protégés** parmi eux en disant que la protection ne retient pas ce geste
+et reste en place. L'issue est RELUE du serveur : la liste et les compteurs viennent d'une nouvelle lecture, et le message d'issue
+prend le focus (`role="status"`).
+
+**Les règles** se lisent comme celles d'un Spark (SPK-DS-60) : la grammaire de la cellule en `technique`, « vers toute adresse »
+quand elle n'a pas de destination, l'étiquette, l'origine (« d'origine » pour celles de la migration, « posée depuis la
+console »). Chaque *Retirer* nomme sa règle (« Retirer du socle la sortie tcp 22 »).
+
+**La modale** (*Socle de sortie de la Forge*, engagement **Ajouter au socle**) réutilise les quatre champs de la facette
+(`renderChampsRegle`, un seul composant) et sa zone d'aperçu, qui dit en plus **pour qui** : « …, pour tous les Sparks
+filtrés. » Une règle déjà ouverte par le socle ne compose aucune écriture : l'engagement est désactivé (§6.27).
+
+**Les absences nommées.** « Aucune sortie au socle : tout ce qui n'est pas ouvert par le Spark lui-même est refusé. » ; « Le socle
+n'a pas pu être lu : rien ne dit ce que les Sparks filtrés peuvent joindre. » avec **Relire le socle** (§14.6).
+
+**Responsive.** À 390 px, une règle est une carte pleine largeur, jamais une table ; la page ne défile pas horizontalement
+(mesuré : 0 px). **Écart connu** : avec treize onglets, *Sauvegarde* et *Journal* sortent de l'écran à 1440 px ; la barre des
+onglets défile et signale son débordement (§8.2), mais l'onglet courant n'est ramené en vue qu'à l'arrivée (§8.1), pas après un geste.
+
+**Accessibilité.** Tout au clavier : la modale s'ouvre à `Entrée`, `Échap` la ferme et rend le focus à « Ajouter une sortie au
+socle » ; annuler une confirmation rend le focus au *Retirer* de la règle ; le refus d'un retrait est un `role="alert"` en tête de
+la section.
+
+**Preuves observées** : `e2e/captures/spk196-vm-socle-avant.jpg`, `-modale`, `-ouvert`, `-confirmation`, `-protege`, `-refus`,
+`-retrait-protege`, `-mobile`.
 
 ### SPK-DS-E01 · Pas de Tailwind
 

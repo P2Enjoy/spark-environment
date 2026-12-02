@@ -9,7 +9,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { SORTIE_VIDE, renderSortieFacette, renderZoneApercu, ecritureComposable, definitionDe }
+import { SORTIE_VIDE, renderSortieFacette, renderZoneApercu, ecritureComposable, definitionDe, versOu }
   from './sortie-view.js';
 
 const SOCLE = [
@@ -82,7 +82,7 @@ test('protégé : la confirmation NOMME la protection, qui ne retient pas le ges
 test('une sortie du Spark : la grammaire, la destination en clair, l’étiquette, l’origine, un Retirer nommé', () => {
   const rendu = renderSortieFacette(egress(), ui(), { nom: 'crm' });
   assert.match(rendu, /<span class="technique">tcp 5432 203\.0\.113\.10\/32<\/span>/);
-  assert.match(rendu, /vers 203\.0\.113\.10\/32/);
+  assert.doesNotMatch(rendu, /vers 203\.0\.113\.10\/32/, 'la destination est dans la ligne : la redire est du bruit');
   assert.match(rendu, /Base gérée\./);
   assert.match(rendu, /proposée depuis la cellule/);
   assert.match(rendu, /aria-label="Retirer la sortie tcp 5432 203\.0\.113\.10\/32"/);
@@ -140,4 +140,19 @@ test('la saisie devient un corps structuré ; l’ICMP n’envoie pas de port', 
   assert.deepEqual(definitionDe({ protocol: 'tcp', ports: ' 587 ', destination: ' ', label: ' SMTP ' }),
     { protocol: 'tcp', ports: '587', destination: null, label: 'SMTP' });
   assert.equal(definitionDe({ protocol: 'icmp', ports: '9', destination: '', label: '' }).ports, null);
+});
+
+test('la destination n’est jamais dite deux fois : en clair seulement quand la règle n’en a pas', () => {
+  const avec = { id: 'a', protocol: 'tcp', ports: '5432', destination: '203.0.113.10/32', label: '', origin: 'console', created_at: '2026-12-02T10:00:00+00:00' };
+  const sans = { ...avec, id: 'b', ports: '587', destination: null };
+  assert.equal(versOu(avec), '');
+  assert.equal(versOu(sans), 'vers toute adresse');
+  // L'aperçu et « déjà ouverte » : pas de « vers 203… » après la ligne, ni de virgule ou d'espace orphelins.
+  assert.match(renderZoneApercu({ apercu: { ...avec, already_open: false } }), /Ouvrira <span class="technique">tcp 5432 203\.0\.113\.10\/32<\/span>\./);
+  assert.match(renderZoneApercu({ apercu: { ...avec, already_open: false } }, { pour: 'pour tous les Sparks filtrés' }),
+    /<\/span> pour tous les Sparks filtrés\./);   // pas de virgule orpheline devant « pour »
+  assert.match(renderZoneApercu({ apercu: { ...sans, already_open: false } }, { pour: 'pour tous les Sparks filtrés' }),
+    /<\/span> vers toute adresse, pour tous les Sparks filtrés\./);
+  assert.match(renderZoneApercu({ apercu: { ...avec, already_open: true, open_by: { ...avec, scope: 'forge' } } }),
+    /<\/span>\. Rien ne serait ajouté\./);
 });

@@ -350,6 +350,10 @@ export const ONGLETS_FORGE = [['#/forge', 'Pools'], ['#/forge/images', 'Images']
                              // Forge ont trouvé — sur elle et sur les disques de ses
                              // Sparks. Elle suit les mises à jour : c'est aussi le système.
                              ['#/forge/securite', 'Sécurité'],
+                             // SPK-196 · §78.16.4 : le SOCLE de sortie décrit la FORGE — il vaut pour
+                             // tous les Sparks filtrés. Ce qu'un Spark ouvre en plus se règle
+                             // dans sa fenêtre, à sa facette « Sortie » (SPK-195).
+                             ['#/forge/sortie', 'Sortie'],
                              // SPK-62 · §47.3.0 bis : un canal d'alerte décrit
                              // la FORGE, et les gestes qu'il rapporte portent
                              // sur n'importe lequel de ses Sparks. Il vient

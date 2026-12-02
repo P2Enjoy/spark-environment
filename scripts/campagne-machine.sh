@@ -6,7 +6,7 @@
 #
 # Pourquoi des GROUPES et non toutes les épreuves dans un seul démarrage : certaines laissent un état que d'autres supposent absent. `spk199-securite` suppose « une Forge jamais analysée » et rougit après
 # `spk198-analyse` (mesuré le 2026-12-01) ; `spk195-sortie` et `repetition-deploiement` exigent un `sparkd` D'AVANT ; les épreuves `--nue` exigent une machine sans Forge. La composition de chaque groupe est celle
-# de l'essai qui l'a prouvé vert, au premier plan, avec les mêmes arguments ; les groupes 2, 8, 9 et 14 ont en outre été joués PAR ce script le 2026-12-02 (verts, code de sortie 0).
+# de l'essai qui l'a prouvé vert, au premier plan, avec les mêmes arguments ; les groupes 2, 8, 9 et 14 ont en outre été joués PAR ce script le 2026-12-02 (verts, code de sortie 0) ; le groupe 22 (SPK-196) a été joué seul, par la même commande du banc.
 #
 # Un réglage d'épreuve est un ARGUMENT NOMMÉ (CLAUDE.md §3), pas une variable d'environnement :
 #   --liste             imprime les groupes et sort, sans rien lancer
@@ -64,6 +64,7 @@ GROUPES=(
   "l'assistant : la reprise après une vraie panne|--nue --epreuve spk68-reprise"
   "l'assistant : sudo interactif, plus d'Internet|--nue --epreuve spk68-refus"
   "l'assistant : une clé refusée, un support devenu occupé|--nue --epreuve spk68-garde-fous"
+  "le socle de sortie de la Forge, modifié depuis son onglet sur une cellule en marche (M6)|--rapide --epreuve spk196-socle"
 )
 # Volontairement HORS campagne : `spk68-adoption` (ROUGE à dessein tant que l'arbitrage de docs/INCONSISTENCY_REPORT.md n'a pas eu lieu), et les MESURES (`mesure-*`, `mesures-*`, `spk160-export`, `spk193-mesures`) :
 # elles ne prouvent rien du produit, elles le mesurent.

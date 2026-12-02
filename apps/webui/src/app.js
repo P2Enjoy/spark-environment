@@ -20,7 +20,8 @@ import { SANTE_VIDE, definitionDe as definitionSante, valeursDeSonde, presetPour
          renderZoneTest as renderZoneTestSante } from './components/sante-view.js';
 import { definitionDe as definitionDeProposee } from './components/sante-import.js';
 import { SORTIE_VIDE, definitionDe as definitionSortie, ecritureComposable as sortieComposable,
-         renderZoneApercu as renderZoneApercuSortie } from './components/sortie-view.js';
+         renderZoneApercu as renderZoneApercuSortie, enLigne as enLigneSortie } from './components/sortie-view.js';
+import { renderSortieForge, SORTIE_FORGE_VIDE } from './components/forge-sortie.js';
 import { definitionDe as definitionSortieProposee } from './components/sortie-import.js';
 import { SLA_VIDE, valeursDe as valeursSla, corpsDe as corpsSla, presetPour, PERSONNALISEE,
          renderZoneApercu, engagementSla, detruit as detruitSla, horaireAutre, valeursHoraire } from './components/sla-view.js';
@@ -124,6 +125,8 @@ const etat = { status: 'loading', sparks: [], usage: {}, error: null, forgeListe
                sante: { ...SANTE_VIDE, values: { ...SANTE_VIDE.values } },
                // SPK-195 · §78.9 : la facette Sortie, sa modale et ses gestes.
                sortieSpark: { ...SORTIE_VIDE, values: { ...SORTIE_VIDE.values } },
+               // SPK-196 · §78.16.4 : l'onglet « Sortie » de la Forge — le socle, sa modale, son retrait.
+               sortieForge: { ...SORTIE_FORGE_VIDE, values: { ...SORTIE_FORGE_VIDE.values } },
                // SPK-58 · §43 : l'état de la facette Environnement.
                envUi: { ...ENV_VIDE, values: { ...ENV_VIDE.values } },
                // SPK-97 · §43.10 : la modale d'import, partagée par l'écran de
@@ -252,7 +255,7 @@ function marquerNavigation() {
   const courant = etat.route === 'serveurs' ? '#/serveurs'
     : etat.route === 'manuel' ? '#/manuel'
     : ['forge', 'images', 'environnement', 'journal', 'forgedns',
-       'supervision', 'misesajour', 'securite', 'alertes', 'sauvegarde', 'propositions', 'forgesla',
+       'supervision', 'misesajour', 'securite', 'sortieforge', 'alertes', 'sauvegarde', 'propositions', 'forgesla',
        'forgesante'].includes(etat.route)
       ? '#/forge' : '#/sparks';
   for (const lien of racine.querySelectorAll('nav a')) {
@@ -398,6 +401,8 @@ function peindre() {
       ? renderOngletsForge('#/forge/mises-a-jour') + renderMisesAJour(etat.systeme)
       : etat.route === 'securite'
       ? renderOngletsForge('#/forge/securite') + renderSecurite(etat.securite)
+      : etat.route === 'sortieforge'
+      ? renderOngletsForge('#/forge/sortie') + renderSortieForge(etat.sortieForge)
       : etat.route === 'forgesla'
       ? renderOngletsForge('#/forge/sla') + renderSlaForge(etat.surveillance.sla)
       : etat.route === 'forgesante'
@@ -506,6 +511,7 @@ function brancher() {
     ?.addEventListener('click', () => chargerSysteme({ focus: true }));
   if (etat.route === 'misesajour') brancherMisesAJour();
   if (etat.route === 'securite') brancherSecurite();
+  if (etat.route === 'sortieforge') brancherSortieForge();
   // SPK-188 · §76.4 : relire ne change rien sur la Forge — pas de confirmation.
   for (const bouton of racine.querySelectorAll('[data-surveillance-relire]')) {
     bouton.addEventListener('click', () => chargerSurveillance(bouton.dataset.surveillanceRelire, { focus: true }));
@@ -782,6 +788,9 @@ function brancher() {
       // SPK-195 : la modale des sorties suit le MÊME contrat (même motif que ci-dessus).
       etat.sortieSpark.open = false;
       etat.sortieSpark.refusal = null;
+      // SPK-196 : celle du socle de la Forge aussi — sans quoi « Échap » la laisserait rouverte par la repeinte.
+      etat.sortieForge.open = false;
+      etat.sortieForge.refusal = null;
       // SPK-186 : la modale des sondes suit le MÊME contrat (même motif que ci-dessus).
       etat.sante.open = false;
       etat.sante.refusal = null;
@@ -3877,6 +3886,155 @@ function brancherSortie() {
     evenement.preventDefault();
     if (s.busy || !sortieComposable(s)) return;
     enregistrerSortie();
+  });
+}
+
+// --- SPK-196 · l'onglet « Sortie » de la Forge (docs/DAT.md §78.16.4, SPK-DS-63) ----------------------------
+
+/**
+ * @spec docs/BACKLOG.md#SPK-196 · docs/DAT.md §78.16.4 · docs/DESIGN_SYSTEM.md §1.3 (l'état relu, jamais espéré),
+ *       §6.22, §6.23, §6.27, §14.3 (le focus suit le geste ; la zone d'aperçu se met à jour sur place), §14.9
+ *       (le serveur décide : un refus se lit dans la modale) · docs/DESIGN_SYSTEM_APP.md SPK-DS-63
+ */
+const URL_SOCLE = '/v1/forge/egress';
+
+async function chargerSortieForge({ focus = null, garder = {} } = {}) {
+  etat.route = 'sortieforge';
+  etat.sortieForge = { ...SORTIE_FORGE_VIDE, values: { ...SORTIE_FORGE_VIDE.values }, status: 'loading', ...garder };
+  peindre();
+  try {
+    const donnees = await api(URL_SOCLE);
+    Object.assign(etat.sortieForge, { status: 'pret', donnees, luA: new Date().toISOString() });
+  } catch (erreur) {
+    etat.sortieForge = { ...SORTIE_FORGE_VIDE, values: { ...SORTIE_FORGE_VIDE.values }, status: 'erreur', error: erreur.message };
+  }
+  if (etat.route !== 'sortieforge') return;
+  peindre();
+  if (focus) racine.querySelector(focus)?.focus();
+}
+
+/** Met à jour SUR PLACE la zone d'aperçu et l'engagement : repeindre arracherait le focus au champ (§14.3). */
+function majZoneSocle() {
+  const s = etat.sortieForge;
+  const zone = racine.querySelector('#socle-apercu');
+  if (zone) zone.innerHTML = renderZoneApercuSortie(s, { pour: 'pour tous les Sparks filtrés' });
+  const bouton = racine.querySelector('[data-engage="socle"]');
+  if (bouton) bouton.disabled = s.busy || !sortieComposable(s);
+}
+
+let rangApercuSocle = 0;
+let minuteurApercuSocle = null;
+
+/** Ce que le serveur dit de la saisie : refus de grammaire nommé, « déjà ouverte », ou ce qui sera ouvert. */
+async function majApercuSocle() {
+  const s = etat.sortieForge;
+  const rang = ++rangApercuSocle;
+  const corps = definitionSortie(s.values);
+  if (corps.protocol !== 'icmp' && !corps.ports) {
+    s.chargement = false; s.apercu = null; s.erreur = null;
+    majZoneSocle();
+    return;
+  }
+  s.chargement = true;
+  majZoneSocle();
+  const r = await appel('POST', `${URL_SOCLE}/validate`, corps)
+    .catch((e) => ({ ok: false, corps: { detail: { message: e.message } } }));
+  if (rang !== rangApercuSocle || !s.open) return;
+  s.chargement = false;
+  if (r.ok) { s.apercu = r.corps; s.erreur = null; }
+  else { s.apercu = null; s.erreur = r.corps?.detail?.message ?? 'Saisie refusée.'; }
+  majZoneSocle();
+}
+
+function planifierApercuSocle() {
+  clearTimeout(minuteurApercuSocle);
+  minuteurApercuSocle = setTimeout(majApercuSocle, 250);
+}
+
+async function enregistrerSocle() {
+  const s = etat.sortieForge;
+  s.busy = true; s.refusal = null;
+  peindre();
+  const r = await appel('POST', URL_SOCLE, definitionSortie(s.values))
+    .catch((e) => ({ ok: false, corps: { detail: { message: e.message } } }));
+  s.busy = false;
+  if (!r.ok) {
+    // §6.27 : le refus du SERVEUR (423 : les Sparks protégés nommés) reste DANS la modale, et la saisie avec lui.
+    s.refusal = r.corps?.detail?.message ?? 'Le serveur a refusé ce geste.';
+    peindre();
+    return;
+  }
+  // §1.3 : l'issue est RELUE du serveur — le compte et la liste viennent d'une nouvelle lecture.
+  await chargerSortieForge({
+    garder: { issueGeste: r.corps?.already_open
+      ? 'Cette sortie était déjà ouverte au socle : rien n’a été ajouté.'
+      : `Sortie ouverte au socle : ${enLigneSortie(r.corps.rule)}.` },
+    focus: '[data-socle-issue]' });
+}
+
+async function retirerDuSocle(identifiant) {
+  const s = etat.sortieForge;
+  s.refusGeste = null; s.issueGeste = null; s.busyGeste = true;
+  peindre();
+  const r = await appel('DELETE', `${URL_SOCLE}/${encodeURIComponent(identifiant)}`)
+    .catch((e) => ({ ok: false, corps: { detail: { message: e.message } } }));
+  s.busyGeste = false; s.confirmingRetrait = null;
+  if (!r.ok) {
+    s.refusGeste = r.corps?.detail?.message ?? 'Le serveur a refusé ce geste.';
+    peindre();
+    return;
+  }
+  await chargerSortieForge({
+    garder: { issueGeste: `Sortie refermée au socle : ${enLigneSortie(r.corps.removed)}.` },
+    focus: '[data-socle-issue]' });
+}
+
+function ouvrirSocle() {
+  const s = etat.sortieForge;
+  s.open = 'neuve';
+  s.values = { ...SORTIE_FORGE_VIDE.values };
+  s.apercu = null; s.erreur = null; s.refusal = null; s.chargement = false;
+  s.confirmingRetrait = null; s.refusGeste = null; s.issueGeste = null;
+  peindre();
+}
+
+function brancherSortieForge() {
+  const s = etat.sortieForge;
+  racine.querySelector('[data-action="relire-sortie-forge"]')?.addEventListener('click',
+    () => chargerSortieForge({ focus: '[data-action="relire-sortie-forge"]' }));
+  racine.querySelector('[data-ouvre="socle"]')?.addEventListener('click', ouvrirSocle);
+  for (const bouton of racine.querySelectorAll('[data-socle-retrait]')) {
+    bouton.addEventListener('click', () => {
+      s.confirmingRetrait = bouton.dataset.socleRetrait; s.issueGeste = null; s.refusGeste = null;
+      peindre();
+      racine.querySelector('[data-socle-confirme-retrait]')?.focus();
+    });
+  }
+  racine.querySelector('[data-socle-annule-retrait]')?.addEventListener('click', () => {
+    const id = s.confirmingRetrait;
+    s.confirmingRetrait = null;
+    peindre();
+    racine.querySelector(`[data-socle-retrait="${CSS.escape(id ?? '')}"]`)?.focus();
+  });
+  racine.querySelector('[data-socle-confirme-retrait]')?.addEventListener('click', (e) =>
+    retirerDuSocle(e.currentTarget.dataset.socleConfirmeRetrait));
+
+  const formulaire = racine.querySelector('[data-modale="socle"]');
+  if (!formulaire) return;
+  // Le protocole bascule le champ des ports SUR PLACE : repeindre arracherait le focus au sélecteur.
+  const protocole = formulaire.querySelector('#socle-protocol');
+  protocole.addEventListener('change', () => {
+    s.values.protocol = protocole.value;
+    formulaire.querySelector('[data-socle-ports]').hidden = protocole.value === 'icmp';
+    planifierApercuSocle();
+  });
+  for (const champ of formulaire.querySelectorAll('#socle-ports, #socle-destination, #socle-label')) {
+    champ.addEventListener('input', () => { s.values[champ.name] = champ.value; planifierApercuSocle(); });
+  }
+  formulaire.addEventListener('submit', (evenement) => {
+    evenement.preventDefault();
+    if (s.busy || !sortieComposable(s)) return;
+    enregistrerSocle();
   });
 }
 
@@ -7801,6 +7959,7 @@ function router() {
   if (location.hash === '#/forge/sauvegarde') return chargerSauvegarde();
   if (location.hash === '#/forge/mises-a-jour') return chargerSysteme();
   if (location.hash === '#/forge/securite') return chargerSecurite();
+  if (location.hash === '#/forge/sortie') return chargerSortieForge();
   if (location.hash === '#/forge/sla') return chargerSurveillance('sla');
   if (location.hash === '#/forge/sante') return chargerSurveillance('sante');
   if (location.hash === '#/forge/propositions') return chargerPropositionsForge();

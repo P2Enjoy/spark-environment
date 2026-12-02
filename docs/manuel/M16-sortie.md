@@ -68,6 +68,24 @@ Ce qui est refusé, et pourquoi :
 - **le réseau des Sparks, ou un réseau privé** : un Spark ne joint pas un autre
   Spark par la sortie. Pour les relier, voir [M13](M13-reseaux-prives.md).
 
+## Modifier le socle de la Forge
+
+Le socle est le même pour tous les Sparks, et il se règle **à un seul endroit** : l'onglet **Sortie** de l'écran **Forge** (le lien
+« Sortie de la Forge », sous le socle de la facette d'un Spark, y mène). Il dit combien de Sparks filtrés le socle gouverne.
+
+- **Ajouter une sortie au socle** ouvre une modale : un protocole, des ports, une destination facultative, une étiquette. Le
+  serveur valide pendant la frappe et dit **pour qui** : « Ouvrira `tcp 587`…, pour tous les Sparks filtrés ». **Une sortie ajoutée
+  au socle s'ouvre pour tous les Sparks filtrés**, y compris ceux qui n'en ont pas besoin : pour un seul Spark, ouvrez-la dans
+  son onglet **Sortie**.
+- **Retirer** une sortie du socle se confirme : la confirmation nomme la règle et compte les Sparks filtrés qui la perdent. Ce
+  qu'ils joignaient par elle est refusé sur-le-champ, **sauf s'ils l'ouvrent eux-mêmes**.
+- Les changements **atteignent les cellules en marche, sans redémarrage**, et le dossier de chaque Spark les dit.
+- **Tant qu'un Spark filtré est protégé, ouvrir une sortie au socle est refusé** : le socle lui est appliqué, l'ouvrir élargirait
+  ce qu'il peut joindre. L'écran nomme ce Spark d'avance, et le serveur refuse. Retirer reste possible. Pour élargir le socle :
+  lever la protection, ouvrir, réarmer — ou ouvrir la sortie pour les seuls Sparks voulus.
+- Le socle **peut être vidé** : tout est alors refusé, hors ce que chaque Spark ouvre lui-même. Il n'y a pas de bouton « rétablir le
+  socle d'origine » ; les quatre sorties d'origine (`tcp 22`, `80`, `443`, `icmp`) se rajoutent par le formulaire.
+
 ## Refermer une sortie
 
 **Retirer**, sur la ligne d'une sortie, demande une confirmation : si le Spark est
@@ -117,9 +135,11 @@ avant que vous l'ayez acceptée.**
 ## Un Spark protégé
 
 La protection d'un Spark empêche d'**ouvrir** une sortie : cela élargirait ce qu'il
-peut joindre. Elle n'empêche **pas** de refermer une sortie ni de filtrer le Spark :
-ces gestes réduisent son exposition, et une protection ne retient jamais un geste
-qui réduit un risque. La confirmation le dit, et la protection reste en place.
+peut joindre. Elle empêche aussi d'ouvrir une sortie **au socle de la Forge** tant que ce
+Spark est filtré, puisque le socle lui est appliqué. Elle n'empêche **pas** de refermer
+une sortie (la sienne, ou celle du socle) ni de filtrer le Spark : ces gestes réduisent
+son exposition, et une protection ne retient jamais un geste qui réduit un risque. La
+confirmation le dit, et la protection reste en place.
 
 ## « Ma connexion ne passe pas »
 
