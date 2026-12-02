@@ -19671,7 +19671,7 @@ Une table `egress_rule`, décrite à `docs/SCHEMA.md` avec sa migration (SPK-193
 | `created_at` | date de pose |
 
 Le socle est **une donnée du registre**, pas une constante du code : la migration pose les quatre règles du §78.3
-(`tcp 22`, `tcp 80`, `tcp 443`, `icmp`), d'origine `seed`. Il est modifiable par SPK-196.
+(`tcp 22`, `tcp 80`, `tcp 443`, `icmp`), d'origine `seed`. Il est modifiable par SPK-196 (§78.16).
 
 **L'unicité** : deux règles identiques (portée, Spark, protocole, ports, destination) sont refusées par la base.
 Une proposition qui redit une règle existante n'en crée pas une seconde.
@@ -19917,6 +19917,86 @@ Il est récupéré **non filtré**, pour ne pas couper ce qui marchait (arbitrag
 
 `GET /v1/sparks/{name}/egress` rend `cell_filtered`, relu dans Incus, à côté de `filtered`, lu au registre : les deux
 peuvent diverger, et l'écran doit pouvoir le dire.
+
+### 78.16 Modifier le socle depuis la console (SPK-196)
+
+*Écrit le 2026-12-02, avant le code, après le déploiement du lot 10 sur `spark-experiment`. Les décisions du rédacteur sont au §78.16.5 : elles attendent la confirmation du responsable, et le code les suit en
+choisissant à chaque fois la lecture la plus prudente.*
+
+Le socle est une donnée du registre (§78.5) et se **lit** déjà (`GET /v1/forge/egress`, la facette « Sortie »). Il ne se modifiait pas. Cette unité ajoute le geste d'écriture et son écran.
+
+#### 78.16.1 La surface d'API
+
+    GET    /v1/forge/egress                → 200 { "default", "rules": [ … ], "sparks": { "filtered", "unfiltered", "protected_filtered": [ nom, … ] } }
+    POST   /v1/forge/egress/validate       → 200 (aucune écriture)
+    POST   /v1/forge/egress                → 201 | 200 (déjà ouverte) | 422 | 423 | 502
+    DELETE /v1/forge/egress/{id}           → 200 | 404 | 502
+
+- **Le corps d'une règle est celui d'une règle de Spark** (§78.7) : la même grammaire, les mêmes refus nommés (plage interne de la Forge, étiquette trop longue, protocole inconnu), la même normalisation. Une règle du socle a
+  `scope = forge`, `spark_id` nul, `origin = console`. **Aucune proposition `firewall.?` ne touche le socle** : l'agent ne propose que pour son Spark.
+- **Une règle que le socle ouvre déjà** rend `200` avec `already_open: true` et n'écrit rien (§78.5, l'unicité). Une règle propre à un Spark que le nouveau socle couvre **reste** : elle devient redondante, pas fausse ; la facette
+  « Sortie » du Spark continue de la montrer et son propriétaire la retire s'il le veut.
+- Le `GET` rend en plus le **nombre de Sparks filtrés** (ceux que le socle gouverne), celui des **non filtrés** (qu'il ne concerne pas : aucune ACL ne leur est attachée, §78.5 bis) et le **nom des Sparks protégés et filtrés** — ce que
+  l'écran doit dire avant le geste, lu au serveur et non déduit par la console.
+
+#### 78.16.2 Ce que le serveur refuse, et ce qu'il ne refuse pas
+
+C'est la règle de `docs/DESIGN_SYSTEM.md` §6.23, appliquée par le serveur : **ajouter un accès à un objet protégé se refuse, en retirer un se confirme.** Le socle est **un accès accordé à chaque Spark filtré**, protégé ou non.
+
+- **Ouvrir une sortie au socle est refusé (`423`, `error: "egress_socle_protected"`) tant qu'un Spark filtré est protégé.** Le message nomme ces Sparks, la réponse porte `sparks: [ … ]`. Un Spark protégé qui n'est **pas** filtré n'est pas
+  concerné : le socle ne lui est pas attaché. La voie de sortie est dite dans le message : lever la protection du Spark (son mot de passe), ouvrir, réarmer — ou ouvrir la sortie **pour les seuls Sparks voulus**, par une règle de Spark.
+  Le refus est **dans l'API** : l'écran peut masquer ou désactiver, jamais décider (`CLAUDE.md` §10).
+- **Retirer une règle du socle n'est pas refusé** : le geste réduit ce que chaque Spark peut joindre, et une protection ne retient jamais un geste qui réduit un risque (§78.8). L'audit porte `protected_sparks`, et **l'écran confirme** en nommant
+  la règle, le nombre de Sparks filtrés qu'elle cesse d'ouvrir, et les Sparks protégés parmi eux.
+- **`validate` n'écrit rien** et reste ouvert : il dit « valide », « déjà ouverte » ou la raison du refus de grammaire. Il ne dit pas le refus de protection — c'est celui de l'écriture.
+- Un socle **peut être vidé** : tout est alors refusé, hors les règles propres de chaque Spark. L'écran le dit (« Aucune sortie au socle : tout ce qui n'est pas ouvert par le Spark lui-même est refusé »). Il n'existe **pas** de geste « rétablir
+  le socle d'origine » (§78.16.6) ; les quatre règles d'origine `seed` se retirent comme les autres, et se rajoutent par le formulaire.
+
+#### 78.16.3 L'atomicité, et ce que le geste réécrit
+
+- **Une écriture du socle repose l'ACL `spark-socle` en entier, dans la transaction, AVANT que le registre soit validé** (§78.8) : un refus d'Incus est rendu (`502`, `incus_failed`) et le registre n'a pas changé.
+- **Seule l'ACL du socle est réécrite.** Aucune ACL de Spark, aucun `eth0`. C'est ce que l'ACL partagée a de bon : Incus propage la modification à chaque interface qui la nomme, sans reconfigurer les cellules. **Non mesuré sur Incus réel** : que
+  l'ouverture et la fermeture d'une règle du socle atteignent une cellule EN MARCHE, sans redémarrage (mesure M6, à jouer sur le banc avant de dire « vérifié »).
+- **Le briefing de chaque Spark qui a une cellule est rafraîchi** après l'écriture : il dit « Socle de la Forge : … » (§78.10), et le socle a changé pour tous. Une projection, jamais bloquante (`_rattraper_briefing`) : si l'une échoue, le
+  registre reste écrit et le démarrage reprend la projection (§44.8).
+- **L'audit** : `egress.socle.add` et `egress.socle.remove`, avec la règle, `filtered_sparks` (leur nombre) et, au retrait, `protected_sparks` (leurs noms). **Ces deux actions n'entrent pas dans la liste fermée du §47.2** (l'alerte hors bande) : les
+  sorties propres d'un Spark n'y sont pas non plus, et le modèle de menace ne change pas — une console compromise ouvre déjà chaque Spark, l'un après l'autre. Question laissée au responsable (§78.16.5).
+
+#### 78.16.4 Ce que la console en fait
+
+Un onglet **« Sortie » de l'écran Forge** (le socle est à la Forge, pas à un Spark) :
+
+- une phrase : « Le socle s'applique à tous les Sparks filtrés. Tout ce qu'il n'ouvre pas, et que le Spark n'ouvre pas lui-même, est refusé. » ;
+- le **compte** : « n Sparks filtrés gouvernés · m non filtrés, non concernés · p protégés » — les noms des protégés et filtrés sont visibles ;
+- le **socle**, une ligne par règle : protocole, ports, destination (« toute adresse » en clair), étiquette, origine, date ; **« Retirer »** par ligne, qui ouvre une confirmation (§78.16.2) ;
+- **« Ajouter une sortie au socle »** : une modale, les champs de la facette d'un Spark, un **« Valider »** qui n'écrit pas et dit « déjà ouverte » quand c'est le cas, et un **« Ajouter au socle »** qui n'est actif que sur une règle valide. **La
+  confirmation d'ajout nomme l'effet** : « s'ouvre pour n Sparks filtrés ». Quand des Sparks protégés sont filtrés, l'écran le dit **d'avance** (aide d'interface) et le serveur refuse de toute façon ;
+- la facette « Sortie » d'un Spark garde son bloc « Socle de la Forge » **en lecture seule**, avec un lien « Modifier le socle de la Forge » vers l'onglet.
+
+Au clavier : chaque geste est atteignable, la modale piège le focus et le rend, `Échap` ferme. À 390 px, une règle est une carte, jamais une table qui déborde. Les états de chargement, d'erreur, de succès et de socle vide sont écrits. Le dessin suit
+`docs/DESIGN_SYSTEM.md`, **lu en entier avant l'écran** et complété dans le même changement (SPK-DS-63).
+
+#### 78.16.5 Décisions du rédacteur, à confirmer par le responsable
+
+1. **Ouvrir le socle est refusé tant qu'un Spark protégé est filtré** (§78.16.2). Raison : le socle est un accès accordé à ce Spark ; l'autre lecture — « un recalcul global n'est jamais bloqué par un Spark protégé » (§35.2) — vaut pour les
+   répartitions de ressources, qui n'ouvrent rien. **Coût** : une Forge qui garde un Spark protégé ne peut pas élargir son socle sans lever cette protection. Le chemin normal reste la règle propre d'un Spark.
+2. **Retirer une règle du socle n'est jamais refusé**, protégé ou non, et se confirme en nommant les protégés.
+3. **Pas d'alerte hors bande** pour ces deux actions (§78.16.3). Une alerte sur l'ouverture du socle est une ligne de plus dans la liste fermée du §47.2, si le responsable la veut.
+4. **L'onglet s'appelle « Sortie »**, comme la facette d'un Spark.
+
+#### 78.16.6 Limites écrites d'avance
+
+- Pas de « rétablir le socle d'origine » : le registre ne garde pas la liste d'origine comme un second état, ce serait le doublon que le §78.5 évite.
+- Les règles de Spark rendues redondantes par un socle plus large ne sont ni retirées ni signalées dans la réponse du geste.
+- Une règle du socle ne se limite pas à un sous-ensemble de Sparks : c'est ce qui la distingue d'une règle de Spark.
+- Un socle plus étroit coupe, sur les Sparks filtrés, ce que le socle plus large leur ouvrait : la confirmation le dit, elle ne l'empêche pas.
+
+#### 78.16.7 Preuves attendues
+
+**Unitaires** : l'ajout au socle (grammaire partagée, `already_open`, `scope = forge`, `spark_id` nul), le retrait, le refus d'un identifiant de règle de Spark sur la route du socle (`404`), la liste des protégés filtrés. **API contre le vrai registre** : chaque
+écriture journalisée avec son compte ; **refus par requête directe** (`423`) avec un Spark protégé et filtré, et **pas** de refus quand le Spark protégé n'est pas filtré ; le retrait aboutit sur un Spark protégé ; un refus d'Incus rend `502`
+et laisse le registre intact ; seule l'ACL du socle est reposée. **Sur Incus réel** (banc) : M6, une cellule en marche atteint une destination d'épreuve dès l'ajout au socle et cesse de l'atteindre au retrait, sans redémarrage. **E2E depuis
+l'accueil**, souris **et** clavier : ajouter, retirer, le refus d'un Spark protégé affiché ; captures observées à 1440 et 390 px.
 
 ## 79. Les analyses de sécurité de la Forge : ClamAV, chkrootkit, debsums, rapports et quarantaine : contrat (SPK-198 à SPK-201)
 

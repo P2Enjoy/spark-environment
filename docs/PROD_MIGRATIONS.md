@@ -124,6 +124,8 @@ ce qui n'a pas encore été reversé (`docs/CONTINGENCE.md` §2.2).
 
 ## 2 ter. Le lot prêt à déployer (relevé le 2026-12-01)
 
+**Déploiement annoncé le 2026-12-02 par le responsable** (« c'est déployé », sur `spark-experiment`). **Non vérifié par l'agent** : il n'a aucun accès à la Forge, et le bloc « Code déployé » n'a pas été relu. Tant que le responsable n'a pas confirmé ce qu'il a lu (version installée, préflight, `egress.reconcile` au journal, analyse complète), **les opérations ci-dessous restent « en attente »**, `spark-010` n'est pas déployée, et le `CHANGELOG.md` garde ce lot sous « Non publié » (§6 : « vérifié en production »).
+
 **Cible : `spark-experiment` d'abord** (décision du responsable, 2026-12-01), `spark-010` ensuite. **Le lot est le code de `5b750f9`** : les commits qui le suivent ne touchent que la documentation, les épreuves du banc et leurs
 captures — le bloc « Code déployé » de la console propose la tête de `main` tant qu'elle est publiée. Il couvre **OP-30 à OP-64** d'un seul geste : une mise à jour de `sparkd` et le redémarrage de la console du poste.
 

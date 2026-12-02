@@ -11367,10 +11367,15 @@ Un relevé du trafic ne voit pas ce qu'un filtre posé au déploiement refuse d�
 
 ### [ ] SPK-196 · Modifier le socle de sortie de la Forge depuis la console
 
-- Spécification : `docs/DAT.md` §78.5 (le socle est une donnée du registre), §78.8 (`GET /v1/forge/egress`). **Le
-  geste d'écriture et son écran restent à spécifier** au §78 avant le code.
-- Dépend de : SPK-193.
-- Portée : jusque-là, le socle se lit (API, facette « Sortie ») mais ne se modifie pas.
+- Spécification : `docs/DAT.md` **§78.16, écrite le 2026-12-02 avant le code** (la surface d'API, ce que le serveur refuse, l'atomicité, l'onglet « Sortie » de la Forge, les décisions du rédacteur, les preuves) · §78.5 (le socle est une
+  donnée du registre), §78.8 · `docs/DESIGN_SYSTEM.md` §6.23 · `docs/DESIGN_SYSTEM_APP.md` SPK-DS-63 (à écrire avec l'écran).
+- Dépend de : SPK-193, SPK-195.
+- Portée : `POST /v1/forge/egress`, `POST /v1/forge/egress/validate`, `DELETE /v1/forge/egress/{id}` ; l'ouverture du socle refusée en `423` tant qu'un Spark protégé est filtré, le retrait confirmé ; l'ACL `spark-socle` reposée dans la
+  transaction ; l'onglet « Sortie » de l'écran Forge ; le lien depuis la facette « Sortie » d'un Spark ; le seed ; le manuel M16.
+- **Décisions du rédacteur à confirmer par le responsable** (§78.16.5) : l'ouverture du socle refusée tant qu'un Spark protégé est filtré ; le retrait jamais refusé ; pas d'alerte hors bande ; le nom de l'onglet. Le code suit la lecture la plus prudente.
+- DoD : §78.16.7, dont **la mesure M6 sur Incus réel** (une cellule en marche, sans redémarrage).
+- **Tranches** (le plan de découpage est un artefact, `CLAUDE.md` §5) : **A** le serveur — `sortie.py`, les trois routes, le refus `423`, l'audit, le briefing, le contrat d'API, le seed, les tests unitaires et d'API · **B** l'écran — l'onglet « Sortie »,
+  le lien de la facette, SPK-DS-63, le manuel M16, l'E2E à la souris et au clavier, les captures observées · **C** la mesure M6 et l'épreuve `spk196-socle` sur le banc (Incus réel), ajoutée à la campagne `make forge-vm-campagne`.
 
 ## Lot 11 — Les analyses de sécurité de la Forge
 
