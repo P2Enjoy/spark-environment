@@ -39,6 +39,18 @@ deux voies s'excluent :
    mais **n'adopte rien** : les anciennes données restent là, inutilisées. Ce serait renommer la
    branche en « utiliser la place libre d'un zpool existant ».
 
+**Mesuré le 2026-12-02 sur Incus 7.7 réel** (`mesure-adoption-zpool`, une réinstallation fidèle : Incus et `sparkd` arrêtés, l'ancienne base d'Incus mise de côté, **redémarrage de la machine** — sans lui la cellule survit à `incusd` et retient l'interface du pont —, le zpool `spark` réimporté avec ses datasets, Incus sur une base vierge) :
+
+| Geste | Réponse d'Incus | Résultat |
+|---|---|---|
+| **M1** `incus storage create spark zfs source=spark` (ce que fait le produit) | `Provided ZFS pool (or dataset) isn't empty, run "sudo zfs list -r spark"` | refusé — **confirmé sur un zpool structuré par Incus**, pas seulement sur un dataset de test |
+| **M2** `incus storage create neuf zfs source=spark/neuf` (dataset enfant vide) | `Storage pool neuf created` | accepté, les datasets d'avant intacts, **la cellule n'est pas revenue** : cela n'adopte rien |
+| **M3** `incus admin recover` (réponses données sur l'entrée standard : pool `spark`, pilote `zfs`, source `spark`, aucun autre pool, on scanne, on récupère) | `Container "ancien" on pool "spark" in project "default" (includes 0 snapshots)` … `Starting recovery...` | **réussi** : `incus list` montre la cellule (arrêtée), le pool `spark` est **déclaré** (`zfs`, `CREATED`), la cellule démarre, son fichier témoin est **intact** |
+
+**Ce que M3 demande, et que les mesures ont établi** : (a) **le réseau que la cellule référence doit exister AVANT** — sinon `recover` répond « You are currently missing: Network "sparkbr0" in project "default" » et boucle sur « hit ENTER » —, donc dans l'assistant le socle réseau (bridge) doit précéder la déclaration du pool quand on adopte un zpool structuré ; (b) la récupération se pilote **sans terminal** (l'entrée standard suffit) ; (c) **le registre de `sparkd` n'en est pas rétabli** : la cellule revient chez Incus, la ligne `spark` n'existe pas — c'est la sauvegarde externe (SPK-166) ou une adoption de cellule orpheline, deux sujets séparés, **non mesurés ici** ; (d) non mesurés : une cellule avec instantanés, un zpool importable mais non importé (« exporté »), les profils et les projets autres que `default`.
+
+**Recommandation, sur ces faits** : la voie 1 (`incus admin recover`) est viable et **non destructive** — c'est la seule qui rende les cellules ; la voie 2 n'adopte rien. Si vous la retenez : le socle réseau avant le pool dans l'ordre des phases, un test sur un zpool structuré (et plus seulement vide) dans le diagnostic, et le registre dit à l'écran comme restant à reconstruire.
+
 **Arbitrage demandé** : laquelle des deux — ou le retrait de la branche `adopt`, auquel cas un zpool
 qui porte des données serait refusé avec un message nommé plutôt que planifié puis échoué (le
 diagnostic sait déjà le voir : `zpool list`, `zfs list`). Le plan ne devrait en tout cas pas offrir

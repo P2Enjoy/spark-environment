@@ -9894,7 +9894,7 @@ exigent le dépôt poussé et un accès à GitHub depuis la machine, et le banc 
 
 **Les épreuves du banc** (`e2e/forge-vm/epreuves/`), chacune jouée contre la console
 branchée sur la machine : `spk135-debit`, `spk139-141-routes`, `spk140-alertes`,
-`spk142-reseau`, `spk146-memoire`, `spk152-plafond`, `repetition-deploiement` (la RÉPÉTITION du déploiement : le `sparkd` de la baseline de production et un locataire réel, le geste « Mettre à jour sparkd » de la console, les migrations, le retour arrière — `--roue` construite par `git archive <baseline>`), `fumee-fenetre-spark` (la fenêtre d'un Spark et chacune de ses facettes s'ouvrent depuis la liste, sans erreur du navigateur — la fumée à rejouer avant tout lot), `spk195-sortie` (la facette « Sortie » et la mise à jour d'une Forge qui portait déjà un Spark), `spk134-udp` (de vrais sockets UDP : public rouge et nommé, privé et boucle non dénoncés), `spk82-amorcage-joignable` (la commande SSH affichée aboutit, la
+`spk142-reseau`, `spk146-memoire`, `spk152-plafond`, `mesure-adoption-zpool` (une MESURE, pas une preuve : les trois gestes d'adoption d'un zpool qui porte des données, après une réinstallation fidèle), `repetition-deploiement` (la RÉPÉTITION du déploiement : le `sparkd` de la baseline de production et un locataire réel, le geste « Mettre à jour sparkd » de la console, les migrations, le retour arrière — `--roue` construite par `git archive <baseline>`), `fumee-fenetre-spark` (la fenêtre d'un Spark et chacune de ses facettes s'ouvrent depuis la liste, sans erreur du navigateur — la fumée à rejouer avant tout lot), `spk195-sortie` (la facette « Sortie » et la mise à jour d'une Forge qui portait déjà un Spark), `spk134-udp` (de vrais sockets UDP : public rouge et nommé, privé et boucle non dénoncés), `spk82-amorcage-joignable` (la commande SSH affichée aboutit, la
 révocation la refuse, un nouvel amorçage la rétablit), `spk136-notes-propositions` (les notes et
 les propositions `.?` posées par un « agent » dans une vraie cellule), `spk160-export` (mesures et
 séquence d'export), `spk166-recuperation` (le parcours du §67.15 sur un Incus réel), et,
@@ -13746,7 +13746,8 @@ le système.
    l'exécution ne tient pas**. Le remède change ce que le produit fait d'un zpool
    existant (`incus admin recover`, un dataset enfant vide, ou le retrait de la
    branche) : il attend l'arbitrage du responsable, consigné dans
-   `docs/INCONSISTENCY_REPORT.md`. Le tableau ci-dessus dit donc l'intention, pas un
+   `docs/INCONSISTENCY_REPORT.md`, avec **les trois gestes mesurés sur Incus 7.7 réel le 2026-12-02** (`mesure-adoption-zpool`) : la source non vide est refusée même sur un zpool structuré par
+   Incus ; un dataset enfant vide est accepté mais n'adopte rien ; **`incus admin recover` rend la cellule avec son témoin intact**, à condition que le réseau qu'elle référence existe d'abord. Le tableau ci-dessus dit donc l'intention, pas un
    comportement acquis pour un zpool non vide.
 
 2. **À défaut, deux supports libres portés par deux disques physiques
