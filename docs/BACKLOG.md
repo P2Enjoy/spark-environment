@@ -11716,3 +11716,40 @@ exécuter (ou sélectionner), ce tab ne sert pas à grand-chose ».
   SPK-184 à SPK-186 (le modèle d'alerte sur transition).
 - Spécification, DoD : à écrire si le projet rouvre (`docs/DAT.md`, `docs/DESIGN_SYSTEM_APP.md`, manuel, seed ; relevés réels de `spark-experiment` comme
   cas dégradé ; preuve rouge avant, API contre le vrai registre, E2E souris et clavier, captures observées).
+
+### [ ] SPK-211 · Une valeur changée dans la fenêtre d'un Spark arrive aux conteneurs qui la lisent
+
+**Rapporté le 2026-12-10** par le responsable : « quand je modifie les valeurs dans la SparkUI, le conteneur ne le lit pas, et si
+je tente un rebuild il me dit interdit ».
+
+- **Constat mesuré** (Spark `devis`, Forge de production, 2026-12-10, relevé en lecture seule puis réparé à la main) :
+  - un secret est changé depuis la console ; `/run/spark/secrets` est réécrit à 02:32:43 UTC ;
+  - la cellule a redémarré à 02:32:42 (`uptime -s`) ; Docker relance le conteneur de la pile (`restart: unless-stopped`) :
+    **le même conteneur**, créé à 01:31:38, `RestartCount` 0, démarré à 02:32:47 ;
+  - l'environnement du conteneur porte encore l'**ancienne** valeur (empreintes sha-256 comparées, aucun secret affiché) ;
+    l'application échoue (`401` du service appelé) pendant 40 minutes, alors que la valeur posée est juste ;
+  - seul `docker compose -f … up -d --force-recreate`, joué à la main dans la cellule, fait lire la valeur (03:11:38).
+- **Ce qui existe** : SPK-132 (§37.7.5) a établi qu'un conteneur ne lit `env_file:` qu'à sa création ; la modale
+  d'environnement le dit (« ni l'écrire ici, ni un redémarrage ne lui font lire la nouvelle valeur ») et renvoie au geste
+  *Recréer* de l'onglet Docker. Le briefing le dit à l'agent. **Le parcours reste piégeant** : écrire la valeur, puis
+  redémarrer le Spark, laisse l'exploitant devant un conteneur périmé que rien ne signale, et le geste *Recréer* est refusé
+  sur un Spark protégé (`gestes-docker.js`, refus `protege`).
+- **À établir avant la spécification** :
+  - qui a redémarré la cellule à 02:32:42 : le geste *Redémarrer* du responsable, ou l'application d'une proposition
+    (`secrets.?`) qui redémarre d'elle-même ;
+  - lequel des refus le responsable a reçu en tentant un « rebuild » : `protege`, `HORS_COMPOSE`, un refus de Compose, ou
+    l'absence du geste (SPK-191).
+- **Ce que l'unité doit garantir** (ligne de décision par défaut, `CLAUDE.md` §1) : une valeur enregistrée dans la fenêtre
+  d'un Spark **arrive** aux conteneurs qui la lisent, ou l'écran **dit** lesquels la lisent encore à l'ancienne et offre le
+  geste qui la leur fait lire. Jamais un conteneur périmé en silence.
+- **Pistes, à trancher** :
+  - après l'enregistrement d'une variable ou d'un secret, ou l'acceptation d'une proposition, proposer « Recréer les
+    conteneurs concernés » dans le même flux, au lieu d'un renvoi vers l'onglet Docker ;
+  - dans l'onglet Docker, signaler un conteneur dont la création précède la dernière écriture de `/etc/spark/env` ou de
+    `/run/spark/secrets` (« environnement périmé ») ;
+  - sur un Spark protégé : si *Recréer* reste refusé, l'écriture d'une valeur qui ne peut pas prendre effet doit être refusée
+    au même titre, ou le refus doit nommer la levée **et** l'effet (« la valeur est enregistrée mais n'arrivera pas »).
+- Dépend de : SPK-132 (le geste *Recréer*), SPK-45 (les gestes de cycle de vie), SPK-191 (le bouton « Rebuild » demandé).
+- Spécification, DoD : à écrire au DAT (§37.7.5, §43.7) avant le code ; preuve rouge d'abord (une valeur changée puis un
+  redémarrage laisse le conteneur sur l'ancienne valeur, et l'écran ne le dit pas) ; API contre le vrai registre ; E2E souris
+  et clavier ; captures observées ; manuel M8 mis à jour.
