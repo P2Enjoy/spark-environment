@@ -20525,3 +20525,95 @@ Mesuré sur la machine du banc (Ubuntu 26.04, `resolute`, 4 vCPU, 5,9 Gio), par 
 4. **SPK-204 n'active PAS le videur.** Sans liste blanche (SPK-206), la première fausse alerte `ssh` enfermerait l'exploitant dehors (§80.5). L'agent CrowdSec tourne (il détecte, il décide, rien n'est appliqué), Suricata tourne (il alerte) ; **le videur est enregistré, configuré et démarré par SPK-206, avec la liste blanche et le profil de l'échelle**. Les contrôles de préflight « videur actif » et « liste blanche posée » viennent avec lui.
 5. **Suricata part d'une règle à jour** : l'installation lance `suricata-update` avant de démarrer le service, et le minuteur `spark-ids-maj.timer` le refait chaque nuit puis recharge Suricata **sans le redémarrer**.
 6. **Une Forge déjà enrôlée** (un CrowdSec posé à la main avant ce lot) n'est **pas désenrôlée** par le produit : elle est dite au préflight (`SEC-IDS-PARTAGE`), et le partage y est coupé par `config.yaml.local`.
+
+## 81. La clé d'hôte d'un Spark est retenue sous son identifiant, pas sous son adresse : contrat (SPK-212)
+
+*Contrat écrit le 2026-12-15, avant le code, sur instruction du responsable (« fix les connexions générées »).*
+
+### 81.1 Le défaut, mesuré
+
+Le responsable reçoit par intermittence, en entrant dans un Spark par la commande que la console lui donne,
+`WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!` pour `10.77.0.17`. Aucun Spark n'a été recréé. Relevé en lecture seule
+le 2026-12-15 :
+
+| Forge (inventaire de la console) | Spark en `10.77.0.17` | Créé le | Clé ED25519 présentée |
+|---|---|---|---|
+| `spark-experiment` | `redaction-devis` | 2026-09-16 | `SHA256:wdlWn7czcDNVKDiRcN7TbE468XIVzkhsAhBoCT2ZiqU` |
+| `spark-010` | `magiline-dev-demo` | 2026-11-28 | `SHA256:SCg+W/DaNj7PppFjr4soFTrVUnOfr8uf68vCdLZJyUk` |
+
+Les deux clés sont stables depuis la création de leur cellule. Le `known_hosts` du poste porte trois lignes (ED25519, RSA,
+ECDSA) **sous le seul nom `10.77.0.17`**, celles de `magiline-dev-demo` ; la clé de `redaction-devis` y figurait au
+2026-11-01 (sauvegarde du poste). Chaque passage d'une Forge à l'autre fait donc refuser l'autre cellule.
+
+**La cause est dans le produit, pas chez OpenSSH.** Avec `-J`, OpenSSH retient la clé de la cible sous le nom de la cible
+— ici l'adresse privée —, jamais sous le couple (rebond, cible). Or cette adresse n'identifie pas une machine :
+
+- toutes les Forges ont le même réseau privé `10.77.0.0/24` (§15.2, codé en dur par `forge_install`) ;
+- le registre attribue la plus petite adresse libre (§15.3) : une adresse libérée est reprise par le Spark suivant ;
+- le fragment `ssh_config` (§17.4) pose `HostName <adresse>`, que OpenSSH emploie de même.
+
+C'est la même collision que la « limite connue » du banc (§51.6), qui empêche les parcours Docker et terminal de migrer vers
+la machine : la cellule de la VM porte l'adresse d'une cellule de production.
+
+### 81.2 Le contrat
+
+**Toute connexion SSH vers un Spark que le produit compose porte `HostKeyAlias=spark-<id>`**, où `<id>` est l'identifiant
+du Spark au registre (`spark.id`, 24 hexadécimaux aléatoires, immuable — `docs/SCHEMA.md` §4). OpenSSH retient alors la clé
+sous ce nom, et la vérifie sous ce nom.
+
+Sont concernées, sans exception :
+
+1. **les commandes affichées** — `commande_ssh` de sparkd, donc la section 1 et la section 0 du dossier de déploiement
+   (§44.9.2), et `ssh_commands` de la route `/briefing` (§44.9.8) : `ssh -o HostKeyAlias=spark-<id> -J <rebond> <compte>@<adresse>` ;
+2. **le fragment `ssh_config`** de la route `/ssh-config` et du dossier (§17.4) : une ligne `HostKeyAlias spark-<id>` ;
+3. **les connexions que la console lance elle-même** : la sonde du `sshd` et la session du terminal (§37.2, §37.4), le
+   terminal de conteneur (§37.4.7), l'onglet Docker (§37.6), les gestes Docker (§37.7) et la lecture du shell d'un conteneur.
+
+Ne sont **pas** concernées les connexions **à la Forge** (le tunnel, le rebond lui-même, le dépannage par `incus exec`) :
+la Forge est jointe à son adresse publique, qui l'identifie.
+
+### 81.3 Pourquoi l'identifiant, et rien d'autre
+
+- **pas l'adresse** : c'est elle qui est partagée (§81.1) ;
+- **pas le nom du Spark** : il n'est unique que dans sa Forge — deux Forges peuvent avoir chacune un `crm` ;
+- **pas le nom de la Forge** : il vit dans l'inventaire de la console, pas au registre, et l'exploitant le choisit et le
+  change ; sparkd compose les commandes sans le connaître (§44.9.2) ;
+- **l'identifiant** est aléatoire (96 bits), donc distinct d'une Forge à l'autre, et il ne change jamais. Un Spark
+  **supprimé puis recréé** reçoit un nouvel identifiant : sa nouvelle clé est apprise sous un nouveau nom au lieu d'être
+  refusée comme « changée », ce qui est exact — c'est une autre machine. Une clé qui change **sous le même identifiant**
+  reste refusée et nommée (§37.3.1) : c'est le seul cas où l'alerte dit vrai.
+
+### 81.4 Les refus
+
+L'alias entre dans une ligne que quelqu'un collera dans un shell. Un identifiant qui n'est pas `^[a-z0-9][a-z0-9-]{0,63}$`
+ne produit **aucune** commande, comme une cible de rebond piégée (§44.9.2) ; côté console, aucune connexion ne part et le
+refus est nommé. On ne retombe **jamais** sur une connexion sans alias : ce serait revenir en silence au défaut.
+
+### 81.5 Ce qui ne change pas
+
+- La vérification de la clé d'hôte n'est jamais désactivée (§22.4 bis). La console garde `StrictHostKeyChecking=accept-new`
+  et `BatchMode=yes`.
+- **La console ne touche jamais au `known_hosts`** : elle n'efface pas les anciennes lignes `10.77.0.x`, et n'en recopie pas
+  la clé sous l'alias. Les anciennes lignes deviennent inutiles ; le manuel M6 dit comment l'exploitant les retire, s'il le
+  souhaite.
+
+### 81.6 Le compromis connu
+
+Après le déploiement, chaque Spark est **réappris une fois** sous son alias : la console l'accepte (`accept-new`), un humain
+reçoit l'invite ordinaire d'OpenSSH. C'est une nouvelle « première confiance », par Spark. Le saut est fait depuis la Forge,
+authentifiée par sa propre clé d'hôte, sur le bridge privé où les Sparks sont isolés les uns des autres (§57) : l'usurper
+demande déjà de tenir la Forge. Recopier l'ancienne clé sous l'alias éviterait ce moment, mais exigerait d'écrire dans le
+`known_hosts` du poste, ce que le §22.4 bis interdit — et l'ancienne ligne est justement celle dont on ne sait plus à quelle
+Forge elle appartient.
+
+### 81.7 Preuves attendues (SPK-212)
+
+- **sparkd** : `commande_ssh`, `entrees_ssh`, le dossier et le fragment portent l'alias de l'identifiant ; deux Sparks de même
+  adresse et d'identifiants différents donnent deux alias ; un identifiant hors motif ne donne aucune commande. Rouges sur le
+  code d'avant.
+- **console** : chacune des connexions du §81.2 point 3 passe `-o HostKeyAlias=spark-<id>` avant la cible ; un Spark sans
+  identifiant valide ne lance aucun `ssh`. Rouges sur le code d'avant.
+- **la collision elle-même**, par un vrai `sshd` : deux serveurs de clés différentes, joints sous **la même** adresse avec
+  deux alias, sont acceptés tous les deux, et un changement de clé **sous le même alias** reste refusé.
+- **E2E** : la section *Accès* montre la commande avec l'alias, copiée au clavier ; vérification visuelle à 1440 px et 390 px
+  (la commande s'allonge).

@@ -11753,3 +11753,24 @@ je tente un rebuild il me dit interdit ».
 - Spécification, DoD : à écrire au DAT (§37.7.5, §43.7) avant le code ; preuve rouge d'abord (une valeur changée puis un
   redémarrage laisse le conteneur sur l'ancienne valeur, et l'écran ne le dit pas) ; API contre le vrai registre ; E2E souris
   et clavier ; captures observées ; manuel M8 mis à jour.
+
+### [ ] SPK-212 · La clé d'hôte d'un Spark est retenue sous son identifiant, pas sous son adresse
+
+**Rapporté le 2026-12-15** par le responsable : « je suis sur Scaleway avec mon metal et pourtant de temps à autre j'ai
+ça : REMOTE HOST IDENTIFICATION HAS CHANGED » pour `10.77.0.17`, sans avoir recréé de Spark ; puis « fix les connexions
+générées ».
+
+- **Constat mesuré** (lecture seule, 2026-12-15) : `redaction-devis` sur `spark-experiment` et `magiline-dev-demo` sur
+  `spark-010` portent tous deux `10.77.0.17`, chacun avec sa clé stable ; le `known_hosts` du poste les retient sous la seule
+  adresse. Détail et empreintes : `docs/DAT.md` §81.1.
+- Spécification : `docs/DAT.md` **§81** (le contrat : `HostKeyAlias=spark-<id>` sur toute connexion vers un Spark composée par
+  le produit) · §44.9.2 (la commande, refusée plutôt que piégée) · §44.9.8 (`ssh_commands`) · §17.4 (le fragment) · §37.2,
+  §37.4, §37.4.7, §37.6, §37.7 (les connexions de la console) · §22.4 bis (la clé d'hôte jamais contournée) · §51.6 (la limite
+  du banc que ce contrat lève) · manuel M6 (« Se connecter »).
+- Dépend de : SPK-154, SPK-43.
+- Portée : `commande_ssh`, `entrees_ssh`, `dossier` et `_acces_ssh` dans sparkd ; dans la console, une seule fonction qui
+  compose la cible SSH d'un Spark, employée par `terminal.js` (sonde, session, conteneur), `docker.js`, `gestes-docker.js`,
+  `shell-conteneur.js` ; preuves unitaires rouges sur le code d'avant ; la collision prouvée contre un vrai `sshd` ; parcours
+  E2E de la section *Accès* ; vérification visuelle 1440 px et 390 px ; manuel M6, runbook agent, README si concerné ;
+  `docs/PROD_MIGRATIONS.md` (sparkd et console à redéployer, aucune migration, aucune variable).
+- DoD : celle du `CLAUDE.md` §17. Reste `[~]` tant que le redéploiement n'a pas été fait et vérifié sur une Forge réelle.
