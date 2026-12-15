@@ -8,7 +8,9 @@
  *       §37.4.1 (le transport), §37.4.2 (ce qui crée et ce qui tue une session),
  *       §37.4.3 (la limite du redimensionnement), §37.4.5 (ce que le journal
  *       reçoit) · §37.5 (l'ouverture et la fermeture, RIEN du contenu) ·
- *       §37.3 (le dépannage par `incus exec`, borné et nommé)
+ *       §37.3 (le dépannage par `incus exec`, borné et nommé) ·
+ *       docs/BACKLOG.md#SPK-212 · docs/DAT.md §81.2 point 3 (la sonde, la session
+ *       et le terminal de conteneur nomment la clé d'hôte par l'identifiant)
  *
  * `sparkd` n'est pas dans ce chemin. La console fait ce que le responsable
  * ferait avec un terminal et sa clé : elle lui épargne les gestes, pas les
@@ -19,6 +21,7 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { dansContexteDocker, quoterShell } from './docker-context.js';
+import { cibleSsh } from './spark-ssh.js';
 
 const require = createRequire(import.meta.url);
 
@@ -194,7 +197,8 @@ export function sonderSshd({ tunnel, spark, spawn: spawnFn = spawn,
       // compris. Viser `root` en dur aurait conclu « sshd répond » depuis la
       // clé de root, puis la session aurait échoué sur l'autre porte sans que
       // rien n'ait prévenu.
-      `${compteValide(compte)}@${spark.ipv4_address}`,
+      // SPK-212 · §81.2 : la clé d'hôte est retenue sous l'identifiant.
+      ...cibleSsh(spark, compteValide(compte)),
       'true',
     ], { stdio: ['ignore', 'ignore', 'pipe'] });
     let erreurs = '';
@@ -287,7 +291,9 @@ export class Session {
       // Le rebond vient du TUNNEL : c'est lui qui sait comment on atteint sa
       // Forge, et le dupliquer ici ferait diverger les deux (§17.4).
       ...this.tunnel.jumpArgs(),
-      `${this.compte}@${this.spark.ipv4_address}`,
+      // SPK-212 · §81.2 : l'alias de l'identifiant, jamais l'adresse seule,
+      // que d'autres cellules partagent (§81.1).
+      ...cibleSsh(this.spark, this.compte),
     ];
   }
 

@@ -366,7 +366,7 @@ complète et un bouton **Copier**. Collez-la dans un terminal, elle fonctionne
 telle quelle :
 
 ```
-ssh -J exploitation@ma-forge.exemple:2222 root@10.77.0.16
+ssh -o HostKeyAlias=spark-5f3a9c0e1b2d4f6a8c0e1b2d -J exploitation@ma-forge.exemple:2222 root@10.77.0.16
 ```
 
 ![La section Accès : la commande de root, copiée, et la raison pour laquelle ce Spark n'a qu'une porte](images/m6-connexion.png)
@@ -374,7 +374,15 @@ ssh -J exploitation@ma-forge.exemple:2222 root@10.77.0.16
 - **Le rebond est celui de la console.** `-J` désigne le compte, l'hôte et le
   port par lesquels votre console joint cette Forge — ceux de l'inventaire
   *Serveurs*. Une console servie sur la Forge elle-même n'a rien à sauter : la
-  commande est alors un simple `ssh root@10.77.0.x`.
+  commande est alors un simple `ssh -o HostKeyAlias=spark-… root@10.77.0.x`.
+- **`HostKeyAlias` nomme le Spark, pas son adresse.** Toutes les Forges ont le
+  même réseau privé, et une adresse libérée est reprise par le Spark suivant :
+  sans cette option, votre `~/.ssh/known_hosts` retiendrait la clé du Spark sous
+  `10.77.0.x`, et le Spark d'une autre Forge à la même adresse serait refusé
+  pour « REMOTE HOST IDENTIFICATION HAS CHANGED ». L'alias est l'identifiant du
+  Spark : il ne change jamais, et il n'appartient qu'à lui. Si ce message
+  apparaît malgré tout avec l'alias, c'est **ce** Spark qui présente une autre
+  clé : vérifiez-le avant d'aller plus loin.
 - **Les comptes suivent l'amorçage.** `root` est toujours là : c'est la porte
   d'administration. `spark-docker` n'apparaît que sur un Spark **amorcé en
   rootless** — c'est le compte qui fait tourner la pile (voir *Déployer votre
@@ -399,12 +407,25 @@ Pour un alias durable, l'onglet **Clés** donne le fragment à coller dans votre
 ```sshconfig
 Host mon-spark
     HostName 10.77.0.x
+    HostKeyAlias spark-…
     User root
     ProxyJump spark-host
 ```
 
 Ce fragment est produit par le serveur à partir du registre. Ne le retapez pas :
 vous créeriez une seconde vérité sur l'adresse.
+
+### Après la mise à jour qui a introduit l'alias
+
+À la première connexion après cette mise à jour, OpenSSH ne connaît pas encore
+l'alias : il vous demande, une fois par Spark, d'accepter sa clé (la console,
+elle, l'accepte d'elle-même, comme pour un Spark neuf). Les anciennes lignes
+retenues sous `10.77.0.x` ne servent plus. La console n'y touche jamais ; vous
+pouvez les retirer vous-même, adresse par adresse :
+
+```bash
+ssh-keygen -R 10.77.0.16
+```
 
 Le serveur SSH du Spark n'accepte que l'authentification par clé. Le mot de passe
 est désactivé, y compris pour `root` : un Spark n'a pas de mot de passe à

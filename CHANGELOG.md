@@ -3,6 +3,14 @@
 ## [Non publié]
 
 ### Corrigé
+- **SPK-212 — « REMOTE HOST IDENTIFICATION HAS CHANGED » en entrant dans un Spark qui n'avait pas changé.** Toutes les Forges ont le
+  même réseau privé, et OpenSSH retenait la clé d'hôte d'un Spark sous son adresse : `redaction-devis` (spark-experiment) et
+  `magiline-dev-demo` (spark-010), tous deux en `10.77.0.17`, s'écrasaient dans le `known_hosts` du poste. Toute connexion vers un Spark
+  composée par le produit nomme maintenant la clé par l'identifiant du registre, `-o HostKeyAlias=spark-<id>` : les commandes de la section
+  Accès et du dossier, le fragment `ssh_config`, et les connexions de la console (sonde, terminal, terminal de conteneur, onglet Docker,
+  gestes, sondage du shell). Sans identifiant valide, aucune connexion ne part (refus nommé, `409`). Une clé qui change **sous le même
+  identifiant** reste refusée. Chaque Spark est réappris une fois après le déploiement. Prouvé contre un vrai `sshd` (le défaut reproduit
+  par l'ancienne forme, levé par l'alias). Aucune migration, aucune variable. DAT §81 ; manuel M6 ; runbook agent C.1 ; OP-67.
 - **Un plan refusé par l'hôte restait à l'écran à côté de son refus (assistant « Installer cette Forge », SPK-68).** L'hôte refait le diagnostic au moment du geste (§50.4) ; quand un support était devenu occupé entre le plan et l'exécution, il refusait bien — avant toute écriture, rien n'était installé, les données du support intactes — mais l'écran montrait le refus rouge AU-DESSUS du plan refusé, « Exécuter le plan vérifié » encore actif, la frappe `EFFACER …` en place et un relevé qui disait toujours « deux supports libres ». Un refus qui dit que la machine a changé (`not_eligible`, `unsafe_devices`, `sudo_required`, `diagnostic_required`, `memory_too_small`, `invalid_plan`, `zfs_upgrade_unavailable`) retire maintenant le plan, sa case et sa frappe, **refait le relevé** (lecture seule) et redit le refus ; les refus qui ne disent rien de la machine (la frappe à corriger, une installation en cours, le paquet non publié, une panne de transport) laissent le plan. Trouvé sur une machine nue (`spk68-garde-fous`) ; `forge-installer.test.js` (`refusInvalidantLePlan`, rouge d'abord) ; DESIGN_SYSTEM_APP SPK-DS-12.
 - **Un Spark `shared-pinned` ne pouvait pas être appliqué.** À l'application, la découpe de ses cœurs reconfigure tous les Sparks du pool partagé — le nouveau compris, dont la cellule n'existe pas encore ; cette absence
   (une `InstanceAbsente`, distincte d'une panne) interrompait l'application par une erreur 500, cœurs déjà retirés au pool. Elle est maintenant passée comme les autres écarts, que la réconciliation reprend. Trouvé en écrivant

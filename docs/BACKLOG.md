@@ -11754,7 +11754,7 @@ je tente un rebuild il me dit interdit ».
   redémarrage laisse le conteneur sur l'ancienne valeur, et l'écran ne le dit pas) ; API contre le vrai registre ; E2E souris
   et clavier ; captures observées ; manuel M8 mis à jour.
 
-### [ ] SPK-212 · La clé d'hôte d'un Spark est retenue sous son identifiant, pas sous son adresse
+### [~] SPK-212 · La clé d'hôte d'un Spark est retenue sous son identifiant, pas sous son adresse
 
 **Rapporté le 2026-12-15** par le responsable : « je suis sur Scaleway avec mon metal et pourtant de temps à autre j'ai
 ça : REMOTE HOST IDENTIFICATION HAS CHANGED » pour `10.77.0.17`, sans avoir recréé de Spark ; puis « fix les connexions
@@ -11774,3 +11774,15 @@ générées ».
   E2E de la section *Accès* ; vérification visuelle 1440 px et 390 px ; manuel M6, runbook agent, README si concerné ;
   `docs/PROD_MIGRATIONS.md` (sparkd et console à redéployer, aucune migration, aucune variable).
 - DoD : celle du `CLAUDE.md` §17. Reste `[~]` tant que le redéploiement n'a pas été fait et vérifié sur une Forge réelle.
+- **Codé le 2026-12-15.** sparkd : `alias_cle_hote`, `commande_ssh` / `entrees_ssh` / `dossier` reçoivent `spark_id`, le fragment
+  porte `HostKeyAlias`. Console : `spark-ssh.js` (`cibleSsh`), employé par la sonde, la session, le terminal de conteneur, l'onglet
+  Docker, les gestes et le sondage du shell ; `CibleSshError` → `409`.
+  - Preuves sparkd `test_cle_hote_alias.py` : **8 rouges sur le code d'avant**, vertes après. `test_cle_hote_alias_sshd.py` : un
+    vrai `sshd` (conteneur Debian 13), deux clés à la même adresse — l'ancienne forme reproduit le refus, l'alias l'évite, une clé
+    qui change sous le même alias reste refusée (4 verts, jouée à part). Suite sparkd 3199 sur 3199 ; contrat OpenAPI régénéré.
+  - Preuves console `spark-ssh.test.js` : **7 rouges sur le code d'avant** (les six connexions et le refus sans identifiant),
+    12 vertes après ; console 2239 sur 2239. Les jeux de données des tests du terminal et de Docker portent désormais un `id`,
+    comme tout Spark rendu par sparkd.
+  - E2E : campagne complète **174 sur 174** ; « la section Accès donne une commande SSH par porte » et « copier le dossier »
+    attendent l'alias, relu dans le presse-papier. Captures `spk154-acces-*` et `m6-connexion` observées (1440 px, 390 px).
+  - **Pas éprouvé** : sur la machine du banc (verdict ajouté à `spk150-154-dossier-acces`, non rejoué) ni sur une Forge réelle (OP-67).

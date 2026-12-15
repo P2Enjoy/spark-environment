@@ -43,7 +43,7 @@ function fauxSsh() {
   return e;
 }
 
-async function pile({ spark = { name: 'crm', ipv4_address: '10.77.0.16',
+async function pile({ spark = { name: 'crm', id: 'a1b2c3d4e5f6a7b8c9d0e1f2', ipv4_address: '10.77.0.16',
                                 incus_name: 'crm', state: 'running',
                                 protected: false },
                       sonde = { state: 'shell_trouve', shell: '/bin/bash' } } = {}) {
@@ -155,7 +155,9 @@ test('l’ouverture porte une action DISTINCTE de celle du Spark', async () => {
   assert.ok(ouverture, 'l’action du conteneur, pas celle du Spark');
   assert.ok(!declarees.some((d) => d.action === 'spark.terminal_open'));
   assert.equal(ouverture.payload.container, 'crm-web-1');
-  assert.equal(ouverture.target_id, 'crm');
+  // Le Spark décrit porte son identifiant, comme tout Spark que sparkd rend :
+  // le journal vise l'identifiant (voir le test suivant), pas le nom.
+  assert.equal(ouverture.target_id, 'a1b2c3d4e5f6a7b8c9d0e1f2');
   fermer();
 });
 
@@ -220,7 +222,7 @@ test('un Spark GELÉ laisse ouvrir un terminal de conteneur', async () => {
   // oublier de réarmer. C'est aussi la réponse à l'objection du §37.7.3 sur le
   // conteneur compromis : qui doit couper vite entre ici.
   const { base, fermer, enfants } = await pile({
-    spark: { name: 'crm', ipv4_address: '10.77.0.16', incus_name: 'crm',
+    spark: { name: 'crm', id: 'a1b2c3d4e5f6a7b8c9d0e1f2', ipv4_address: '10.77.0.16', incus_name: 'crm',
              state: 'running', protected: true } });
   const r = await ouvrir(base, { container: 'crm-web-1' });
   assert.equal(r.status, 201, 'le gel ne bloque pas le terminal');

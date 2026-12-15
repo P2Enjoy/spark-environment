@@ -215,10 +215,16 @@ en entier à chaque changement, jamais complété (§17.1).
 
 ```bash
 curl -s http://127.0.0.1:19876/v1/sparks/demo-app/ssh-config
-ssh -J <compte>@<forge> root@10.77.0.x
+ssh -o HostKeyAlias=spark-<id> -J <compte>@<forge> root@10.77.0.x
 ```
 
 Le Spark n'a **aucun port SSH public** : on passe par rebond sur la Forge.
+
+`HostKeyAlias=spark-<id>` est obligatoire (DAT §81) : `<id>` est l'identifiant du
+Spark au registre (`GET /v1/sparks/<nom>`, champ `id`). Sans lui, la clé d'hôte est
+retenue sous l'adresse, que les Sparks des autres Forges partagent, et l'un d'eux
+est refusé pour « clé changée ». La section 1 du dossier de déploiement donne la
+commande complète : copiez-la plutôt que de la recomposer.
 
 ### C.1 bis Le briefing atteint aussi une commande non interactive
 
@@ -227,7 +233,7 @@ Le message d'accueil SSH est volontairement court et **ne s'affiche pas** dans
 fichier stable avant tout déploiement :
 
 ```bash
-ssh -J <compte>@<forge> root@10.77.0.x 'cat /etc/spark/BRIEFING.md'
+ssh -o HostKeyAlias=spark-<id> -J <compte>@<forge> root@10.77.0.x 'cat /etc/spark/BRIEFING.md'
 ```
 
 `/etc/spark/briefing.json` porte les mêmes faits pour un lecteur structuré. Ils
@@ -299,7 +305,7 @@ conteneurs du locataire — ce n'est pas une solution, c'est un renoncement.
 Docker CE **29.7.2** du dépôt amont fonctionne sans aucun contournement :
 
 ```bash
-ssh -J <compte>@<forge> root@10.77.0.x 'set -e
+ssh -o HostKeyAlias=spark-<id> -J <compte>@<forge> root@10.77.0.x 'set -e
   export DEBIAN_FRONTEND=noninteractive
   install -m 0755 -d /etc/apt/keyrings
   curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
@@ -411,8 +417,8 @@ environnement (`compose.yaml`, surcharges `dev`/`prod`).
 
 ```bash
 rsync -az --exclude '.git' --exclude 'node_modules' \
-  -e "ssh -J <compte>@<forge>" ../mon-app/ root@10.77.0.x:/srv/mon-app/
-ssh -J <compte>@<forge> root@10.77.0.x \
+  -e "ssh -o HostKeyAlias=spark-<id> -J <compte>@<forge>" ../mon-app/ root@10.77.0.x:/srv/mon-app/
+ssh -o HostKeyAlias=spark-<id> -J <compte>@<forge> root@10.77.0.x \
   'cd /srv/mon-app && docker compose -f compose.yaml up -d'
 ```
 

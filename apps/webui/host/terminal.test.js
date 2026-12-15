@@ -4,6 +4,8 @@
  *           §37.4.2 (ce qui tue une session), §37.4.3 (la limite du
  *           redimensionnement), §37.4.4 (l'identifiant opaque) ·
  *           §37.5 (l'ouverture et la fermeture, RIEN du contenu) · §17.4
+ *           · docs/BACKLOG.md#SPK-212 · docs/DAT.md §81.2 (la session nomme la clé
+ *           d'hôte par l'identifiant : le transport vérifié ici en porte l'alias)
  *
  * LA preuve de cette unité : rien de ce qui est tapé ne ressort. Le §37.5 en
  * fait une règle parce que le caviardage du §21.2 travaille sur des champs
@@ -20,7 +22,7 @@ import {
   sonderSshd, SORTIE, SSHD_MUET, CLE_HOTE_CHANGEE, TerminalError,
 } from './terminal.js';
 
-const SPARK = { name: 'crm', ipv4_address: '10.77.0.16' };
+const SPARK = { name: 'crm', id: 'a1b2c3d4e5f6a7b8c9d0e1f2', ipv4_address: '10.77.0.16' };
 
 function fauxSsh() {
   const e = new EventEmitter();
@@ -73,7 +75,9 @@ test('la session lance « ssh -tt » vers le Spark, PAR REBOND sur sa Forge', ()
   const { enfant } = pile();
   assert.equal(enfant.commande, 'ssh');
   assert.ok(enfant.args.includes('-tt'), 'le pseudo-terminal vient du SPARK');
-  assert.deepEqual(enfant.args.slice(-3), ['-J', 'ubuntu@203.0.113.10:22', 'root@10.77.0.16']);
+  // SPK-212 · §81.2 : le rebond, PUIS l'alias de l'identifiant, PUIS la cible.
+  assert.deepEqual(enfant.args.slice(-5), ['-J', 'ubuntu@203.0.113.10:22',
+    '-o', 'HostKeyAlias=spark-a1b2c3d4e5f6a7b8c9d0e1f2', 'root@10.77.0.16']);
   assert.ok(enfant.args.includes('BatchMode=yes'),
     'aucune invite : la console n’a pas de terminal où saisir une phrase de passe');
 });
@@ -134,7 +138,7 @@ test('ce que la session DÉCRIT ne porte aucun contenu', () => {
   // test existe pour fermer.
   const { session: depannage } = pile({
     tunnel: { jumpArgs: () => [], forgeArgs: () => [] },
-    spark: { name: 'crm', ipv4_address: '10.77.0.16', incus_name: 'spark-crm' },
+    spark: { name: 'crm', id: 'a1b2c3d4e5f6a7b8c9d0e1f2', ipv4_address: '10.77.0.16', incus_name: 'spark-crm' },
     chemin: CHEMIN_DEPANNAGE, motifDepannage: SSHD_MUET,
   });
   assert.ok([EN_ERREUR, SSHD_MUET].includes(depannage.describe().rescueReason));
@@ -294,7 +298,7 @@ test('SANS doublon, c’est bien « ssh » qui est lancé', () => {
 // locataire, ce que le §11 évite partout ailleurs. Ce qui suit garde ses quatre
 // conditions ; sans elles ce serait simplement une seconde façon d'entrer.
 
-const CELLULE = { name: 'crm', ipv4_address: '10.77.0.16', incus_name: 'spark-crm',
+const CELLULE = { name: 'crm', id: 'a1b2c3d4e5f6a7b8c9d0e1f2', ipv4_address: '10.77.0.16', incus_name: 'spark-crm',
                   state: 'running' };
 const FORGE_DISTANTE = {
   jumpArgs: () => ['-J', 'ubuntu@203.0.113.10:22'],
@@ -492,7 +496,7 @@ test('le gestionnaire résout la commande POUR CE Spark', () => {
   const { enfant } = pile({
     commande: '{"*":"cat","site-vitrine":"false"}',
     tunnel: FORGE_DISTANTE,
-    spark: { name: 'site-vitrine', ipv4_address: '10.77.0.19', incus_name: 'site-vitrine' },
+    spark: { name: 'site-vitrine', id: 'a1b2c3d4e5f6a7b8c9d0e1f2', ipv4_address: '10.77.0.19', incus_name: 'site-vitrine' },
   });
   assert.equal(enfant.commande, 'false');
 });
@@ -592,7 +596,7 @@ test('le DÉPANNAGE reste root : il passe par incus, pas par un compte', () => {
   // apporterait rien et casserait le seul recours quand tout est cassé.
   const { session } = pile({
     tunnel: { jumpArgs: () => [], forgeArgs: () => [] },
-    spark: { name: 'crm', ipv4_address: '10.77.0.16', incus_name: 'spark-crm' },
+    spark: { name: 'crm', id: 'a1b2c3d4e5f6a7b8c9d0e1f2', ipv4_address: '10.77.0.16', incus_name: 'spark-crm' },
     chemin: CHEMIN_DEPANNAGE, motifDepannage: SSHD_MUET, compte: 'spark-docker',
   });
   assert.equal(session.compte, 'root');

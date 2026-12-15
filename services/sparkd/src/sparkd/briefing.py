@@ -95,6 +95,26 @@ ALIAS_REBOND = "spark-host"
 #: piégée ne l'est pas.
 REBOND_VALIDE = re.compile(r"^[A-Za-z0-9._~-]+(?:@[A-Za-z0-9._~-]+)?(?::[0-9]{1,5})?$")
 
+#: SPK-212 · §81.4 : ce qu'un identifiant de Spark a le droit de contenir pour
+#: devenir le nom sous lequel OpenSSH retient la clé d'hôte. Il entre dans la même
+#: ligne de commande que le rebond : hors de ce motif, on ne compose rien.
+ID_ALIAS_VALIDE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+
+
+def alias_cle_hote(spark_id: Any) -> str | None:
+    """Le nom sous lequel OpenSSH retient la clé d'hôte d'un Spark, ou `None`.
+
+    @spec docs/BACKLOG.md#SPK-212 · docs/DAT.md §81.2, §81.3 (l'identifiant,
+          pas l'adresse), §81.4 (hors motif, aucun alias)
+
+    L'adresse privée n'identifie pas une cellule : toutes les Forges ont le même
+    réseau (§15.2) et le registre reprend les adresses libérées (§15.3). Sans
+    alias, OpenSSH retient la clé sous l'adresse, et deux cellules s'y écrasent.
+    """
+    if not isinstance(spark_id, str) or not ID_ALIAS_VALIDE.match(spark_id):
+        return None
+    return f"spark-{spark_id}"
+
 PIEGES = (
     "Docker doit venir du dépôt amont : docker.io de la distribution échoue sous AppArmor.",
     "Un conteneur n'hérite pas du shell : attacher /etc/spark/env et /run/spark/secrets avec env_file:.",
@@ -1178,10 +1198,13 @@ def _debit(valeur: int | None) -> str:
 
 
 def commande_ssh(model: dict[str, Any], jump: str | None, *,
-                 direct: bool = False, compte: str = COMPTE_CELLULE) -> str | None:
+                 direct: bool = False, compte: str = COMPTE_CELLULE,
+                 spark_id: str | None = None) -> str | None:
     """La ligne de commande qui entre dans la cellule, ou `None` (§44.9.2).
 
-    @spec docs/BACKLOG.md#SPK-85 · docs/DAT.md §44.9.2, §17.4
+    @spec docs/BACKLOG.md#SPK-85 · docs/DAT.md §44.9.2, §17.4 ·
+          docs/BACKLOG.md#SPK-212 · docs/DAT.md §81.2 (l'alias de clé d'hôte),
+          §81.4 (sans identifiant valide, aucune commande)
 
     L'adresse d'un Spark n'est joignable que **depuis la Forge** — il n'expose
     jamais 22 sur l'extérieur. D'où deux formes, et une seule est un rebond :
@@ -1200,12 +1223,15 @@ def commande_ssh(model: dict[str, Any], jump: str | None, *,
     sûr est de ne pas écrire ce qu'on ne reconnaît pas.
     """
     adresse = model["spark"]["private_ipv4"]
-    if not adresse:
+    # SPK-212 · §81.4 : jamais une commande sans alias — elle ferait retenir la
+    # clé sous l'adresse, que d'autres cellules partagent (§81.1).
+    alias = alias_cle_hote(spark_id)
+    if not adresse or not alias:
         return None
     if jump and REBOND_VALIDE.match(jump):
-        return f"ssh -J {jump} {compte}@{adresse}"
+        return f"ssh -o HostKeyAlias={alias} -J {jump} {compte}@{adresse}"
     if direct and not jump:
-        return f"ssh {compte}@{adresse}"
+        return f"ssh -o HostKeyAlias={alias} {compte}@{adresse}"
     return None
 
 
@@ -1241,11 +1267,13 @@ def comptes_du_spark(model: dict[str, Any]) -> list[dict[str, str]]:
 
 
 def entrees_ssh(model: dict[str, Any], jump: str | None, *,
-                direct: bool = False) -> list[dict[str, Any]]:
+                direct: bool = False,
+                spark_id: str | None = None) -> list[dict[str, Any]]:
     """Chaque porte de la cellule, avec la ligne qui y entre (§44.9.8).
 
     @spec docs/BACKLOG.md#SPK-154 · docs/DAT.md §44.9.8 (une entrée par porte,
-          `command` nulle plutôt que piégée), §44.8 (un seul calcul)
+          `command` nulle plutôt que piégée), §44.8 (un seul calcul) ·
+          docs/BACKLOG.md#SPK-212 · docs/DAT.md §81.2
 
     Le dossier écrit ces lignes, la console les affiche une à une : les deux
     lisent CE calcul, pour qu'une commande copiée depuis l'écran soit au
@@ -1254,13 +1282,15 @@ def entrees_ssh(model: dict[str, Any], jump: str | None, *,
     aussi.
     """
     return [{**porte, "command": commande_ssh(model, jump, direct=direct,
-                                              compte=porte["user"])}
+                                              compte=porte["user"],
+                                              spark_id=spark_id)}
             for porte in comptes_du_spark(model)]
 
 
 def dossier(model: dict[str, Any], *, ssh_config: str | None = None,
             keys: list[dict[str, Any]] | None = None,
-            jump: str | None = None, direct: bool = False) -> str:
+            jump: str | None = None, direct: bool = False,
+            spark_id: str | None = None) -> str:
     """Le dossier de déploiement, pour l'agent qui prépare depuis son poste.
 
     @spec docs/BACKLOG.md#SPK-85 · docs/DAT.md §44.9 (le dossier), §44.9.2 (ce
@@ -1270,6 +1300,8 @@ def dossier(model: dict[str, Any], *, ssh_config: str | None = None,
           lot que l'agent rend), §44.9.6 (rédiger n'est pas écrire) ·
           docs/BACKLOG.md#SPK-150 · docs/DAT.md §44.11.2 (la section 0 en tête,
           la liste finale)
+          · docs/BACKLOG.md#SPK-212 · docs/DAT.md §81.2 (l'alias de clé d'hôte
+          dans les commandes et le fragment)
 
     TOUT ce qu'il écrit vient de `model`, plus l'accès SSH que la cellule ne
     porte pas. Il ne relit rien, ne mesure rien et n'invente rien : une seconde
@@ -1280,8 +1312,10 @@ def dossier(model: dict[str, Any], *, ssh_config: str | None = None,
     docker = model["docker"]
     ressources = model["resources"]
     bootstrap = model["bootstrap"]
-    portes = entrees_ssh(model, jump, direct=direct)
-    commande = commande_ssh(model, jump, direct=direct)
+    # SPK-212 · §81.2 : l'identifiant ne vient pas du modèle — posé aussi dans
+    # la cellule, il ne porte pas d'accès —, comme le rebond.
+    portes = entrees_ssh(model, jump, direct=direct, spark_id=spark_id)
+    commande = commande_ssh(model, jump, direct=direct, spark_id=spark_id)
 
     lignes = [
         f"# Dossier de déploiement — Spark « {spark['name']} »",

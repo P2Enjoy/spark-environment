@@ -46,7 +46,7 @@ function fauxSsh() {
  * Une pile dont le tunnel est SIMULÉ : c'est le terminal qu'on éprouve, pas le
  * tunnel — celui-ci a ses propres preuves dans `tunnel.test.js`.
  */
-async function pile({ spark = { name: 'crm', ipv4_address: '10.77.0.16',
+async function pile({ spark = { name: 'crm', id: 'a1b2c3d4e5f6a7b8c9d0e1f2', ipv4_address: '10.77.0.16',
                                 incus_name: 'crm' },
                       statutSpark = 200, journalMuet = false,
                       sondage = { repond: true, motif: null } } = {}) {
@@ -153,7 +153,7 @@ test('un Spark sans CELLULE est NOMMÉ, pas rendu par une erreur technique', asy
   // cellule existe. Mesuré : un Spark « pending » porte déjà la sienne, et s'y
   // fier laissait ouvrir un terminal vers rien.
   const { base, fermer } = await pile({
-    spark: { name: 'neuf', ipv4_address: '10.77.0.19', incus_name: null } });
+    spark: { name: 'neuf', id: 'a1b2c3d4e5f6a7b8c9d0e1f2', ipv4_address: '10.77.0.19', incus_name: null } });
   const r = await ouvrir(base);
   assert.equal(r.status, 409);
   const corps = await r.json();
@@ -427,7 +427,7 @@ test('un Spark EN ERREUR ouvre le dépannage SANS sonder', async () => {
   // Attendre cinq secondes de plus pour apprendre ce que l'état dit déjà
   // retarderait le geste au moment précis où l'on cherche à réparer.
   const { base, fermer, sondages, declarees } = await pile({
-    spark: { name: 'crm', ipv4_address: '10.77.0.16', incus_name: 'crm', state: 'error' },
+    spark: { name: 'crm', id: 'a1b2c3d4e5f6a7b8c9d0e1f2', ipv4_address: '10.77.0.16', incus_name: 'crm', state: 'error' },
     sondage: { repond: true, motif: null } });
   const r = await ouvrir(base, 'rescue');
   assert.equal(r.status, 201);
@@ -469,7 +469,7 @@ test('une clé refusée NE donne PAS le dépannage, et dit quoi faire', async ()
 
 test('un Spark SANS CELLULE ne passe pas non plus par le dépannage', async () => {
   const { base, fermer } = await pile({
-    spark: { name: 'neuf', ipv4_address: '10.77.0.19', incus_name: null } });
+    spark: { name: 'neuf', id: 'a1b2c3d4e5f6a7b8c9d0e1f2', ipv4_address: '10.77.0.19', incus_name: null } });
   const r = await ouvrir(base, 'rescue');
   assert.equal(r.status, 409);
   assert.equal((await r.json()).error, 'spark_not_reachable',
@@ -566,7 +566,7 @@ test('un compte INCONNU ne se glisse pas dans la ligne de commande du sondage', 
 
 test('un Spark EN ERREUR est diagnostiqué sans sonder', async () => {
   const { base, fermer, sondages } = await pile({
-    spark: { name: 'crm', ipv4_address: '10.77.0.16', incus_name: 'crm', state: 'error' } });
+    spark: { name: 'crm', id: 'a1b2c3d4e5f6a7b8c9d0e1f2', ipv4_address: '10.77.0.16', incus_name: 'crm', state: 'error' } });
   const corps = await (await diagnostiquer(base)).json();
   assert.deepEqual(sondages, []);
   assert.equal(corps.sshd, null, 'aucune mesure n’est prétendue');

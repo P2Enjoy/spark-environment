@@ -2,6 +2,8 @@
              §44.3 (aucune valeur secrète), §44.4 (réécriture), §44.5 (pièges),
              §44.6 (donnée et non consigne), §44.8 (modèle unique) ·
              docs/SCHEMA.md §10 quinquies
+          · docs/BACKLOG.md#SPK-212 · docs/DAT.md §81.2 (les commandes vérifiées ici
+          portent l'alias de clé d'hôte de l'identifiant)
 
 Le point de ces preuves est l'absence : une valeur de secret est cherchée dans
 CHAQUE projection. Vérifier seulement que le JSON dit « secret » laisserait la
@@ -247,11 +249,14 @@ def test_le_dossier_donne_la_commande_ssh_avec_son_rebond(tmp_path):
     client = _client(tmp_path)
     name = _spark(client)
     assert client.post(f"/v1/sparks/{name}/bootstrap").status_code == 200
-    adresse = client.get(f"/v1/sparks/{name}").json()["ipv4_address"]
+    decrit = client.get(f"/v1/sparks/{name}").json()
+    adresse, alias = decrit["ipv4_address"], f"spark-{decrit['id']}"
 
     corps = client.get(f"/v1/sparks/{name}/briefing",
                        params={"jump": "responsable@forge.example.test"}).json()
-    assert f"ssh -J responsable@forge.example.test root@{adresse}" in corps["markdown"]
+    # SPK-212 · §81.2 : la clé d'hôte est retenue sous l'identifiant.
+    assert (f"ssh -o HostKeyAlias={alias} -J responsable@forge.example.test "
+            f"root@{adresse}") in corps["markdown"]
     # Le fragment ssh_config reste rendu à côté : les deux chemins mènent au même
     # endroit, et l'un des deux suppose un alias que l'autre n'exige pas.
     assert "ProxyJump spark-host" in corps["markdown"]
@@ -352,17 +357,18 @@ def test_une_console_servie_SUR_la_forge_donne_une_commande_directe(tmp_path):
     désignerait un hôte déjà présent ; ne rien écrire priverait de la commande."""
     client = _client(tmp_path)
     name = _spark(client)
-    adresse = client.get(f"/v1/sparks/{name}").json()["ipv4_address"]
+    decrit = client.get(f"/v1/sparks/{name}").json()
+    adresse, alias = decrit["ipv4_address"], f"spark-{decrit['id']}"
 
     corps = client.get(f"/v1/sparks/{name}/briefing",
                        params={"direct": "true"}).json()
-    assert f"ssh root@{adresse}" in corps["markdown"]
+    assert f"ssh -o HostKeyAlias={alias} root@{adresse}" in corps["markdown"]
     assert "ssh -J" not in corps["markdown"]
 
     # Un rebond nommé PRIME : la console qui en donne un sait où elle est.
     avec = client.get(f"/v1/sparks/{name}/briefing",
                       params={"direct": "true", "jump": "forge.test"}).json()
-    assert f"ssh -J forge.test root@{adresse}" in avec["markdown"]
+    assert f"ssh -o HostKeyAlias={alias} -J forge.test root@{adresse}" in avec["markdown"]
 
 
 #: La forme minimale d'une ligne de `spark` telle que le briefing la lit.
@@ -436,12 +442,13 @@ def test_le_dossier_nomme_le_briefing_et_donne_la_ligne_qui_le_lit_sans_shell(tm
     client = _client(tmp_path)
     name = _spark(client)
     assert client.post(f"/v1/sparks/{name}/bootstrap").status_code == 200
-    adresse = client.get(f"/v1/sparks/{name}").json()["ipv4_address"]
+    decrit = client.get(f"/v1/sparks/{name}").json()
+    adresse, alias = decrit["ipv4_address"], f"spark-{decrit['id']}"
 
     texte = client.get(f"/v1/sparks/{name}/briefing",
                        params={"jump": "responsable@forge.example.test"}).json()["markdown"]
     assert briefing.FICHIER_MARKDOWN in texte
-    assert (f"ssh -J responsable@forge.example.test root@{adresse} "
+    assert (f"ssh -o HostKeyAlias={alias} -J responsable@forge.example.test root@{adresse} "
             f"'cat {briefing.FICHIER_MARKDOWN}'") in texte
     # Le FAIT est dit même là où la commande ne l'est pas : c'est lui qui décide
     # qu'on ouvre le fichier, la commande n'est qu'un raccourci.
@@ -893,12 +900,13 @@ def test_la_regle_2_donne_la_commande_qui_ecrit_une_note_depuis_le_poste(tmp_pat
     client = _client(tmp_path)
     name = _spark(client)
     assert client.post(f"/v1/sparks/{name}/bootstrap").status_code == 200
-    adresse = client.get(f"/v1/sparks/{name}").json()["ipv4_address"]
+    decrit = client.get(f"/v1/sparks/{name}").json()
+    adresse, alias = decrit["ipv4_address"], f"spark-{decrit['id']}"
     regle = _section(_dossier_de(client, name), "### Règle 2", "### Règle 3")
 
     for chemin in ("README.md.?", "CONTRIBUTORS.md.?", "INSTALL.md.?"):
         assert f"`{chemin}`" in regle, chemin
-    assert ("ssh -J responsable@forge.example.test "
+    assert (f"ssh -o HostKeyAlias={alias} -J responsable@forge.example.test "
             f"root@{adresse} \"cat > '/etc/spark/notes/README.md.?'\" <<'EOF'"
             in regle)
     assert "\nEOF\n" in regle

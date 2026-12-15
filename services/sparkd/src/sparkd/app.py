@@ -4307,21 +4307,29 @@ def create_app(config: Config) -> FastAPI:
         """L'accès SSH d'un Spark : fragment, hôte et empreintes autorisées.
 
         @spec docs/BACKLOG.md#SPK-11 · docs/BACKLOG.md#SPK-85 ·
-              docs/DAT.md §17.4 (aucun port SSH public), §44.9.2
+              docs/DAT.md §17.4 (aucun port SSH public), §44.9.2 ·
+              docs/BACKLOG.md#SPK-212 · docs/DAT.md §81.2 point 2, §81.4
 
         Écrit UNE fois : la route `ssh-config` et le dossier de déploiement le
         rendent tous les deux, et deux fragments qui divergeraient enverraient
         l'un des deux lecteurs sur un chemin qui n'existe pas.
+
+        SPK-212 : `HostName` est l'adresse, que d'autres cellules partagent ;
+        `HostKeyAlias` fait retenir la clé sous l'identifiant. Sans identifiant
+        valide — un registre qui ne vient pas de sparkd —, aucun fragment
+        (`config` nul), jamais un fragment sans alias (§81.4).
         """
+        alias = briefing_service.alias_cle_hote(spark["id"])
         return {
             "host": spark["name"],
             "hostname": spark["ipv4_address"],
             "config": (
                 f"Host {spark['name']}\n"
                 f"    HostName {spark['ipv4_address']}\n"
+                f"    HostKeyAlias {alias}\n"
                 f"    User {briefing_service.COMPTE_CELLULE}\n"
                 f"    ProxyJump {briefing_service.ALIAS_REBOND}\n"
-            ),
+            ) if alias else None,
             "keys": [
                 {"label": k["label"], "fingerprint": k["fingerprint"]}
                 for k in sshkeys.desired_keys(connection, spark["id"])
@@ -4354,6 +4362,7 @@ def create_app(config: Config) -> FastAPI:
         @spec docs/BACKLOG.md#SPK-85 · docs/DAT.md §44.9 (le dossier), §44.9.4
               (la surface d'API), §44.8 (le modèle unique) ·
               docs/BACKLOG.md#SPK-154 · docs/DAT.md §44.9.8 (`ssh_commands`)
+              · docs/BACKLOG.md#SPK-212 · docs/DAT.md §81.2 (l'alias de clé d'hôte)
 
         Elle **n'entre pas dans la cellule** : tout vient du registre et du relevé
         d'amorçage déjà conservé. Elle répond donc sur un Spark **arrêté**, ce qui
@@ -4387,13 +4396,13 @@ def create_app(config: Config) -> FastAPI:
                 "model": model,
                 "markdown": briefing_service.dossier(
                     model, ssh_config=acces["config"], keys=acces["keys"],
-                    jump=jump, direct=direct),
+                    jump=jump, direct=direct, spark_id=spark["id"]),
                 # SPK-154 · §44.9.8 : les lignes de la section 1, une par porte,
                 # pour que la console les affiche sans les composer. HORS du
                 # modèle : le rebond n'appartient pas au plan de contrôle, et le
                 # modèle est aussi posé dans la cellule.
                 "ssh_commands": briefing_service.entrees_ssh(
-                    model, jump, direct=direct),
+                    model, jump, direct=direct, spark_id=spark["id"]),
             }
 
     # --- SPK-104 · les trois notes d'un Spark (docs/DAT.md §54) --------------

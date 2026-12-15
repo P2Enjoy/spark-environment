@@ -8,6 +8,7 @@
  *           rootless), lu dans le presse-papier — jamais seulement affiché.
  * @verifies docs/BACKLOG.md#SPK-154 · docs/DAT.md §44.9.8 : deux portes pour une cellule rootless (`root` et `spark-docker`) à l'adresse que le registre porte,
  *           la commande de `spark-docker` copiée au clavier et RELUE dans le presse-papier, avec le rebond que la console tient de son inventaire.
+ * @verifies docs/BACKLOG.md#SPK-212 · docs/DAT.md §81.2 : chaque commande nomme la clé d'hôte par l'identifiant du Spark.
  *
  * Tout se fait depuis l'accueil de la console, à la souris et au clavier : le Spark se crée, s'applique, se démarre, s'amorce — Docker est installé pour de vrai
  * dans la cellule, depuis le dépôt amont (réseau requis). L'arrangement n'emploie l'API de la VM que pour LIRE (l'adresse du Spark, le relevé).
@@ -70,6 +71,10 @@ export default async function jouer({ console: url, verdict, dire, api }) {
       `${lignes.length} ligne(s) — adresse du registre ${spark.ipv4_address}`);
     verdict('SPK-154 : la console tenue sur un poste saute par le rebond de son inventaire (`-J <rebond>`) dans chaque commande',
       lignes.length > 0 && lignes.every((l) => /^ssh .*-J \S+ /.test(l)), lignes[0] ?? '');
+    // SPK-212 · DAT §81.2 : la cellule de la machine porte l'adresse d'une cellule de production ; la clé d'hôte doit être
+    // retenue sous l'identifiant du registre, jamais sous l'adresse.
+    verdict('SPK-212 : chaque commande nomme la clé d\'hôte par l\'identifiant (`-o HostKeyAlias=spark-<id>`)',
+      lignes.length > 0 && lignes.every((l) => l.includes(`-o HostKeyAlias=spark-${spark.id} `)), lignes[0] ?? '');
     const portes = await page.textContent('.commandes-ssh');
     verdict('SPK-154 : chaque porte dit ce qu\'elle fait', /administrer la cellule/.test(portes) && /faire tourner la pile/.test(portes), portes.replace(/\s+/g, ' ').slice(0, 160));
     await capturer(page, 'spk154-vm-acces-rootless', { hauteur: 1300 });

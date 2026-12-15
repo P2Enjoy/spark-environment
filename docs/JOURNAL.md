@@ -16897,3 +16897,10 @@ serveur de l'inventaire (ne vaut que pour la console, pas pour les commandes col
 *Décision* (responsable : « fix les connexions générées ») : `HostKeyAlias=spark-<id>` sur toute connexion vers un Spark que le
 produit compose — DAT §81. L'identifiant plutôt que le nom (unique par Forge seulement) ou le nom de la Forge (inconnu de
 sparkd). *Conséquences* : chaque Spark est réappris une fois après le déploiement (§81.6) ; la limite du banc du §51.6 tombe.
+
+**SPK-212, codé (2026-12-15).** Une seule fonction par côté compose la cible : `alias_cle_hote` (sparkd) et `cibleSsh` (console),
+même motif d'identifiant, même alias. *Observation en cours de route* : les tests du terminal et des gestes « bloquaient » une fois
+un `id` ajouté à leur Spark de test. Cause : une assertion attendait `target_id: 'crm'` (le nom, faute d'identifiant) ; l'échec
+intervenait avant `fermer()`, et le serveur du test restait ouvert. Le fichier des gestes n'avait pas besoin de l'`id` (geste
+injecté) et le garde ; celui du terminal de conteneur attend désormais l'identifiant, ce que le produit fait réellement. *Écart
+relevé, hors périmètre* : `packages/contract/src/types.d.ts` n'avait pas été régénéré après SPK-196 ; laissé tel quel, signalé.

@@ -47,6 +47,7 @@ import { relever as releverDocker, inspecterConteneur, lireJournaux }
   from './docker.js';
 import { agir as agirConteneur, GESTES } from './gestes-docker.js';
 import { sonderShell, SHELL_TROUVE } from './shell-conteneur.js';
+import { CibleSshError } from './spark-ssh.js';
 import * as signatureService from './signature.js';
 import { DnsError, fournisseurDepuis, preparer, readDotEnv } from './dns.js';
 // SPK-178 · §71 : le jeton GitHub suit le modèle du jeton DNS (§38.1).
@@ -2270,7 +2271,10 @@ export function createConsoleHost(options = {}) {
       // chemin remontant serait une lecture arbitraire du disque.
       return await servirStatique(url.pathname, reponse);
     } catch (erreur) {
-      const status = erreur instanceof InventoryError ? 422 : erreur instanceof TunnelError ? 502 : 500;
+      // SPK-212 · §81.4 : un Spark sans identifiant valide ne reçoit aucune
+      // connexion SSH ; le refus est nommé, pas une panne de la console.
+      const status = erreur instanceof InventoryError ? 422 : erreur instanceof TunnelError ? 502
+        : erreur instanceof CibleSshError ? 409 : 500;
       repondre(reponse, status, { error: erreur.constructor.name, message: erreur.message });
     }
   });

@@ -3,6 +3,8 @@
           `ssh_commands`, hors du modèle, le même calcul que le dossier),
           §44.9.4 (la surface d'API), §44.9.2 (une cible non reconnue ne compose
           rien), §42.2 quater (root toujours, `spark-docker` en rootless seul)
+          · docs/BACKLOG.md#SPK-212 · docs/DAT.md §81.2 (les commandes vérifiées ici
+          portent l'alias de clé d'hôte de l'identifiant)
 
 Ce que ces preuves gardent : la console AFFICHE des commandes qu'elle ne compose
 pas. Elles doivent donc venir toutes faites de la route, une par porte, et dire
@@ -20,6 +22,9 @@ from sparkd.app import create_app
 from sparkd.config import load
 
 GIO = 1024**3
+#: SPK-212 · §81.2 : un identifiant de registre, pour l'alias de clé d'hôte.
+ID = "5f3a9c0e1b2d4f6a8c0e1b2d"
+ALIAS = f"spark-{ID}"
 
 CLE_PUBLIQUE = ("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILklM4dl9E+GCZog4f8+fV4q3f"
                 "R0CvBnyFDMmDcrFbYT poste")
@@ -71,11 +76,12 @@ def _creer(client: TestClient, nom: str) -> str:
 
 
 def test_en_rootless_DEUX_entrees_root_d_abord_chacune_avec_sa_commande():
-    entrees = briefing.entrees_ssh(_modele("rootless"), "ops@forge.test:2222")
+    entrees = briefing.entrees_ssh(_modele("rootless"), "ops@forge.test:2222",
+                                   spark_id=ID)
     assert [e["user"] for e in entrees] == ["root", bootstrap.COMPTE_ROOTLESS]
     assert [e["command"] for e in entrees] == [
-        "ssh -J ops@forge.test:2222 root@10.77.0.31",
-        "ssh -J ops@forge.test:2222 spark-docker@10.77.0.31",
+        f"ssh -o HostKeyAlias={ALIAS} -J ops@forge.test:2222 root@10.77.0.31",
+        f"ssh -o HostKeyAlias={ALIAS} -J ops@forge.test:2222 spark-docker@10.77.0.31",
     ]
     # Chaque porte DIT à quoi elle sert (SPK-DS-21) : le rôle et le détail sont
     # ceux de `comptes_du_spark`, pas une seconde rédaction.
@@ -89,27 +95,27 @@ def test_enracine_jamais_amorce_ou_sans_docker_UNE_seule_entree():
     jamais parce qu'un compte pourrait exister."""
     for modele in (_modele("enracine"), _modele("jamais"), _modele(None),
                    _modele("rootless", docker_enabled=0)):
-        entrees = briefing.entrees_ssh(modele, None, direct=True)
+        entrees = briefing.entrees_ssh(modele, None, direct=True, spark_id=ID)
         assert [e["user"] for e in entrees] == ["root"]
-        assert entrees[0]["command"] == "ssh root@10.77.0.31"
+        assert entrees[0]["command"] == f"ssh -o HostKeyAlias={ALIAS} root@10.77.0.31"
 
 
 def test_sans_rebond_ni_acces_direct_les_portes_restent_SANS_commande():
     """§44.9.2 : on ne fabrique pas une commande qui échouerait. Les portes, elles,
     restent dites : la console nomme ce qui manque au lieu d'un bloc muet."""
-    entrees = briefing.entrees_ssh(_modele("rootless"), None)
+    entrees = briefing.entrees_ssh(_modele("rootless"), None, spark_id=ID)
     assert [e["user"] for e in entrees] == ["root", bootstrap.COMPTE_ROOTLESS]
     assert all(e["command"] is None for e in entrees)
 
     sans_adresse = briefing.entrees_ssh(_modele("rootless", adresse=None),
-                                        "forge.test")
+                                        "forge.test", spark_id=ID)
     assert all(e["command"] is None for e in sans_adresse)
 
 
 def test_une_cible_de_rebond_piegee_ne_compose_AUCUNE_commande():
     for piege in ("forge.test; rm -rf /", "$(id)", "a b",
                   "-oProxyCommand=touch /tmp/x"):
-        entrees = briefing.entrees_ssh(_modele("rootless"), piege)
+        entrees = briefing.entrees_ssh(_modele("rootless"), piege, spark_id=ID)
         assert all(e["command"] is None for e in entrees), piege
 
 
@@ -124,11 +130,12 @@ def test_la_route_rend_ssh_commands_et_le_dossier_dit_les_MEMES_lignes(tmp_path)
 
     corps = client.get(f"/v1/sparks/{nom}/briefing",
                        params={"jump": "ops@forge.test:2222"}).json()
-    adresse = client.get(f"/v1/sparks/{nom}").json()["ipv4_address"]
+    decrit = client.get(f"/v1/sparks/{nom}").json()
+    adresse, alias = decrit["ipv4_address"], f"spark-{decrit['id']}"
     commandes = corps["ssh_commands"]
     assert [c["command"] for c in commandes] == [
-        f"ssh -J ops@forge.test:2222 root@{adresse}",
-        f"ssh -J ops@forge.test:2222 spark-docker@{adresse}",
+        f"ssh -o HostKeyAlias={alias} -J ops@forge.test:2222 root@{adresse}",
+        f"ssh -o HostKeyAlias={alias} -J ops@forge.test:2222 spark-docker@{adresse}",
     ]
     # §44.8 : deux présentations d'un même calcul. Chaque ligne affichée est une
     # ligne du dossier, au caractère près.
@@ -159,7 +166,8 @@ def test_la_route_suit_le_releve_d_amorcage(tmp_path):
     assert [c["user"] for c in comptes(enracine)] == ["root"]
     deux = comptes(rootless)
     assert [c["user"] for c in deux] == ["root", bootstrap.COMPTE_ROOTLESS]
-    assert deux[1]["command"].startswith("ssh spark-docker@")
+    assert deux[1]["command"].startswith("ssh -o HostKeyAlias=spark-")
+    assert " spark-docker@" in deux[1]["command"]
 
 
 def test_sans_rebond_la_route_rend_les_portes_sans_commande(tmp_path):

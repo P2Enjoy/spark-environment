@@ -5329,7 +5329,9 @@ test('sur un Spark ENRACINÉ, il n’y a rien à choisir, et l’écran le dit',
  *           porte, d'après le relevé d'amorçage) · docs/DESIGN_SYSTEM_APP.md
  *           SPK-DS-42 (la commande se montre, son bouton nomme le compte,
  *           « copiée » sous la ligne copiée seulement), SPK-DS-21 (l'absence de
- *           seconde porte se nomme) · CLAUDE.md §15, §16
+ *           seconde porte se nomme) · CLAUDE.md §15, §16 ·
+ *           docs/BACKLOG.md#SPK-212 · docs/DAT.md §81.2 (chaque commande affichée
+ *           et copiée porte l'alias de clé d'hôte de l'identifiant)
  *
  * Le presse-papier est RELU : c'est ce qu'on colle dans un shell qui est le
  * produit ici. Ce parcours suit les deux précédents — « boutique » y a été
@@ -5345,9 +5347,12 @@ test('la section Accès donne une commande SSH par porte, et la copie au clavier
     await page.waitForSelector('.connexion-ssh [data-ssh-copie]', { timeout: 15000 });
     const { corps: boutique } = await pile.lireSparkd('/v1/sparks/boutique');
     // La pile d'épreuve sert la console SUR la Forge : la commande est directe.
+    // SPK-212 · §81.2 : la clé d'hôte est nommée par l'identifiant du registre.
+    const aliasBoutique = `-o HostKeyAlias=spark-${boutique.id}`;
     assert.deepEqual(
       await page.$$eval('.commande-ssh__ligne', (l) => l.map((e) => e.textContent.trim())),
-      [`ssh root@${boutique.ipv4_address}`, `ssh spark-docker@${boutique.ipv4_address}`]);
+      [`ssh ${aliasBoutique} root@${boutique.ipv4_address}`,
+       `ssh ${aliasBoutique} spark-docker@${boutique.ipv4_address}`]);
     const portes = await page.textContent('.commandes-ssh');
     assert.match(portes, /administrer la cellule/);
     assert.match(portes, /faire tourner la pile/);
@@ -5362,7 +5367,7 @@ test('la section Accès donne une commande SSH par porte, et la copie au clavier
     await page.keyboard.press('Enter');
     await page.waitForSelector('.commande-ssh .succes', { timeout: 10000 });
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
-                 `ssh spark-docker@${boutique.ipv4_address}`);
+                 `ssh ${aliasBoutique} spark-docker@${boutique.ipv4_address}`);
     // SPK-DS-42 : « copiée » sous la ligne copiée, et nulle part ailleurs.
     assert.equal(await page.locator('.commande-ssh .succes').count(), 1);
     assert.match(await page.textContent('.commande-ssh:has(.succes)'), /spark-docker/);
@@ -5379,7 +5384,7 @@ test('la section Accès donne une commande SSH par porte, et la copie au clavier
     const { corps: crm } = await pile.lireSparkd('/v1/sparks/crm-production');
     assert.deepEqual(
       await page.$$eval('.commande-ssh__ligne', (l) => l.map((e) => e.textContent.trim())),
-      [`ssh root@${crm.ipv4_address}`]);
+      [`ssh -o HostKeyAlias=spark-${crm.id} root@${crm.ipv4_address}`]);
     assert.match(await page.textContent('.connexion-ssh'),
                  /amorcé en mode enraciné : Docker\s+appartient à « root »/);
     await capturer('spk154-acces-enracine', { hauteur: 1300 });
@@ -6278,7 +6283,9 @@ test('l’ancre SIGNALE une histoire qui ne prolonge pas la précédente', async
  *           (ce qu'il porte de plus), §44.9.3 (aucune valeur de secret),
  *           §44.9.5 (une section, pas une modale) · CLAUDE.md §15, §16 ·
  *           docs/BACKLOG.md#SPK-150 · docs/DAT.md §44.11.2 (les trois règles en
- *           tête, la commande qui écrit un `.?`, la liste finale)
+ *           tête, la commande qui écrit un `.?`, la liste finale) ·
+ *           docs/BACKLOG.md#SPK-212 · docs/DAT.md §81.2 (la commande d'entrée et le
+ *           fragment portent l'alias de clé d'hôte)
  *
  * Le presse-papier est RELU. Vérifier que le bouton affiche « copié » ne
  * prouverait que le rendu — or c'est ce qui est collé ailleurs qui est le
@@ -6321,9 +6328,14 @@ test('copier le dossier d’un Spark, et relire ce que le presse-papier a reçu'
     const copie = await page.evaluate(() => navigator.clipboard.readText());
     // 1. Ce qu'un agent ne peut trouver nulle part ailleurs : par où l'on entre.
     const { corps } = await pile.lireSparkd('/v1/sparks/crm-production');
-    assert.ok(copie.includes(`ssh root@${corps.ipv4_address}`),
+    // SPK-212 · §81.2 : la commande et le fragment nomment la clé d'hôte par
+    // l'identifiant du registre.
+    const entree = `ssh -o HostKeyAlias=spark-${corps.id} root@${corps.ipv4_address}`;
+    assert.ok(copie.includes(entree),
       `le dossier doit porter la commande d’entrée : ${copie.slice(0, 400)}`);
     assert.match(copie, /ProxyJump spark-host/);
+    assert.ok(copie.includes(`HostKeyAlias spark-${corps.id}`),
+      'le fragment ssh_config doit porter l’alias de clé d’hôte');
 
     // 2. Le contrat que la pile doit respecter.
     assert.match(copie, /env_file:/);
@@ -6346,7 +6358,7 @@ test('copier le dossier d’un Spark, et relire ce que le presse-papier a reçu'
     // 5. SPK-99 · §44.9.2 point 4 : ce qu'un agent qui entre en UNE LIGNE ne
     //    verrait jamais. `ssh hôte 'commande'` n'ouvre aucun shell, donc aucun
     //    `motd` — et c'est le `motd` qui dit d'ouvrir le briefing.
-    assert.ok(copie.includes(`ssh root@${corps.ipv4_address} 'cat /etc/spark/BRIEFING.md'`),
+    assert.ok(copie.includes(`${entree} 'cat /etc/spark/BRIEFING.md'`),
       `le dossier doit donner la ligne qui lit le briefing sans shell : ${copie.slice(0, 400)}`);
 
     // 6. SPK-99 · §44.9.7 : la seule voie par laquelle une variable entre, et la
@@ -6419,7 +6431,7 @@ test('copier le dossier d’un Spark, et relire ce que le presse-papier a reçu'
     // La commande qui écrit une note, prête à coller — servie SUR la Forge, la
     // console n'a aucun rebond à sauter.
     assert.ok(copie.includes(
-      `ssh root@${corps.ipv4_address} "cat > '/etc/spark/notes/README.md.?'" <<'EOF'`),
+      `${entree} "cat > '/etc/spark/notes/README.md.?'" <<'EOF'`),
       'la règle 2 doit donner la commande qui écrit une note depuis le poste');
     // Le seed a écrit README et CONTRIBUTORS, et laissé INSTALL vide.
     assert.match(copie, /`README\.md\.\?` — .*\(déjà écrite, recopiée en section 2\)/);

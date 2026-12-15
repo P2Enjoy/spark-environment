@@ -149,6 +149,26 @@ du parc joignaient hors 22, 80, 443 et ICMP (OP-63 : la coupure est acceptée, D
 
 ## 3. Opérations en attente
 
+### OP-67 · La clé d'hôte d'un Spark retenue sous son identifiant : `sparkd` et la console (SPK-212)
+
+```
+État          : EN ATTENTE — à jouer sur instruction du responsable. Indépendante des autres opérations.
+Quoi          : toute connexion SSH vers un Spark composée par le produit porte `-o HostKeyAlias=spark-<id>` (DAT §81) : les commandes
+                de la section Accès et du dossier de déploiement, le fragment `ssh_config` (`HostKeyAlias spark-<id>`), et les connexions
+                que la console lance (sonde, terminal, terminal de conteneur, onglet Docker, gestes Docker, sondage du shell).
+Migration     : AUCUNE. Retour arrière : le code seul (sparkd et la console).
+À redéployer  : sparkd (les commandes et le fragment) ET la console (ses propres connexions). L'un sans l'autre fonctionne, mais une clé
+                apprise par la console ne servirait pas à la commande copiée, et inversement.
+Variables     : AUCUNE.
+Effet à connaître : chaque Spark est RÉAPPRIS une fois sous son alias — la console l'accepte d'elle-même (`accept-new`), un humain reçoit
+                l'invite ordinaire d'OpenSSH (DAT §81.6). Les anciennes lignes `10.77.0.x` du `known_hosts` du poste ne servent plus ; la
+                console n'y touche pas (`ssh-keygen -R 10.77.0.x` pour les retirer, manuel M6).
+Vérifier      : depuis la console, ouvrir l'onglet Docker de `redaction-devis` (spark-experiment), puis celui de `magiline-dev-demo` (spark-010),
+                les deux portant 10.77.0.17 : aucun « La clé d'hôte SSH de ce Spark a changé ». La section Accès montre
+                `ssh -o HostKeyAlias=spark-<id> -J … root@10.77.0.17` ; collée dans un terminal du poste, elle entre dans chacun des deux.
+Risques       : la première confiance, une fois par Spark (DAT §81.6). Aucun sur les données.
+```
+
 ### OP-66 · La détection d'intrusions : Suricata et CrowdSec, sans partage, sans videur actif (SPK-204)
 
 ```

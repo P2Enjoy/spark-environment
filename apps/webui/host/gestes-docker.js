@@ -27,6 +27,7 @@ import { spawn } from 'node:child_process';
 import { classerEchecSsh } from './terminal.js';
 import { analyserInspection, doublonPour, inspecter, quoter } from './docker.js';
 import { dansContexteDocker } from './docker-context.js';
+import { cibleSsh } from './spark-ssh.js';
 
 /** Le délai laissé au conteneur avant d'être tué, en secondes. */
 export const DELAI_ARRET = 10;
@@ -201,6 +202,8 @@ export function messageEchecCompose(erreurs) {
   return messageEchec(lignes[lignes.length - 1] ?? '');
 }
 
+// @spec docs/BACKLOG.md#SPK-212 · docs/DAT.md §81.2 point 3, §81.4 (la cible SSH nomme
+// la clé d'hôte par l'identifiant ; sans identifiant valide, `cibleSsh` refuse)
 function surLeSpark(tunnel, spark, commande, spawnFn, doublonBrut,
                     delai = DELAI_SSH) {
   const doublon = doublonPour(doublonBrut, commande);
@@ -209,7 +212,8 @@ function surLeSpark(tunnel, spark, commande, spawnFn, doublonBrut,
       ? ['sh', '-c', doublon, commande]
       : ['ssh', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=accept-new',
          '-o', 'ConnectTimeout=5', ...tunnel.jumpArgs(),
-         `root@${spark.ipv4_address}`, dansContexteDocker(commande)];
+         // SPK-212 · §81.2 : la clé d'hôte est retenue sous l'identifiant.
+         ...cibleSsh(spark, 'root'), dansContexteDocker(commande)];
     const enfant = spawnFn(programme, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let sortie = '';
     let erreurs = '';

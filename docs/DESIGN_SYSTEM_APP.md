@@ -2089,6 +2089,17 @@ portes » sous un Spark qui n'en a qu'une. Preuves observées :
 (`ssh -J compte@forge:2222 spark-docker@…`, 58 caractères) se replie sur trois
 lignes à 390 px et deux à 1440 px, bouton en place, sans défilement de page.
 
+**L'identifiant du Spark dans la commande (SPK-212, 2026-12-15).** Chaque commande
+porte `-o HostKeyAlias=spark-<id>` (`DAT.md` §81) : l'identifiant de registre
+atteint donc l'écran. Ce n'est pas l'écart que le §3.1 interdit — un identifiant
+interne **affiché pour lui-même** — : il fait partie du code à copier, sans lequel la
+commande retiendrait la clé d'hôte sous une adresse partagée. Il n'est ni isolé, ni
+libellé, ni expliqué à l'écran ; le manuel M6 l'explique (§1.5 bis). La commande
+s'allonge d'environ 45 caractères : observée en capture le 2026-12-15
+(`spk154-acces-rootless`, `-copiee`, `-mobile`, `-enracine` ; manuel `m6-connexion`),
+elle se replie sur deux ou trois lignes à 1440 px comme à 390 px, sans défilement,
+bouton en place, « copiée » sous la seule ligne copiée.
+
 ### SPK-DS-43 · Une émission en échec se lit sous sa route, avec ses dates
 
 **Date** : 2026-10-11 · SPK-156 · `DAT.md` §18.9 · `DESIGN_SYSTEM.md` §1.5 bis,

@@ -26,7 +26,7 @@ import {
   HORS_COMPOSE, DELAI_RECREER, commandeRecreer, messageEchecCompose,
 } from './gestes-docker.js';
 
-const SPARK = { name: 'helo', ipv4_address: '10.77.0.17',
+const SPARK = { name: 'helo', id: 'a1b2c3d4e5f6a7b8c9d0e1f2', ipv4_address: '10.77.0.17',
                 incus_name: 'helo', state: 'running', protected: false };
 const TUNNEL = { jumpArgs: () => ['-J', 'ubuntu@203.0.113.10:22'] };
 

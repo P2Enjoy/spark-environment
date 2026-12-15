@@ -2022,6 +2022,7 @@ la Forge**, dont le `sshd` est la seule porte du système (§5) :
 ```sshconfig
 Host spark-crm
     HostName 10.77.0.16
+    HostKeyAlias spark-5f3a9c0e1b2d4f6a8c0e1b2d
     User root
     ProxyJump spark-host
     IdentityFile ~/.ssh/spark-crm
@@ -2029,6 +2030,9 @@ Host spark-crm
 
 La console produit ce fragment à partir du registre. Elle ne le devine pas :
 l'adresse vient de `ipv4_address`, qui est attribuée par le registre (§15.1).
+`HostKeyAlias` vient de l'identifiant du Spark : l'adresse est partagée entre les
+Forges et reprise après une suppression, et la clé d'hôte retenue sous elle
+s'écraserait (SPK-212, §81).
 
 Conséquence à ne pas perdre de vue : quiconque peut se connecter à la Forge peut
 atteindre le réseau privé. Le rebond simplifie l'accès, il ne cloisonne pas
@@ -9856,19 +9860,14 @@ installation fraîche ; le banc démontait sa machine en sortant.
   (`CLAUDE.md` §16) : Spark, route, protection, secret. Les captures vont dans
   `e2e/captures/`, et s'observent.
 
-**Limite connue, écrite d'avance** : le réseau privé d'une Forge est codé en
-dur, `10.77.0.0/24` (`forge_install`). Les cellules de la VM portent donc les
-mêmes adresses que celles de la Forge réelle, et le `known_hosts` du poste les
-confond. Une épreuve qui ouvre le **terminal d'une cellule** de la VM est hors
-de ce premier incrément ; purger ces entrées couperait l'accès aux cellules de
-production, et ne se fait pas.
-
-**Mesurée le 2026-11-29, et toujours vraie** : l'onglet **Docker** d'un Spark de la machine rend « La clé d'hôte SSH de ce Spark a changé — aucune commande
-Docker n'a été envoyée », ce qui est le **bon** comportement du produit devant une clé qu'il ne reconnaît pas. Deux remèdes essayés ou envisagés : un `HOME` de banc
-pour la console **ne change rien** — OpenSSH lit `known_hosts` dans le répertoire du *passwd*, pas dans `$HOME` — ; apprendre la clé d'hôte de la cellule à un fichier
-que la console ne lit pas n'aide donc pas non plus. Lever la limite demande un **changement du produit ou de l'installation**, donc une décision : un réseau privé
-**configurable** (la machine prendrait `10.78.0.0/24`, sans collision avec une Forge réelle), ou une option de l'inventaire de la console qui pose `UserKnownHostsFile`
-par serveur. Tant que c'est ainsi, les parcours de l'onglet Docker et du terminal d'une cellule (SPK-43, SPK-44, SPK-95…) **ne migrent pas** vers la machine (§28.8, phase 3).
+**Les cellules de la VM et celles d'une Forge réelle ont les mêmes adresses** : le réseau privé d'une Forge est codé en dur,
+`10.77.0.0/24` (`forge_install`). Mesuré le 2026-11-29, avant SPK-212 : l'onglet **Docker** d'un Spark de la machine rendait
+« La clé d'hôte SSH de ce Spark a changé », parce que le `known_hosts` du poste retenait les clés sous l'adresse. **SPK-212 (§81)
+lève cette collision dans le produit** : toute connexion de la console vers une cellule nomme sa clé d'hôte par l'identifiant du
+Spark (`HostKeyAlias=spark-<id>`), et une cellule de la VM n'a jamais l'identifiant d'une cellule de production. **Pas encore
+éprouvé sur la machine** : les parcours de l'onglet Docker et du terminal d'une cellule (SPK-43, SPK-44, SPK-95…) restent à
+migrer vers elle (§28.8, phase 3), et c'est cette migration qui le prouvera. La console ne purge toujours aucune entrée du
+`known_hosts` du poste (§22.4 bis).
 
 **Joué le 2026-10-01**, carte `virtio`, roue de l'arbre de travail :
 `make forge-vm ARGS="--carte virtio --epreuve spk140-alertes,spk135-debit,spk139-141-routes"`
@@ -11927,9 +11926,11 @@ cinquième propriété :
 
     "ssh_commands": [
       { "user": "root", "role": "administrer la cellule",
-        "detail": "…", "command": "ssh -J ops@forge:2222 root@10.77.0.16" },
+        "detail": "…",
+        "command": "ssh -o HostKeyAlias=spark-<id> -J ops@forge:2222 root@10.77.0.16" },
       { "user": "spark-docker", "role": "faire tourner la pile",
-        "detail": "…", "command": "ssh -J ops@forge:2222 spark-docker@10.77.0.16" }
+        "detail": "…",
+        "command": "ssh -o HostKeyAlias=spark-<id> -J ops@forge:2222 spark-docker@10.77.0.16" }
     ]
 
 Une entrée par porte de `comptes_du_spark` (§42.2 quater), chacune avec la
@@ -11940,6 +11941,8 @@ aussi — deux présentations d'un même calcul, jamais deux calculs (§44.8).
 - `command` vaut `null` quand la console n'a nommé ni rebond ni accès direct, ou
   quand la cible de rebond n'est pas un `[compte@]hôte[:port]` — la règle du
   §44.9.2, qui ne compose pas une commande piégée ;
+- chaque commande porte `-o HostKeyAlias=spark-<id>`, l'identifiant du registre :
+  la clé d'hôte est retenue sous le Spark, pas sous son adresse (SPK-212, §81) ;
 - `spark-docker` n'y figure **que** si le relevé dit `rootless` (§42.2 bis et
   quater). Le mode est lu dans le **dernier relevé d'amorçage** conservé : c'est
   ce que la demande appelle « la config d'amorçage », et c'est la seule source
@@ -20528,7 +20531,10 @@ Mesuré sur la machine du banc (Ubuntu 26.04, `resolute`, 4 vCPU, 5,9 Gio), par 
 
 ## 81. La clé d'hôte d'un Spark est retenue sous son identifiant, pas sous son adresse : contrat (SPK-212)
 
-*Contrat écrit le 2026-12-15, avant le code, sur instruction du responsable (« fix les connexions générées »).*
+*Contrat écrit le 2026-12-15, avant le code, sur instruction du responsable (« fix les connexions générées »). **Codé le
+2026-12-15** : `briefing.alias_cle_hote` et `commande_ssh` dans sparkd, `_acces_ssh` pour le fragment ; `apps/webui/host/spark-ssh.js`
+(`cibleSsh`, seul endroit où la console nomme une cellule à OpenSSH) ; un `CibleSshError` est rendu en `409`. Prouvé contre un vrai
+`sshd` ; **pas encore déployé** (OP-67).*
 
 ### 81.1 Le défaut, mesuré
 

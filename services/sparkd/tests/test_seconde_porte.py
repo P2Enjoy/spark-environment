@@ -1,6 +1,8 @@
 """@verifies docs/BACKLOG.md#SPK-95 · docs/DAT.md §42.2 quater (la seconde
             porte), §37.4.9 (le compte de la session), §44.10 (les deux
             commandes de rebond) · §17.1 (un seul mécanisme, régénéré en entier)
+            · docs/BACKLOG.md#SPK-212 · docs/DAT.md §81.2 (chaque commande de rebond
+            porte l'alias de clé d'hôte)
 
 Ce que ces preuves gardent : **root reste la porte administrative et le défaut.**
 `spark-docker` s'AJOUTE, et seulement quand le relevé dit `rootless`. Remplacer
@@ -192,8 +194,11 @@ def test_le_dossier_donne_UNE_commande_de_rebond_PAR_porte(tmp_path):
 
     rendu = client.get(
         f"/v1/sparks/{nom}/briefing?jump=ubuntu@203.0.113.10").json()["markdown"]
-    assert "ssh -J ubuntu@203.0.113.10 root@" in rendu
-    assert f"ssh -J ubuntu@203.0.113.10 {bootstrap.COMPTE_ROOTLESS}@" in rendu
+    # SPK-212 · §81.2 : chaque porte nomme la clé d'hôte par l'identifiant.
+    alias = f"spark-{client.get(f'/v1/sparks/{nom}').json()['id']}"
+    assert f"ssh -o HostKeyAlias={alias} -J ubuntu@203.0.113.10 root@" in rendu
+    assert (f"ssh -o HostKeyAlias={alias} -J ubuntu@203.0.113.10 "
+            f"{bootstrap.COMPTE_ROOTLESS}@") in rendu
     # Et chacune dit à quoi elle sert, sans quoi il faudrait deviner.
     assert "administrer la cellule" in rendu
     assert "faire tourner la pile" in rendu
