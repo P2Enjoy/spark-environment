@@ -12290,7 +12290,8 @@ l'agent n'a aucune commande — il ne lit que la politique ; l'état se lit à l
   ailleurs a déjà été le défaut mesuré sur spark-010 (SPK-184). `target` d'un script est sa commande, déjà lisible dans
   `/etc/spark/health` par le même groupe.
 - `snapshots` : `{ "sla": null | { "enabled", "schedule", "description", "retention_days", "retention_count" },
-  "naming": "SLA_AAAAMMJJ-HHMMSS", "shares_disk_quota": true }`.
+  "naming": "SLA_AAAAMMJJ-HHMMSS", "shares_disk_quota": true, "whole_cell": true, "limits": { "min_gap_minutes",
+  "timezone" } }` — les deux dernières clés depuis SPK-215 (§44.12 bis).
 
 **Les présentations.** `BRIEFING.md` : deux sections, « Surveillance de ce Spark » et « Instantanés », avant
 « Proposer un changement ». Le dossier de déploiement : « 7 bis. Surveillance et instantanés » (la numérotation des
@@ -12306,7 +12307,9 @@ relit. Sans sonde : « Aucune sonde : rien ne surveille ce Spark » — une abse
 
 **Ce que la section Instantanés dit** : la politique en clair (cadence, rétention) ou « Aucun SLA » ; les instantanés
 `SLA_…` sont pris et supprimés **par la Forge**, jamais par la cellule ; un instantané ne protège ni de la perte du pool
-ni de celle de la machine ; il **consomme le quota disque** du Spark ; l'état se lit à la console.
+ni de celle de la machine ; il **consomme le quota disque** du Spark ; l'état se lit à la console. **Complété par le
+§44.12 bis (SPK-215)** : ce qu'un instantané capture, ce qu'est un SLA et qui le règle, l'instantané manuel et la
+restauration — dits pour tout Spark, avec ou sans SLA.
 
 **Ce que ni l'une ni l'autre ne portent** : aucun état de sonde, aucun « dernier passage », aucun nom d'instantané ;
 **rien du canal d'alerte** (webhook, SMTP, destinataire) — c'est un réglage de la Forge, que le §44.3 range parmi ce qui
@@ -12326,6 +12329,69 @@ test qui prouve que le texte rendu **nomme** la fonction. Elle est inscrite à l
 l'observation. Rendu : chaque section, absence nommée, aucun état, aucun mot du canal d'alerte, aucune valeur de secret.
 API contre le vrai registre : le briefing d'une cellule change après chaque geste de sonde et de SLA. Une cellule **réelle**
 (spark-010) : `/etc/spark/BRIEFING.md` relu dans la cellule après une sonde et un SLA posés par la console.
+
+### 44.12 bis Ce qu'un agent doit savoir des instantanés AVANT qu'un SLA existe (SPK-215)
+
+*Contrat écrit le 2026-12-19, avant le code. Aucune migration, aucune variable d'environnement.*
+
+**Le constat (responsable, 2026-12-19).** Un agent qui lisait le dossier d'un Spark sans SLA a répondu : « rien dans le
+dépôt ne décrit les instantanés du Spark, je pars de la façon dont ces systèmes fonctionnent d'habitude ; vérifiez la
+fréquence, la durée de conservation, l'emplacement, et si la prise est atomique par volume ». Le responsable : « un agent
+qui regarde ne sait même pas que les Sparks peuvent être configurés pour prendre des instantanés ». Relu dans le code :
+sans SLA, la section « Instantanés » dit une seule phrase — « Aucun SLA : ce Spark n'est pas sauvegardé automatiquement » —
+puis ce que la Forge fait des `SLA_…`. Elle ne dit **ni qu'un SLA peut être programmé**, ni ce qu'il règle, ni qui le
+règle, ni ce qu'un instantané capture. Le §44.12 décrivait une politique **en place** ; une politique **possible** n'existait
+pas pour l'agent. Les quatre réponses qu'il demandait sont dans le DAT (§19, §74) : c'est le texte rendu qui ne les porte pas.
+
+**Le principe ne change pas** (§44.4, §44.6) : des **définitions** et des **limites**, jamais un état, jamais une autorisation.
+« Un SLA peut être programmé » est une définition du produit, vraie pour tout Spark ; elle s'écrit **toujours**, qu'un SLA
+soit en place ou non.
+
+**Ce que la section « Instantanés » dit désormais**, dans les deux présentations (briefing et dossier §7 bis), dans cet ordre :
+
+1. la politique en place en clair, ou, sans SLA : « Aucun SLA : rien ne prend d'instantané automatique de ce Spark. Un SLA
+   peut être programmé pour lui (voir plus bas). » — l'absence reste nommée (§14.5), et elle n'est plus une impasse ;
+2. **ce qu'un instantané capture** : toute la cellule — système, images, conteneurs et volumes Docker, fichiers Compose,
+   configuration — **en un seul instant**, parce qu'un Spark n'a qu'un disque, sa racine (`translate.py` ne pose qu'un
+   périphérique `disk`, `root`). La prise ne l'arrête pas (§19.2) et n'est **pas un point de cohérence applicatif** : une base
+   en cours d'écriture revient comme après un arrêt brutal ; la mémoire n'est pas capturée (§19.3). Une base qui doit
+   revenir intacte a besoin de sa propre sauvegarde (un dump) ;
+3. **ce qu'est un SLA** : un par Spark au plus ; une fréquence crontab à cinq champs lue en **UTC**, deux prises jamais à
+   moins de 15 minutes, aucun alias (`@daily`…) ; une rétention par âge (jours) et/ou par nombre, **l'une des deux au
+   moins** ; la rétention ne supprime que les instantanés pris par le SLA, **jamais le plus récent, jamais un manuel** ;
+   suspendre gèle la prise **et** la suppression ; retirer ne supprime aucun instantané (§74.2 à §74.6) ;
+4. **qui le règle** : la personne, à la console (onglet Instantanés du Spark, section « SLA des instantanés ») ou par l'API
+   de la Forge — `POST /v1/sparks/<nom>/sla/preview` dit **sans rien écrire** ce qu'une politique supprimerait, puis `PUT
+   /v1/sparks/<nom>/sla` ; refusé sur un Spark protégé (§74.7, §74.8). **La cellule n'a pas de fichier pour le proposer** (il
+   n'y a pas de paire `sla.?`, §55.3) : si le déploiement en a besoin, l'agent le dit à la personne, avec la cadence et la
+   rétention qu'il suggère ;
+5. **l'instantané manuel** : il se prend à tout moment (console, ou `POST /v1/sparks/<nom>/snapshots`), par exemple avant un
+   changement risqué ; le SLA ne le supprime jamais ;
+6. **restaurer** ramène toute la cellule à l'instant choisi ; restaurer un instantané qui n'est pas le plus récent
+   détruirait les suivants, et la Forge le refuse sauf `accept_losing_newer: true` (§19.1) — à proposer, pas à lancer ;
+7. puis ce qui y figurait déjà : `SLA_…` pris et supprimés **par la Forge** ; l'instantané vit **dans le même pool** que le
+   Spark, consomme son quota disque et ne protège ni de la perte du pool ni de celle de la machine ; liste et état à la
+   console ; la sauvegarde externe (§67.8).
+
+**Le modèle** (`briefing.json`) gagne, dans `snapshots` : `"whole_cell": true` et `"limits": { "min_gap_minutes": 15,
+"timezone": "UTC" }`. L'écart minimal est lu dans `cron.ECART_MINIMAL_MINUTES`, jamais recopié. `whole_cell` est une
+constante du briefing, parce qu'aucune donnée ne le porte ; **un test la tient** : il échoue dès que la traduction d'un
+manifeste pose un second périphérique `disk`, ce qui rendrait la phrase « en un seul instant » fausse.
+
+**Ce que le texte ne porte toujours pas** : aucun nom d'instantané, aucune « dernière prise », aucune taille — un état se
+lit à la console (§44.4). « La personne règle » énonce un fait du produit, pas une permission donnée à l'agent (§44.6).
+
+**Ce qui ne change pas** : la numérotation du dossier (§7 bis), le titre « Instantanés », la réécriture après chaque geste
+de SLA (§44.12), le runbook §H, qui décrit déjà les gestes depuis le poste — il gagne seulement le renvoi vers ce que la
+cellule lit désormais.
+
+**Preuves attendues.** Rouges avant : le texte rendu d'un Spark sans SLA ne nomme ni « Un SLA peut être programmé », ni ce
+qu'un instantané capture, ni `PUT /v1/sparks/<nom>/sla`, ni l'instantané manuel, ni la restauration. Modèle : `whole_cell`,
+`limits` tirés de `cron`. Rendu, dans les deux présentations, avec et sans SLA : les sept points, aucun état, aucune
+autorisation. Garde : la traduction d'un manifeste ne pose qu'un `disk`. API contre le vrai registre : le dossier rendu
+d'un Spark sans SLA porte ces définitions. E2E depuis l'accueil, souris et clavier : ouvrir un Spark sans SLA, déplier son
+dossier, lire les définitions ; programmer un SLA dans l'onglet Instantanés ; revenir au dossier et lire la politique en
+clair, les définitions toujours là. Capture JPEG du dossier observée.
 
 ## 45. Modèle de menace des actions sensibles (SPK-35)
 

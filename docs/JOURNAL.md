@@ -16951,3 +16951,19 @@ DAT §82. *Conséquences* : migration 034 ; un huitième doublon d'épreuve (`SP
 externe exige une ancre » vit dans la console, faute pour `sparkd` de connaître les zones — compromis dit au §82.2 ; la
 conversion de Lumissoly est un geste humain après déploiement (§82.10), précédé d'une vérification que rien n'emploie
 l'adresse interne.
+
+**SPK-215 : un agent ne savait pas qu'un Spark peut prendre des instantanés automatiques (2026-12-19).** *Problème* : un
+agent qui lisait le dossier d'un Spark sans SLA a écrit qu'aucun texte ne décrivait les instantanés et qu'il raisonnait « sur
+la façon dont ces systèmes fonctionnent d'habitude » — fréquence, rétention, emplacement, atomicité par volume à vérifier.
+Le responsable : il ne sait même pas que les Sparks peuvent être configurés pour cela. *Observations* (code relu) :
+`briefing._lignes_instantanes`, sans SLA, rend « Aucun SLA : ce Spark n'est pas sauvegardé automatiquement », puis le sort
+des `SLA_…` ; rien sur ce qu'un SLA règle, sur qui le règle, ni sur ce qu'une prise capture. Les réponses existent pourtant
+au DAT : un Spark n'a qu'un disque (`translate.py` : un seul périphérique `disk`, `root`), donc une prise est un instant
+unique de toute la cellule, sans cohérence applicative (§19.2) ni mémoire (§19.3) ; le pool est celui du Spark (§19.5) ; la
+politique et ses bornes sont au §74. *Analyse* : le §44.12 avait décrit une politique **en place** ; une politique
+**possible** n'a jamais été une définition du briefing, et la phrase d'absence était une impasse. *Solutions envisagées* :
+(1) ajouter une paire `sla.?` pour que la cellule propose — écartée, hors de la demande, et un SLA décide de suppressions
+(§74.7) ; (2) **écrire toujours** les définitions — ce qu'une prise capture, ce qu'est un SLA, qui le règle et par quelle
+API, l'instantané manuel, la restauration —, avec ou sans SLA. *Décision* : (2), contrat au DAT §44.12 bis. *Conséquences* :
+deux clés de modèle (`whole_cell`, `limits`), et un test qui tient « un seul disque » contre `translate`, pour que la
+phrase « en un seul instant » ne survive pas à un second disque.

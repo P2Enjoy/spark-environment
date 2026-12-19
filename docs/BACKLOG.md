@@ -11864,3 +11864,24 @@ internes qui ne servent qu'à recevoir le `CNAME`. Décision : « go ahead, one 
   console à redéployer, migration 034, puis la conversion de Lumissoly du §82.10).
 - DoD : celle du `CLAUDE.md` §17, avec les preuves du DAT §82.14. Reste `[~]` tant que le déploiement et la conversion de
   Lumissoly n'ont pas été faits et vérifiés sur la Forge réelle.
+
+### [ ] SPK-215 · Le briefing dit qu'un SLA peut être programmé, et ce qu'un instantané capture
+
+**Demandé le 2026-12-19** par le responsable, devant la réponse d'un agent qui lisait le dossier d'un Spark sans SLA (« rien
+dans le dépôt ne décrit les instantanés du Spark… vérifiez la fréquence, la conservation, l'emplacement, l'atomicité par
+volume ») : « un agent qui regarde ne sait même pas que les Sparks peuvent être configurés pour prendre des instantanés ».
+
+- **Constat** (code relu, 2026-12-19) : sans SLA, la section « Instantanés » de `BRIEFING.md` et du dossier §7 bis dit
+  « Aucun SLA : ce Spark n'est pas sauvegardé automatiquement » et rien de ce qu'un SLA règle, de qui le règle ni de ce
+  qu'un instantané capture. Détail : `docs/DAT.md` §44.12 bis.
+- Spécification : `docs/DAT.md` **§44.12 bis** · §44.12 (la section, complétée) · §44.4, §44.6 · §19.1 à §19.5 · §74.2 à
+  §74.8 · §55.3 (pas de paire `sla.?`) · `docs/AGENT_RUNBOOK.md` §H · `docs/MANUAL_PLAN.md` M6 · `docs/manuel/M6-acces.md`.
+- Dépend de : SPK-187 (la section), SPK-182 (le SLA), SPK-13 (les instantanés).
+- Portée : `_lignes_instantanes` (les sept points du §44.12 bis, avec et sans SLA) ; les clés `whole_cell` et `limits` de
+  `snapshots` (écart lu dans `cron`) ; un test qui tient « un seul disque » contre `translate` ; runbook §H (le renvoi) ;
+  manuel M6 ; changelog.
+- Hors périmètre : une paire `sla.?` (la cellule ne propose pas de SLA, elle le demande) ; tout état d'instantané au
+  briefing ; toute évolution du SLA lui-même.
+- DoD : celle du `CLAUDE.md` §17, avec les preuves du DAT §44.12 bis (rouges avant ; modèle, rendu des deux présentations,
+  garde « un seul disque », API contre le vrai registre ; E2E depuis l'accueil ; capture du dossier observée). Reste `[~]`
+  tant que le briefing d'une cellule réelle n'a pas été relu après déploiement.
