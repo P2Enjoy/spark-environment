@@ -16904,3 +16904,20 @@ un `id` ajouté à leur Spark de test. Cause : une assertion attendait `target_i
 intervenait avant `fermer()`, et le serveur du test restait ouvert. Le fichier des gestes n'avait pas besoin de l'`id` (geste
 injecté) et le garde ; celui du terminal de conteneur attend désormais l'identifiant, ce que le produit fait réellement. *Écart
 relevé, hors périmètre* : `packages/contract/src/types.d.ts` n'avait pas été régénéré après SPK-196 ; laissé tel quel, signalé.
+
+**SPK-213 : une identité créée sous `root` sur un Spark neuf amorcé en rootless (2026-12-19).** *Problème* : le
+responsable constate qu'un agent, sur un Spark neuf, trouve la clé de déploiement sous `/root/.ssh` et non chez
+`spark-docker`. *Première explication que j'ai donnée, mal posée* : « le Spark n'était pas encore rootless ». Le
+responsable l'a contestée, à raison : le Spark a été amorcé en rootless dès le départ, et le défaut est dans le produit.
+*Observations*, en lecture seule (journal de la Forge, cellule) : identité créée à 10:00:45 avec `path` `/root/...`,
+amorçage rootless à 10:02:27 ; `/home/spark-docker/.ssh` ne porte que `authorized_keys` ; le `sparkd` de la Forge est
+celui de `HEAD`. Le mode n'est pas une propriété du Spark (DAT §42.2 : c'est l'option du geste, non stockée), donc avant
+l'amorçage la règle « aucun relevé → `root` » du §17.6 s'applique, et SPK-167 ne remettait la clé qu'au prix d'un
+second « Créer » que personne ne fait. *Solutions envisagées* : (1) stocker le mode voulu dès la création — change le
+modèle (le mode cesserait d'être une observation, §42.2 bis) et ne répare pas les Spark existants ; (2) refuser de
+créer l'identité avant l'amorçage — ordre naturel interdit ; (3) **l'amorçage rootless remet la clé de `root` au compte**,
+à chaque amorçage, sans jamais générer ni remplacer, et la console nomme le compte non fixé avant l'amorçage. *Décision*
+(responsable : « spec first then implement both ») : (3), DAT §17.7. *Conséquences* : un Spark déjà dans cet état se
+répare en rejouant l'amorçage une fois `sparkd` mis à jour (OP-68) ; la limite de SPK-167 « aucune clé migrée
+d'office » est retirée. *Constat connexe, hors de l'unité* : l'amorçage n'installe pas `git` ; dans ce Spark il venait
+de l'image Ubuntu 26.04.

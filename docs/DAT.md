@@ -2143,6 +2143,8 @@ de `root` n'est ni déplacée ni supprimée : la porte administrative l'utilise 
 et retirer une clé que le locataire emploie est un geste qu'on ne fait pas pour lui.
 À partir de là, la console ne lit plus que la copie du compte ; celle de `root` n'est
 plus la sienne, et si elle est régénérée à la main elle ne diverge d'aucun affichage.
+L'amorçage rootless fait cette même remise de lui-même, sans geste de l'exploitant
+(§17.7, SPK-213).
 
 - **Lire n'écrit rien (§42.1).** Sur un Spark rootless dont seule `root` porte une
   identité, le relevé rend `absente` : c'est exact pour le compte qui travaille, et
@@ -2165,6 +2167,88 @@ hosts (/home/spark-docker/.ssh/known_hosts) », **le fichier n'est jamais créé
 l'authentification comme le clone **réussissent**. Chaque connexion repose donc la question de
 l'hôte. **Non mesurés** : le comportement par défaut (`StrictHostKeyChecking=ask`) hors
 terminal, et un clone contre GitHub réel ; le §17.5 excluait déjà `known_hosts` du périmètre.
+
+### 17.7 L'identité créée AVANT l'amorçage — SPK-213
+
+@spec docs/BACKLOG.md#SPK-213 · §17.6 (le compte qui présente l'identité) · §42.2 (le mode
+est l'option du geste) · §42.2 bis (le mode est une observation) · §42.7 (le compte rendu) ·
+§42.8 (le journal) · §42.9.7 (ce qu'un échec doit dire)
+
+**Le défaut, constaté le 2026-12-19 sur un Spark neuf, en lecture seule.** Le journal de la
+Forge porte, dans cet ordre : `spark.create` (09:59:34), `spark.identity.create` (10:00:45,
+`"path": "/root/.ssh/id_ed25519"`, `adopted: false`), `spark.bootstrap` (10:02:27,
+`"mode": "rootless"`). Dans la cellule, `/home/spark-docker/.ssh` ne contient que
+`authorized_keys`. Le Spark a été amorcé en rootless **dès son premier amorçage**, et son
+identité est pourtant restée celle de `root` : sous `spark-docker`, `ssh -T git@github.com`
+répond `Permission denied (publickey)`, et la console dit « Aucune identité » alors que la clé
+de `root` est déjà posée en clé de déploiement chez GitHub.
+
+**La cause est dans la règle du §17.6, pas dans le geste de l'exploitant.** Le mode n'est pas
+une propriété du Spark : c'est l'option du geste d'amorçage (§42.2), et elle n'est pas
+stockée. Avant le premier amorçage, aucun relevé n'existe, et la règle « aucun relevé →
+`root` » s'applique. Or créer l'identité *avant* d'amorcer est l'ordre naturel — on pose la
+clé de déploiement chez GitHub pendant que la cellule s'installe. SPK-167 avait laissé la
+reprise à un geste (« Créer l'identité », une seconde fois) ; sa propre preuve sur une Forge
+réelle passait par ce chemin. Personne ne refait « Créer » devant une clé qu'il vient de
+poser chez un tiers.
+
+**La règle : l'amorçage rootless remet au compte l'identité de `root`.** Décision du
+responsable du 2026-12-19. Elle **remplace** la limite de SPK-167 « aucune clé n'est migrée
+d'office ».
+
+- **Quand.** À **chaque** amorçage dont le relevé final dit Docker en mode `rootless` — y
+  compris un amorçage qui n'a rien à installer. C'est ce qui permet à un Spark déjà dans cet
+  état de se réparer en rejouant l'amorçage, et c'est sans risque : le geste est idempotent.
+  Sur un Spark enraciné, rien n'est joué.
+- **Quoi.** `sparkd` joue dans la cellule, en `root`, le script `identity.REMISE`. Il
+  **copie** la paire de `/root/.ssh/` au compte **si et seulement si** `root` porte une paire
+  complète (`id_ed25519` et `id_ed25519.pub`) **et** que le compte n'en porte aucune partie.
+  Les droits sont ceux du §17.6 : clé `spark-docker 0600`, publique `0644`, dossier
+  `root:spark-docker 0750`, créé s'il manque et jamais retouché s'il existe. Le résultat est
+  la même clé et la même empreinte, donc la clé de déploiement chez le tiers reste valide.
+- **Ce qu'il ne fait jamais.** Il ne **génère** aucune clé : un Spark sans identité le reste.
+  Il ne **remplace** pas une identité déjà posée chez le compte, par exemple après un
+  « Remplacer… ». Il ne **retire** pas la copie de `root`, pour le même motif qu'au §17.6.
+- **Le sort se lit dans un relevé qui suit**, jamais dans le code de sortie seul (le §1.3 du
+  design system appliqué au serveur). Après la remise, le relevé du compte (§17.6) doit rendre
+  la paire présente, avec la même empreinte que celle de `root`. Sinon, c'est un échec.
+- **Compte rendu (§42.7).** Une ligne de plus, rendue seulement quand la remise a eu lieu :
+  `{"key": "identite", "label": "identité SSH du compte rootless", "state": "present",
+  "detail": "clé de root remise à spark-docker (SHA256:…)", "action": "amorcé",
+  "outcome": "repris"}`. `repris` est un **quatrième sort**, ni « installé » (rien n'a été
+  installé) ni « inchangé » (un fichier a été écrit). Comme `motd` et `confinement`, ce n'est
+  pas un élément du relevé de `GET`.
+- **Journal (§42.8).** `items` de `spark.bootstrap` contient `identite`, et le message le
+  nomme. Une ligne **`spark.identity.create`** s'y ajoute (`adopted: true`,
+  `replaced: false`, `path` du compte, `fingerprint`, `by: "bootstrap"`). C'est sous cette
+  action que l'histoire d'une identité se cherche ; une remise qui n'y figurerait pas serait
+  invisible le jour où un clone échoue.
+- **Échec.** Comme pour `motd` et `confinement` : un code de sortie inattendu, ou un relevé
+  qui ne confirme pas, rend `502 bootstrap_failed` avec la cause (§42.9.7). Docker reste
+  installé, et rejouer l'amorçage ne refait que la remise.
+
+**Ce que la console dit avant l'amorçage.** `GET /v1/sparks/{name}/identity` rend en plus
+`account_settled` (booléen) : `false` tant qu'aucun relevé d'amorçage n'existe, c'est-à-dire
+tant que le compte n'est pas fixé. La section « Identité du Spark » le nomme, sans
+l'expliquer (le §1.5 bis du design system : l'explication est au manuel M6) :
+
+- identité **présente**, compte non fixé : une ligne « Compte » qui vaut « root, jusqu'à
+  l'amorçage », et la phrase « Un amorçage rootless remet cette clé, inchangée, au compte
+  spark-docker. » suivie du renvoi au manuel M6 ;
+- identité **absente**, compte non fixé : la phrase « Le compte qui la portera est fixé par
+  l'amorçage : root, ou spark-docker en rootless. » Le bouton « Créer l'identité » reste
+  offert : créer avant d'amorcer n'est plus un piège ;
+- compte fixé, ou identité **indisponible** : rien ne change.
+
+**Un Spark déjà dans cet état** (identité sous `/root`, amorcé en rootless avant ce
+correctif) : une fois `sparkd` mis à jour, rejouer « Amorcer ce Spark » en rootless. Rien
+n'est installé, et la clé est remise. « Créer l'identité » donne toujours le même résultat
+(§17.6). Le contrat de déploiement le dit (OP-68).
+
+**Ce que cette section ne règle pas.** `known_hosts` (§17.6, inchangé). Le cas inverse — une
+identité chez `root` et un amorçage enraciné — n'a rien à remettre. L'amorçage n'installe pas
+`git` : dans le Spark du constat, `git` venait de l'image Ubuntu. Ce constat est hors de cette
+unité.
 
 ## 18. Réconciliation de l'ingress
 
@@ -9263,6 +9347,10 @@ Lors de la seule reprise décrite au §42.2 bis, `items` contient en plus
 `{"key":"rootless", "action":"amorcé"}`. Ce n'est pas un sixième composant
 relevé par `GET` : c'est le compte rendu d'un démon utilisateur inachevé,
 explicitement demandé à nouveau.
+
+Même statut pour `{"key":"identite", "outcome":"repris"}` : la ligne n'apparaît que
+lorsqu'un amorçage rootless a remis au compte l'identité de `root` (§17.7). `outcome`
+a donc **quatre** valeurs : `inchangé`, `installé`, `échoué`, `repris`.
 
 **Refus, et leur forme :**
 

@@ -11131,9 +11131,10 @@ que rien n'indique pourquoi.
   défaut) : créer sans remplacement donne au compte une **copie de la même paire**, donc la
   clé de déploiement déjà posée reste valide ; la copie de `root` n'est ni déplacée ni
   supprimée. Lire n'écrit rien : le relevé rend `absente` tant que ce geste n'a pas eu lieu.
-- Ce que l'unité ne fait pas : elle ne migre aucune clé d'office, ne gère pas
-  `known_hosts` (non mesuré sur une Forge réelle), ne change ni l'écran ni le contrat
-  d'API — le champ `path` existait.
+- Ce que l'unité ne fait pas : elle ne gère pas `known_hosts` (non mesuré sur une Forge
+  réelle), ne change ni l'écran ni le contrat d'API — le champ `path` existait. La remise
+  d'office de la clé de `root` au compte, qu'elle ne faisait pas, est l'objet de SPK-213
+  (l'amorçage rootless la fait, DAT §17.7).
 - DoD : un test unitaire prouve que le script de création vise le foyer du compte en
   rootless et `/root` sinon, et le **joue pour de vrai** (le shell réel, `ssh-keygen`
   réel) : refus d'écraser, remplacement, reprise de la paire de `root` ; une preuve dans une
@@ -11786,3 +11787,35 @@ générées ».
   - E2E : campagne complète **174 sur 174** ; « la section Accès donne une commande SSH par porte » et « copier le dossier »
     attendent l'alias, relu dans le presse-papier. Captures `spk154-acces-*` et `m6-connexion` observées (1440 px, 390 px).
   - **Pas éprouvé** : sur la machine du banc (verdict ajouté à `spk150-154-dossier-acces`, non rejoué) ni sur une Forge réelle (OP-67).
+
+### [ ] SPK-213 · L'identité créée avant l'amorçage est remise au compte rootless par l'amorçage
+
+**Rapporté le 2026-12-19** par le responsable, sur un Spark **neuf** amorcé en rootless dès son premier amorçage :
+l'identité SSH est restée sous `/root/.ssh`, le compte `spark-docker` ne peut pas cloner, et la console dit « Aucune
+identité » alors que la clé de `root` est déjà la clé de déploiement du dépôt.
+
+- **Constat mesuré** (lecture seule, 2026-12-19, journal de la Forge) : `spark.identity.create` à 10:00:45 (`path`
+  `/root/.ssh/id_ed25519`), `spark.bootstrap` rootless à 10:02:27. L'identité a été créée avant tout relevé d'amorçage,
+  et la règle du DAT §17.6 « aucun relevé → `root` » s'est appliquée. Rien ne la remet ensuite au compte.
+- Spécification : `docs/DAT.md` **§17.7** (la remise par l'amorçage, ce qu'elle ne fait jamais, `account_settled`,
+  l'écran avant l'amorçage) · §17.6 · §42.7 (la ligne `identite`, le sort `repris`) · §42.8 · §42.9.7 ·
+  `docs/DESIGN_SYSTEM.md` §1.5 bis, §14.6, §1.3 · `docs/MANUAL_PLAN.md` M6 · `docs/manuel/M6-acces.md` (« Cloner un
+  dépôt privé : l'identité du Spark »).
+- Corrige : SPK-167 (la limite « aucune clé migrée d'office », retirée). Dépend de : SPK-74, SPK-167, SPK-54, SPK-95.
+- Portée : (a) `identity.REMISE` et `identity.remettre` ; la remise jouée par `run_bootstrap` à chaque amorçage dont le
+  relevé final dit rootless, sa ligne de compte rendu, sa ligne de journal ; le doublon de pilote. (b)
+  `account_settled` dans `GET /v1/sparks/{name}/identity` ; la section « Identité du Spark » le nomme avant l'amorçage ;
+  le sort `repris` dans le compte rendu de l'amorçage. Contrat OpenAPI régénéré ; manuel M6 ; changelog ;
+  `docs/PROD_MIGRATIONS.md` (OP-68 : `sparkd` et console à redéployer, puis rejouer l'amorçage du Spark concerné ;
+  aucune migration, aucune variable).
+- Hors périmètre : `known_hosts` (DAT §17.6) ; l'amorçage n'installe pas `git` (constat du même jour, `git` venait de
+  l'image Ubuntu).
+- DoD : celle du `CLAUDE.md` §17. Preuves attendues : le script de remise joué au vrai `sh` (paire de `root` remise
+  avec la même empreinte ; rien sans paire de `root` ; rien si le compte a déjà une partie de paire ; jamais de
+  `ssh-keygen` ; la copie de `root` intacte), **rouges sur le code d'avant** au niveau de l'API (identité créée avant un
+  amorçage rootless : le compte n'a rien après l'amorçage) ; l'API : remise, idempotence (second amorçage : rien),
+  amorçage enraciné (rien), Spark sans identité (rien), ligne de compte rendu, deux lignes de journal, échec de la
+  remise rendu en `502` ; `account_settled` avant et après l'amorçage ; la console : les deux phrases avant l'amorçage,
+  le sort `repris` ; un parcours E2E qui crée l'identité, amorce en rootless au clavier et lit le chemin du compte ;
+  vérification visuelle depuis l'accueil, 1440 px et 390 px. Reste `[~]` tant que le redéploiement n'est pas fait et
+  vérifié sur une Forge réelle.
