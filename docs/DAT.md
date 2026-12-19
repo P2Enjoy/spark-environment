@@ -8784,6 +8784,7 @@ n'agit que sur les manques, et rend un compte rendu ligne à ligne :
 | dépôt Docker amont | `/etc/apt/sources.list.d/docker.list` | poser la clé et le dépôt |
 | `docker` | `docker --version`, et **origine du paquet** | installer `docker-ce` |
 | `compose` | `docker compose version` | installer `docker-compose-plugin` |
+| `git` | `git --version` répond (SPK-216, §42.15) | installer `git`, paquet de la distribution |
 
 Le point qui compte : détecter Docker **présent** ne suffit pas. Un `docker.io`
 de distribution est présent *et* inutilisable (§41.2). La détection porte donc
@@ -10501,7 +10502,8 @@ catalogue porte donc, calculé depuis la famille de son alias :
  "family": "apk",
  "bootstrappable": true,
  "capabilities": {"ssh": true, "identity": true, "env": true,
-                  "terminal": true, "docker": false, "compose": false}}
+                  "terminal": true, "git": true, "docker": false,
+                  "compose": false}}
 ```
 
 - `family` est la famille **présumée**, déduite du nom de l'alias. C'est tout ce
@@ -10531,6 +10533,7 @@ unes des autres :
 | `ssh` | la cellule est **joignable** : `sshd` posé et démarré | un gestionnaire de paquets connu |
 | `identity` | la clé que le Spark PRÉSENTE (§17.5) | `ssh-keygen`, qui vient avec `ssh` |
 | `terminal` | le terminal intégré par le chemin normal (§37.2) | `ssh` |
+| `git` | `git` posé s'il manque (§42.15) | un gestionnaire qui l'installe sans arbre de paquets à synchroniser — toutes les familles servies sauf `emerge` |
 | `docker` | moteur et dépôt amont (§41.2) | un dépôt amont publié par Docker |
 | `compose` | le greffon Compose | `docker` |
 
@@ -10538,6 +10541,81 @@ unes des autres :
 que la campagne a établi, et il est la raison d'être de cette table. Le terminal
 de **dépannage** par `incus exec` (§37.3) ne figure pas ici — il ne dépend
 d'aucune capacité, et c'est précisément ce qui en fait un chemin de dépannage.
+
+### 42.15 `git` est posé par l'amorçage — SPK-216, écrit le 2026-12-19
+
+**Le constat.** Sur `app-lumissoly`, un agent s'est demandé si l'amorçage
+installait `git`. Il ne l'installait pas : sur ce Spark, `git` venait de l'image
+Ubuntu 26.04 de la Forge. Mesuré le même jour, dans les images de conteneur des
+distributions que le catalogue sert, **aucune ne porte `git`** :
+
+| Famille | Image mesurée | `git` dans l'image | Pose du paquet `git` |
+|---|---|---|---|
+| `apt` | `debian:13-slim`, `ubuntu:26.04` | absent | réussie — 2.47.3, 2.53.0 |
+| `dnf` | `almalinux:9`, `fedora:43` | absent | réussie — `dnf install -y -q git` |
+| `zypper` | `opensuse/tumbleweed` | absent | réussie, après `zypper refresh` |
+| `pacman` | `archlinux` | absent | réussie, après la préparation du trousseau (§42.11) |
+| `apk` | `alpine:3.22` | absent | réussie — `apk add --no-cache git` |
+| `xbps` | `void-glibc` | absent | réussie — `xbps-install -Sy git` |
+| `apt-rpm` | `alt:p11` | absent | réussie — `apt-get update`, puis `apt-get install -y -qq git` |
+| `emerge` | `gentoo/stage3` | absent | **impossible** : aucun arbre Portage dans l'image |
+
+Un Spark Debian 13 recevait donc une identité pour cloner (§17.5 à §17.7) sans
+l'outil qui clone. Ces mesures portent sur les **images de conteneur** des
+distributions, pas sur les cellules Incus de la Forge : l'image Incus d'Ubuntu,
+elle, porte `git`. La preuve sur une Forge réelle est l'OP de déploiement.
+
+**La règle.** `git` est un **élément du relevé** (§42.6), au même titre que
+`sshd` : détecté d'abord, posé seulement s'il manque, et rendu ligne à ligne
+dans le compte rendu (§42.7). Il n'est **pas** un paquet ajouté à la ligne
+`paquets_ssh` d'une famille : celle-ci ne se pose que si `sshd` manque, et un
+Spark déjà joignable ne l'aurait jamais reçu.
+
+- **Détection** : `git --version`. Présent s'il répond, absent sinon. Il n'y a
+  pas d'état `defect` : n'importe quel `git` de la distribution sert, et rien,
+  comme pour Docker au §41.2, ne le rend présent *et* inutilisable.
+- **Pose** : le paquet **de la distribution**, par le gabarit de la famille
+  (§42.11, `poser`). La doctrine du §41.2 — jamais le paquet de la distribution
+  — vaut pour Docker et pour sa cause précise (le profil AppArmor) ; elle ne
+  s'étend pas à `git`.
+- **Ordre** : après les clés, avant le dépôt Docker — `sshd`, `cles`, `git`,
+  `depot`, `docker`, `compose`. `git` ne dépend pas de Docker, et une famille
+  sans Docker le reçoit aussi.
+- **Familles** : toutes les familles servies **sauf `emerge`**, pour la même
+  cause que son `sshd` (§42.11 ter) : l'image n'a pas d'arbre Portage, et
+  `emerge --sync` téléchargerait l'arbre entier. Une famille qui ne le reçoit
+  pas ne rend **aucune** ligne `git` (§42.12) : la décrire « absente » nommerait
+  un manque qu'aucun geste ne comble.
+- **`xbps` et `apt-rpm`** gagnent un gabarit de pose. Ils n'en avaient pas : ces
+  familles *activent* `sshd` sans rien installer (§42.11 ter). Les deux causes
+  de ce choix ne s'appliquent pas ici : le code non nul de `xbps-install` sur un
+  paquet **déjà là** ne se produit pas, puisque `git` n'est posé que s'il
+  manque ; et le coût de l'`apt` d'ALT est payé une fois, pour poser quelque
+  chose.
+- **Capacité** : `capabilities.git` (§42.14). La colonne du catalogue, elle,
+  **ne change pas** : elle nomme SSH et Docker, et ne nomme pas `git`.
+
+**Ce que voit un Spark déjà amorcé.** Son relevé gagne une ligne *git*. Si son
+image ne le portait pas, la ligne dit *absent* et l'amorçage n'est plus complet
+tant qu'on ne l'a pas rejoué. Le rejouer pose `git` et **rien d'autre** : les
+autres éléments sont en place, et ni le démon Docker ni la pile du locataire ne
+redémarrent (§42.1).
+
+**Ce que l'agent en lit** (§44) : une ligne de définition dans le briefing et
+dans le dossier. Après un amorçage, `git` est présent, posé depuis les paquets
+de la distribution s'il manquait, et `git --version` donne sa version ; aucune
+version n'est recopiée dans le texte. Avant le premier amorçage, `git` n'est là
+que si l'image le porte. Sur une famille qui ne le reçoit pas, il est à
+installer soi-même.
+
+**Le journal** (§42.8) : `git` figure dans les `items` de `spark.bootstrap`
+quand il a été posé, et dans les composants « modifiés par sparkd » de
+l'observation (§44.8). Aucune action nouvelle.
+
+**Hors de l'unité** : `known_hosts` — le premier clonage demande toujours de
+reconnaître la clé d'hôte du tiers (§17.6) ; `git config user.name` et
+`user.email` ; tout identifiant HTTPS. Aucune migration, aucune variable
+d'environnement.
 
 ## 43. L'environnement d'un Spark : variables et secrets
 

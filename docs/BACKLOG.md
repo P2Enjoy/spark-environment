@@ -11822,8 +11822,7 @@ identité » alors que la clé de `root` est déjà la clé de déploiement du d
   le sort `repris` dans le compte rendu de l'amorçage. Contrat OpenAPI régénéré ; manuel M6 ; changelog ;
   `docs/PROD_MIGRATIONS.md` (OP-68 : `sparkd` et console à redéployer, puis rejouer l'amorçage du Spark concerné ;
   aucune migration, aucune variable).
-- Hors périmètre : `known_hosts` (DAT §17.6) ; l'amorçage n'installe pas `git` (constat du même jour, `git` venait de
-  l'image Ubuntu).
+- Hors périmètre : `known_hosts` (DAT §17.6) ; la pose de `git` par l'amorçage, constat du même jour traité par SPK-216.
 - DoD : celle du `CLAUDE.md` §17. Preuves attendues : le script de remise joué au vrai `sh` (paire de `root` remise
   avec la même empreinte ; rien sans paire de `root` ; rien si le compte a déjà une partie de paire ; jamais de
   `ssh-keygen` ; la copie de `root` intacte), **rouges sur le code d'avant** au niveau de l'API (identité créée avant un
@@ -11933,3 +11932,30 @@ tests `sparkd` qui touchent le briefing sont verts. E2E « le dossier d'un Spark
 depuis l'accueil, `api-plafonnee`, dossier déplié ; SLA programmé au clavier ; dossier relu (politique en clair, définitions
 toujours là) ; SLA retiré par l'écran. Captures `spk215-dossier-sans-sla`, `-avec-sla`, `-avec-sla-mobile` observées. Console 2245
 verts. **Reste** : relire `/etc/spark/BRIEFING.md` dans une cellule réelle après déploiement de `sparkd` (OP-69).
+
+### [ ] SPK-216 · L'amorçage pose `git` sur toute famille qui sait le recevoir
+
+**Demandé le 2026-12-19** par le responsable (« git should be part of the bootstrap »), après le constat fait sur
+`app-lumissoly` : `git` y venait de l'image Ubuntu, et l'amorçage ne le pose nulle part. Mesuré le même jour, aucune image de
+conteneur des familles servies ne porte `git` ; un Spark Debian 13 a une identité pour cloner, et rien pour cloner.
+
+- Spécification : `docs/DAT.md` **§42.15** (le constat mesuré, la règle, l'ordre, les familles, ce que voit un Spark déjà
+  amorcé, ce que l'agent en lit, hors de l'unité) · §42.1 (la ligne `git` de la table) · §42.14 (la capacité `git`) ·
+  §42.11 et §42.11 ter (les gabarits de pose, `xbps` et `apt-rpm`) · §42.12 (aucune ligne sur une famille qui ne le reçoit
+  pas) · §44 (le briefing et le dossier) · `docs/MANUAL_PLAN.md` M6 · `docs/manuel/M6-acces.md` (« Amorcer le Spark, une
+  fois »).
+- Dépend de : SPK-54 (l'amorçage), SPK-98 (la table des familles), SPK-74 / SPK-167 / SPK-213 (l'identité qui sert à cloner).
+- Portée : `familles.GIT`, l'élément ajouté aux familles servies sauf `emerge`, `capabilities.git` ; la ligne `git` du relevé
+  et du jugement ; `script_pour("git")` par le gabarit de la famille, avec un gabarit pour `xbps` et `apt-rpm` ; le doublon de
+  pilote qui porte l'effet de la pose ; la ligne de définition du briefing et du dossier ; manuel M6 et son illustration de
+  l'amorçage ; changelog ; `docs/PROD_MIGRATIONS.md` (OP : `sparkd` à redéployer, puis rejouer l'amorçage d'un Spark sans
+  `git` ; aucune migration, aucune variable). `run_bootstrap` n'a pas à changer : il joue le script de chaque élément qui
+  manque.
+- Hors périmètre : `known_hosts`, `git config`, identifiants HTTPS ; la colonne du catalogue (elle ne nomme pas `git`).
+- DoD : celle du `CLAUDE.md` §17. Preuves attendues : **rouges sur le code d'avant** — le relevé d'une cellule sans `git`
+  rend une ligne `git` absente, l'amorçage la pose et la rend « installé » ; la pose jouée au vrai gestionnaire de paquets
+  dans un conteneur Debian 13 (le script que le code compose, puis `git --version`) ; un Spark complet qui n'a que `git` à
+  recevoir ne rejoue que `git` (aucune commande Docker) ; aucune ligne `git` pour `emerge` ; un gabarit pour chaque famille
+  qui le reçoit ; le briefing et le dossier nomment `git` dans les trois cas (amorcé, jamais amorcé, famille sans `git`) ;
+  un parcours E2E depuis l'accueil qui amorce et lit la ligne *git* ; vérification visuelle, 1440 px et 390 px. Reste `[~]`
+  tant que la pose n'est pas éprouvée sur une Forge réelle.

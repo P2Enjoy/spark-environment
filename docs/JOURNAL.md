@@ -17005,3 +17005,15 @@ apparus, qui valent pour toute modale : une repeinture rendait le focus au premi
 perdait son curseur. *Décision* : repeindre le seul bloc concerné, sur place et après le déplacement du focus ; dans
 `peindre()`, rendre le focus au contrôle de la modale où l'on saisissait, et le curseur d'un champ numérique en fin de
 valeur. Règles génériques remontées au DESIGN_SYSTEM §14.3.
+
+**SPK-216 : l'amorçage pose `git` (2026-12-19).** *Problème* : constat connexe de SPK-213 — sur `app-lumissoly`, `git`
+venait de l'image Ubuntu, et l'amorçage ne le pose nulle part ; le responsable demande qu'il en fasse partie. *Observations*
+(mesurées dans des conteneurs jetables du poste, un à la fois) : aucune des images `debian:13-slim`, `ubuntu:26.04`,
+`almalinux:9`, `fedora:43`, `opensuse/tumbleweed`, `archlinux`, `alpine:3.22`, `void-glibc`, `alt:p11`, `gentoo/stage3` ne porte
+`git` ; le paquet `git` se pose par la commande de chaque famille, sauf sur Gentoo, faute d'arbre Portage. *Solutions
+envisagées* : (1) ajouter `git` à `paquets_ssh` — écartée : cette ligne ne se pose que si `sshd` manque, et aucun Spark déjà
+joignable ne l'aurait reçu, ni ne l'aurait vu manquer ; (2) **un élément de plus du relevé**, détecté puis posé s'il manque,
+comme les autres. *Décision* : (2), DAT §42.15, avec l'élément placé après les clés et avant le dépôt Docker, et sur toutes
+les familles servies sauf `emerge`. *Conséquences* : un Spark déjà amorcé dont l'image n'a pas `git` cesse d'être « complet »
+jusqu'à ce qu'on rejoue l'amorçage, qui ne pose alors que `git` ; `xbps` et `apt-rpm` gagnent un gabarit de pose ; aucune
+migration, aucune variable. *Limite* : les mesures portent sur les images de conteneur, pas sur les cellules Incus.
