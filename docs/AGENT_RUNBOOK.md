@@ -435,6 +435,12 @@ pas alors que `root` en a une (Spark amorcé avant ce correctif), ne copiez rien
 main : proposez à la personne de rejouer **Amorcer ce Spark** ou **Créer l'identité**
 depuis la console. Créer ou remplacer une identité est son geste, pas le vôtre.
 
+**`git` vient de l'amorçage** (DAT §42.15) : il le pose depuis les paquets de la
+distribution s'il manque, sur toute famille servie sauf Gentoo. Si `git --version` ne
+répond pas sur un Spark amorcé, il l'a été avant que `git` n'en fasse partie : proposez
+à la personne de rejouer **Amorcer ce Spark** — il ne pose alors que `git`, sans toucher
+à Docker.
+
 ---
 
 ## E. Exposer publiquement : DNS puis ingress

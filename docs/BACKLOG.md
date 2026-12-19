@@ -11933,7 +11933,7 @@ depuis l'accueil, `api-plafonnee`, dossier déplié ; SLA programmé au clavier 
 toujours là) ; SLA retiré par l'écran. Captures `spk215-dossier-sans-sla`, `-avec-sla`, `-avec-sla-mobile` observées. Console 2245
 verts. **Reste** : relire `/etc/spark/BRIEFING.md` dans une cellule réelle après déploiement de `sparkd` (OP-69).
 
-### [ ] SPK-216 · L'amorçage pose `git` sur toute famille qui sait le recevoir
+### [~] SPK-216 · L'amorçage pose `git` sur toute famille qui sait le recevoir
 
 **Demandé le 2026-12-19** par le responsable (« git should be part of the bootstrap »), après le constat fait sur
 `app-lumissoly` : `git` y venait de l'image Ubuntu, et l'amorçage ne le pose nulle part. Mesuré le même jour, aucune image de
@@ -11959,3 +11959,19 @@ conteneur des familles servies ne porte `git` ; un Spark Debian 13 a une identit
   qui le reçoit ; le briefing et le dossier nomment `git` dans les trois cas (amorcé, jamais amorcé, famille sans `git`) ;
   un parcours E2E depuis l'accueil qui amorce et lit la ligne *git* ; vérification visuelle, 1440 px et 390 px. Reste `[~]`
   tant que la pose n'est pas éprouvée sur une Forge réelle.
+- **Codé le 2026-12-19.** sparkd : `familles.GIT` (toutes les familles servies sauf `emerge`, qui passe à `SSH_SEUL`),
+  `capabilities.git` ; `git` dans `bootstrap.RELEVE` (gardé contre le pipeline vide), sa ligne dans `juger` après les clés,
+  `script_pour("git")` par le gabarit de la famille, gabarits `xbps` et `apt-rpm` ; le doublon de pilote porte l'effet de
+  la pose ; `briefing._ligne_git` (briefing et dossier). `run_bootstrap` inchangé. Contrat OpenAPI inchangé
+  (`capabilities` n'y est pas typé).
+  - Preuves `test_amorcage_git.py` (38) : **36 rouges sur le code d'avant** ; relevé, jugement, ordre, familles, gabarits
+    mesurés, capacité, API (pose, second passage inchangé, Spark amorcé avant qui ne reçoit que `git`, journal, Alpine,
+    catalogue), texte de l'agent dans les trois cas. `test_amorcage_git_conteneur_debian.py` (4, `debian:13-slim`) : le
+    relevé réel dit `git` absent, la commande que le code compose le pose, le relevé suivant le voit, le compte qui
+    clonerait l'exécute. Huit preuves d'avant qui figeaient cinq éléments ou une cellule « complète » sans `git` suivent
+    la nouvelle règle. Suite sparkd verte.
+  - E2E `e2e/amorcage-git.test.mjs` (pile à part, ajouté à `make e2e`) : vert — depuis l'accueil, relevé au clavier (ligne
+    git « absent », entre les clés et le dépôt), amorçage au clavier (« installé », version), second amorçage
+    (« inchangé », aucune pose rejouée), journal. Captures `spk216-*` observées (1440 px, 390 px) ; illustration
+    `m6-amorcage` renouvelée. Trois parcours de la campagne qui comptaient les lignes suivent la règle (6, 7, 4).
+  - **Pas éprouvé** : la campagne E2E complète d'un trait ; une Forge réelle (OP-72).

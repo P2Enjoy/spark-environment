@@ -1,5 +1,7 @@
 """Le briefing lisible par un agent dans un Spark.
 
+@spec docs/BACKLOG.md#SPK-216 · docs/DAT.md §42.15 (ce que l'agent lit de `git` : posé par
+      l'amorçage, jamais une version recopiée) — pour `_ligne_git`
 @spec docs/BACKLOG.md#SPK-194 · docs/DAT.md §78.7, §78.10 (la section « Sortie » nomme
       `/etc/spark/firewall` et sa proposition ; le canal `.?` porte la grammaire des sorties)
 @spec docs/BACKLOG.md#SPK-215 · docs/DAT.md §44.12 bis (la section « Instantanés » dit, avec ou
@@ -48,6 +50,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from . import bootstrap
+from . import familles
 from . import cron
 from . import health as health_service
 from . import notes as notes_service
@@ -1105,6 +1108,31 @@ def _ligne_identite(model: dict[str, Any], *, code: bool) -> str:
             "rootless, à qui l'amorçage remet celle créée avant lui.")
 
 
+def _ligne_git(model: dict[str, Any], *, code: bool) -> str:
+    """Ce que l'amorçage garantit de `git` (SPK-216).
+
+    @spec docs/BACKLOG.md#SPK-216 · docs/DAT.md §42.15 (ce que l'agent en lit) ·
+          CLAUDE.md §5 (« Fonctions exposées aux agents »)
+
+    Une DÉFINITION : aucune version recopiée, qui périmerait au premier `apt
+    upgrade`. Trois cas, que la table des familles décide : amorcé, jamais
+    amorcé, famille qui ne le reçoit pas. Une famille que le relevé ne permet
+    pas de retrouver ici (une dérivée lue par son seul `ID_LIKE`) a été servie
+    par l'amorçage, qui refuse les autres : elle suit le cas général.
+    """
+    c = (lambda v: f"`{v}`") if code else (lambda v: v)
+    bootstrap = model["bootstrap"]
+    if bootstrap is None:
+        return ("- git : posé par l'amorçage ; avant lui, il n'est là que si l'image "
+                f"le porte ({c('git --version')}).")
+    famille = familles.de_identite(bootstrap.get("os_id") or "")
+    if famille is not None and familles.GIT not in famille.elements:
+        return ("- git : l'amorçage ne le pose pas sur cette famille (aucun arbre de "
+                "paquets dans l'image) — à installer soi-même.")
+    return ("- git : présent après l'amorçage — posé depuis les paquets de la "
+            f"distribution s'il manquait ; {c('git --version')} pour sa version.")
+
+
 def markdown(model: dict[str, Any]) -> str:
     """Présente TOUS les faits du modèle, sans en rajouter ni en retirer."""
     spark = model["spark"]
@@ -1215,6 +1243,7 @@ def markdown(model: dict[str, Any]) -> str:
             f"- Socket : {docker['socket']}",
         ])
     lines.append(_ligne_identite(model, code=False))
+    lines.append(_ligne_git(model, code=False))
     lines.extend([
         "",
         "## Amorçage relevé",
@@ -1525,6 +1554,7 @@ def dossier(model: dict[str, Any], *, ssh_config: str | None = None,
             lignes.append("- En rootless, **aucun port sous 1024** ne se publie "
                           "dans la cellule.")
     lignes.append(_ligne_identite(model, code=True))
+    lignes.append(_ligne_git(model, code=True))
     if bootstrap:
         lignes.extend([
             f"- Versions relevées le {bootstrap['observed_at']} : "

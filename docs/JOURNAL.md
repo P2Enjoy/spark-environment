@@ -17017,3 +17017,12 @@ comme les autres. *Décision* : (2), DAT §42.15, avec l'élément placé après
 les familles servies sauf `emerge`. *Conséquences* : un Spark déjà amorcé dont l'image n'a pas `git` cesse d'être « complet »
 jusqu'à ce qu'on rejoue l'amorçage, qui ne pose alors que `git` ; `xbps` et `apt-rpm` gagnent un gabarit de pose ; aucune
 migration, aucune variable. *Limite* : les mesures portent sur les images de conteneur, pas sur les cellules Incus.
+
+**SPK-216, codé (2026-12-19).** *Observations en cours de route* : (1) la première version du parcours E2E lisait la
+ligne git avant que le compte rendu n'ait remplacé le relevé — l'attente portait sur une pastille quelconque, que l'écran
+précédent portait déjà ; elle porte désormais sur le sort voulu de la ligne git ; (2) l'attente de résolution commune à
+toute pose nomme `download.docker.com` : une preuve qui cherche « docker » dans une commande doit chercher des paquets,
+pas le mot ; (3) huit preuves anciennes figeaient la liste des éléments ou une cellule « complète » sans `git` — elles
+décrivaient la règle d'avant, et la suivent désormais, chacune avec son renvoi au §42.15. *Vérifications* : voir le
+backlog.
+

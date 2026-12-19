@@ -3,7 +3,9 @@
 @spec docs/BACKLOG.md#SPK-98 · docs/DAT.md §42.11 (l'amorçage sert par élément),
       §42.11 bis (les défauts que la campagne a trouvés), §42.9.2 bis (la suite
       d'une dérivée se LIT), §42.12 (le contrat d'API), §42.14 (le catalogue
-      publie une table) · docs/DESIGN_SYSTEM_APP.md SPK-DS-24
+      publie une table) · docs/DESIGN_SYSTEM_APP.md SPK-DS-24 ·
+      docs/BACKLOG.md#SPK-216 · docs/DAT.md §42.15 (`git`, élément des familles
+      qui savent le poser ; la capacité `git`)
 
 Ce module ne contient **aucune** logique d'amorçage : il tient la table, et rien
 d'autre. C'est délibéré, et c'est le point de l'unité.
@@ -33,12 +35,22 @@ CLES = "cles"
 DEPOT = "depot"
 DOCKER = "docker"
 COMPOSE = "compose"
+#: SPK-216 · §42.15 : l'outil qui clone. Il vient APRÈS les clés et AVANT le
+#: dépôt Docker : il ne dépend pas de Docker, et une famille sans Docker le
+#: reçoit aussi.
+GIT = "git"
 
 #: Ce que reçoit une famille qui n'a pas de dépôt Docker amont. Les clés viennent
 #: du registre par `push_file` : elles ne dépendent d'aucune distribution, ce que
 #: la campagne a constaté avant même d'avoir une doctrine (§42.11).
-SANS_DOCKER = (SSHD, CLES)
-AVEC_DOCKER = (SSHD, CLES, DEPOT, DOCKER, COMPOSE)
+SANS_DOCKER = (SSHD, CLES, GIT)
+AVEC_DOCKER = (SSHD, CLES, GIT, DEPOT, DOCKER, COMPOSE)
+
+#: SPK-216 · §42.15 : ce que reçoit une famille qui ne sait poser AUCUN paquet —
+#: Gentoo, dont l'image n'a pas d'arbre Portage (§42.11 ter). Ni Docker, ni
+#: `git` : la cellule est joignable, et rien de plus ne s'y pose sans un
+#: `emerge --sync` qui téléchargerait l'arbre entier.
+SSH_SEUL = (SSHD, CLES)
 
 #: Ce que reçoit une cellule dont AUCUNE doctrine ne connaît la famille — une
 #: Busybox, qui n'a ni `/etc/os-release` ni gestionnaire de paquets.
@@ -244,7 +256,7 @@ FAMILLES: dict[str, Famille] = {
         # d'observer le gestionnaire DANS la cellule, au lieu de le déclarer ici.
         services="systemd",
         paquets="emerge",
-        elements=SANS_DOCKER,
+        elements=SSH_SEUL,
     ),
     "apt-rpm": Famille(
         cle="apt-rpm",
@@ -398,4 +410,7 @@ def capacites(famille: Famille | None, identifiant: str = "",
         # Le déduire plutôt que de le déclarer évite qu'une famille annonce un
         # Compose sans moteur, ce qui ne veut rien dire.
         "compose": docker and bool(famille and COMPOSE in famille.elements),
+        # SPK-216 · §42.15 : la table le dit, famille par famille. Gentoo ne le
+        # reçoit pas, une famille inconnue non plus.
+        "git": bool(famille and GIT in famille.elements),
     }

@@ -4595,7 +4595,8 @@ test('l’amorçage RELÈVE avant d’agir, et ne relève pas de lui-même', asy
     await page.waitForSelector('.liste-amorcage', { timeout: 15000 });
 
     const lignes = await page.$$eval('.ligne-amorcage', (l) => l.map((x) => x.textContent));
-    assert.equal(lignes.length, 5, 'les cinq éléments du §42.1');
+    // SPK-216 · §42.15 : `git` est le sixième élément du relevé.
+    assert.equal(lignes.length, 6, 'les six éléments du §42.1');
     const ecran = await page.textContent('.principal');
     assert.ok(!/present|defect|sshd=/.test(ecran),
       'aucun jeton technique brut n’atteint l’écran (§14.7)');
@@ -4626,10 +4627,10 @@ test('amorcer NOMME le pouvoir employé, puis rend le sort de chaque ligne', asy
     await page.waitForSelector('.liste-amorcage', { timeout: 20000 });
 
     const lignes = await page.$$eval('.ligne-amorcage', (l) => l.map((x) => x.textContent));
-    // SPK-94 · §42.2 quater : SIX lignes, pas cinq. Les cinq éléments de la
-    // détection, plus le PANNEAU d'accueil — une action de plus, rendue
-    // seulement quand elle a eu lieu, comme la ligne `rootless` du §42.2 bis.
-    assert.equal(lignes.length, 6);
+    // SPK-94 · §42.2 quater : les éléments de la détection — six depuis
+    // SPK-216 (§42.15, `git`) —, plus le PANNEAU d'accueil : une action de plus,
+    // rendue seulement quand elle a eu lieu, comme la ligne `rootless` du §42.2 bis.
+    assert.equal(lignes.length, 7);
     assert.ok(lignes.some((l) => /panneau d’accueil|panneau d'accueil/.test(l)),
       'le bandeau de la distribution a été tu, et le compte rendu le dit');
     assert.ok(lignes.some((l) => /installé/.test(l)), 'ce qui manquait est posé');
@@ -4760,8 +4761,9 @@ test('SPK-98 · un Spark SANS Docker s’amorce, et sa fenêtre n’en montre nu
       await page.waitForSelector('.liste-amorcage', { timeout: 20000 });
 
       const lignes = await page.$$eval('.ligne-amorcage', (l) => l.map((x) => x.textContent));
-      assert.equal(lignes.length, 3,
-                   `attendu sshd, clés et panneau — reçu : ${lignes.join(' | ')}`);
+      // SPK-216 · §42.15 : Alpine reçoit `git` ; Docker, toujours pas.
+      assert.equal(lignes.length, 4,
+                   `attendu sshd, clés, git et panneau — reçu : ${lignes.join(' | ')}`);
       assert.ok(!lignes.some((l) => /dépôt Docker|moteur Docker|greffon Compose/.test(l)),
                 'une ligne décrit un manque qu’aucun geste ne comblera');
 

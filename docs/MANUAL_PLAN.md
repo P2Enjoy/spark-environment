@@ -79,9 +79,11 @@ Unités : SPK-20, SPK-05, SPK-06, SPK-32.
 
 Ajout d'une clé SSH, connexion par rebond, `docker compose up`. Le contrat
 d'ingress : `domaine → spark → port`, et pourquoi il ne faut pas piloter le proxy
-de la Forge depuis Compose.
+de la Forge depuis Compose. L'amorçage et ce qu'il pose selon l'image — `git`
+compris, posé partout où la distribution sait l'installer, et ce que voit un
+Spark amorcé avant (SPK-216).
 
-Unités : SPK-11, SPK-12.
+Unités : SPK-11, SPK-12, SPK-216.
 
 ## M7 · Exposer un domaine
 

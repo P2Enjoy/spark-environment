@@ -5,7 +5,9 @@
             §42.5 (exec_capture, et le code de sortie qui n'est pas une erreur),
             §42.6 (ce que la détection exécute), §42.7 (le contrat d'API),
             §42.8 (ce que le journal reçoit), §42.2 bis (reprise rootless) ·
-            §35 (un Spark protégé)
+            §35 (un Spark protégé) · docs/BACKLOG.md#SPK-216 · docs/DAT.md §42.15
+            (`git`, sixième élément, dans l'ordre et sur les familles qui le
+            reçoivent)
 
 Ce que ces preuves gardent, et c'est LE point de l'unité : la détection porte sur
 l'**origine** du paquet Docker, pas sur sa présence. Un `docker.io` de
@@ -255,6 +257,8 @@ def test_un_amorcage_sur_cellule_COMPLETE_ne_fait_rien_et_le_DIT(tmp_path):
                    depot_suite="trixie",
                    docker="Docker version 29.7.2", origine="docker-ce",
                    compose="Docker Compose version v2",
+                   # SPK-216 · §42.15 : une cellule complète a aussi `git`.
+                   git="git version 2.47.3",
                    # SPK-94 · §42.2 quater : une cellule que le produit a deja
                    # amorcee n'a plus le bandeau de sa distribution. Sans cette
                    # ligne, « complete » decrirait un etat que l'amorcage
@@ -294,6 +298,8 @@ def test_un_amorcage_qui_ne_change_RIEN_est_quand_meme_journalise(tmp_path):
                    depot_suite="trixie",
                    docker="Docker version 29.7.2", origine="docker-ce",
                    compose="Docker Compose version v2",
+                   # SPK-216 · §42.15 : une cellule complète a aussi `git`.
+                   git="git version 2.47.3",
                    # SPK-94 · §42.2 quater : une cellule que le produit a deja
                    # amorcee n'a plus le bandeau de sa distribution. Sans cette
                    # ligne, « complete » decrirait un etat que l'amorcage
@@ -702,7 +708,8 @@ def test_une_derivee_SANS_suite_amont_perd_Docker_et_GARDE_le_reste(tmp_path):
     assert bootstrap.servie(kali) is True
     assert bootstrap.identite(kali)["family"] == "apt"
     assert bootstrap.identite(kali)["capabilities"]["docker"] is False
-    assert bootstrap.elements_de(kali) == ("sshd", "cles")
+    # SPK-216 · §42.15 : `git` ne dépend pas de Docker, Kali le reçoit.
+    assert bootstrap.elements_de(kali) == ("sshd", "cles", "git")
     with pytest.raises(bootstrap.OSNonServi) as refus:
         bootstrap.cible_apt(kali)
     assert "kali-rolling" in str(refus.value), (
@@ -739,8 +746,8 @@ def test_une_cellule_ALPINE_est_SERVIE_mais_SANS_Docker(tmp_path):
     assert capacites["docker"] is False and capacites["compose"] is False
 
     # §42.12 : les éléments sont BORNÉS à la famille. Pas « docker: absent » —
-    # pas de ligne docker du tout.
-    assert bootstrap.elements_de(brut) == ("sshd", "cles")
+    # pas de ligne docker du tout. SPK-216 : `git`, lui, s'y pose.
+    assert bootstrap.elements_de(brut) == ("sshd", "cles", "git")
     with pytest.raises(bootstrap.OSNonServi) as refus:
         bootstrap.cible_apt(brut)
     assert "alpine" in str(refus.value), "le refus NOMME la distribution trouvée"
@@ -758,9 +765,11 @@ def test_le_releve_d_une_ALPINE_ne_porte_AUCUNE_ligne_Docker(tmp_path):
     system, et c'est ce qui ferait afficher à l'écran un sujet qui n'existe pas.
     """
     vus = bootstrap.juger({"os_id": "alpine", "os_suite": "", "os_like": "",
-                           "sshd": "active", "cles": "abc"},
+                           "sshd": "active", "cles": "abc",
+                           "git": "git version 2.49.1"},
                           cles_voulues="abc", cles_accordees=1)
-    assert [v["key"] for v in vus] == ["sshd", "cles"]
+    # SPK-216 · §42.15 : `git` est servi sur Alpine ; Docker ne l'est toujours pas.
+    assert [v["key"] for v in vus] == ["sshd", "cles", "git"]
     assert bootstrap.complet(vus) is True, (
         "une Alpine joignable est COMPLÈTE : c'est tout ce qu'on lui promet")
 
@@ -1168,7 +1177,7 @@ def test_une_ALPINE_amorcee_est_COMPLETE_et_le_registre_le_retient(tmp_path):
     # Ni dépôt, ni moteur, ni Compose. `motd` n'est pas un élément de la
     # détection : c'est l'action de plus du §42.2 quater, rendue parce qu'elle a
     # eu lieu.
-    assert [v["key"] for v in corps["items"]] == ["sshd", "cles", "motd"]
+    assert [v["key"] for v in corps["items"]] == ["sshd", "cles", "git", "motd"]
     assert corps["complete"] is True, "joignable, c'est tout ce qu'on lui promet"
 
     # §42.13 : le registre retient le fait, lisible sans relever à nouveau.
@@ -1219,8 +1228,10 @@ def test_une_cellule_DEBIAN_garde_exactement_ce_que_la_campagne_a_valide(tmp_pat
     nom = _creer(client, "debian-temoin")
     _accorder_cle(client, nom)
     corps = client.post(f"/v1/sparks/{nom}/bootstrap").json()
-    assert [v["key"] for v in corps["items"]][:5] == [
-        "sshd", "cles", "depot", "docker", "compose"]
+    # SPK-216 · §42.15 : `git` s'insère après les clés ; les cinq éléments
+    # validés par la campagne gardent leur ordre relatif.
+    assert [v["key"] for v in corps["items"]][:6] == [
+        "sshd", "cles", "git", "depot", "docker", "compose"]
     assert corps["docker_enabled"] is True
     assert corps["complete"] is True
 
@@ -1405,7 +1416,10 @@ def test_aucune_des_trois_ne_recoit_Docker():
     paquet de la distribution."""
     for cle in ("xbps", "emerge", "apt-rpm"):
         famille = familles.FAMILLES[cle]
-        assert famille.elements == familles.SANS_DOCKER
+        # SPK-216 · §42.15 : Void et ALT reçoivent `git` ; Gentoo, sans arbre
+        # Portage, ne reçoit que SSH.
+        assert famille.elements == (familles.SSH_SEUL if cle == "emerge"
+                                    else familles.SANS_DOCKER)
         assert famille.depot_docker == {}
         for element in ("depot", "docker", "compose"):
             assert element not in famille.elements

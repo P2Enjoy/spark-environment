@@ -3,6 +3,15 @@
 ## [Non publié]
 
 ### Ajouté
+- **SPK-216 — L'amorçage pose `git`.** Constat sur `app-lumissoly` (2026-12-19) : `git` y venait de l'image Ubuntu, et
+  l'amorçage ne le posait nulle part ; mesuré le même jour, aucune image de conteneur des familles servies ne le porte —
+  un Spark Debian 13 avait une identité pour cloner et rien pour cloner. `git` devient un élément du relevé, détecté par
+  `git --version` et posé s'il manque, depuis les paquets de la distribution ; il suit les clés et précède le dépôt
+  Docker, et figure au compte rendu ligne par ligne. Toutes les familles servies le reçoivent, sauf Gentoo (aucun arbre
+  Portage dans l'image) ; Void et ALT gagnent un gabarit de pose. La capacité `git` entre dans la table du catalogue.
+  Le briefing et le dossier de l'agent disent ce que l'amorçage garantit de `git`, sans recopier de version. Un Spark
+  déjà amorcé dont l'image n'a pas `git` cesse d'être « complet » jusqu'à ce qu'on rejoue l'amorçage, qui ne pose alors
+  que `git`. Manuel M6 et son illustration ; DAT §42.15 ; OP-72.
 - **SPK-214 — Un domaine tenu par quelqu'un d'autre : la route porte son ancre DNS, et l'écran ne montre plus les noms
   internes comme des routes.** Constat sur `app-lumissoly` : `app.lumissoly.com` (zone du client, `CNAME`) et sa cible
   `app.lumissoly.customers.lelabs.tech` étaient deux routes, la seconde ne servant aucun trafic mais ajoutant une

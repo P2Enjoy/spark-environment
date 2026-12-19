@@ -149,6 +149,29 @@ du parc joignaient hors 22, 80, 443 et ICMP (OP-63 : la coupure est acceptée, D
 
 ## 3. Opérations en attente
 
+### OP-72 · L'amorçage pose `git` : `sparkd` (SPK-216)
+
+```
+État          : EN ATTENTE — à jouer sur instruction du responsable. Indépendante des autres opérations.
+Quoi          : `git` devient un élément du relevé d'amorçage (DAT §42.15) : détecté par `git --version`, posé
+                s'il manque depuis les paquets de la distribution, sur toutes les familles servies sauf Gentoo ;
+                la capacité `git` dans le catalogue ; une ligne de définition dans le briefing et le dossier.
+Migration     : AUCUNE.
+À redéployer  : sparkd. La console n'a pas changé : elle rend les lignes que sparkd lui donne.
+Variables     : AUCUNE.
+Effet visible : un Spark déjà amorcé dont l'image n'a pas `git` montre une ligne « git — absent » au prochain
+                relevé, et son amorçage n'est plus dit complet. Rien n'est posé tant qu'on n'amorce pas.
+Vérification  : sur un Spark Debian 13 (l'image Incus ne porte pas `git`, à confirmer au relevé) :
+                « Relever l'état » → ligne git « absent » ; « Amorcer ce Spark » → ligne git « installé » avec sa
+                version, et seuls `git` (et les clés si le registre les réécrit) sont rejoués — aucune commande
+                Docker ; puis, dans la cellule : git --version. Sur un Spark Ubuntu 26.04 (`app-lumissoly`), la
+                ligne doit dire « en place » sans rien poser : l'image Incus d'Ubuntu porte `git`.
+Retour arrière: redéployer le sparkd précédent ; un `git` déjà posé reste dans la cellule, sans effet.
+Risques       : les gabarits ont été mesurés dans des images de CONTENEUR des distributions, pas dans des cellules
+                Incus ; une famille dont la pose échouerait sur la Forge rend « échoué » sur la ligne git, avec les
+                dernières lignes de l'erreur (DAT §42.9.7), sans toucher aux autres éléments déjà posés.
+```
+
 ### OP-70 · Un domaine tenu ailleurs : la route porte son ancre DNS — `sparkd` (migration 034) et la console (SPK-214)
 
 ```

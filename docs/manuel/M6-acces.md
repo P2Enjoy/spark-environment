@@ -157,10 +157,17 @@ dit pour chaque entrée**, dans la colonne *Ce que l'amorçage y pose* :
 
 | Ce que vous choisissez | Ce que le Spark reçoit |
 |---|---|
-| Debian, Ubuntu, Linux Mint | serveur SSH, vos clés, **Docker et Compose** |
-| Fedora, CentOS, AlmaLinux, Rocky | serveur SSH, vos clés, **Docker et Compose** |
-| Alpine, Arch, openSUSE, Kali, Devuan | serveur SSH et vos clés — **pas de Docker** |
+| Debian, Ubuntu, Linux Mint | serveur SSH, vos clés, `git`, **Docker et Compose** |
+| Fedora, CentOS, AlmaLinux, Rocky | serveur SSH, vos clés, `git`, **Docker et Compose** |
+| Alpine, Arch, openSUSE, Kali, Devuan, Void, ALT | serveur SSH, vos clés et `git` — **pas de Docker** |
+| Gentoo | serveur SSH et vos clés — ni `git` ni Docker |
 | Busybox, NixOS, Slackware, OpenWrt… | rien : la cellule tourne, à vous de l'équiper |
+
+**`git` fait partie de l'amorçage.** C'est l'outil qui clone vos dépôts avec
+l'identité du Spark (voir plus bas). Les images de distribution ne le portent
+généralement pas : l'amorçage le pose depuis les paquets de la distribution, s'il
+manque, et laisse en place celui qui est déjà là. Seule exception : Gentoo, dont
+l'image n'a pas d'arbre de paquets — vous l'y installerez vous-même.
 
 **Pourquoi certaines n'ont pas Docker.** Docker ne publie de dépôt officiel que
 pour une partie des distributions. Le paquet livré par la distribution
@@ -186,15 +193,24 @@ console ne s'y invite pas à chaque coup d'œil. Tant que vous ne l'avez pas
 demandé, l'écran dit qu'il ne sait pas — il n'affiche pas « tout va bien » par
 défaut.
 
-Cinq éléments, chacun avec son état :
+Six éléments, chacun avec son état :
 
 | Élément | Ce que c'est |
 |---|---|
 | serveur SSH | ce qui vous laissera entrer |
 | clés d'accès | celles que vous avez autorisées |
+| git | ce qui clone vos dépôts ; la ligne donne sa version |
 | dépôt Docker amont | d'où vient le moteur, et pour quelle distribution |
 | moteur Docker | ce qui fait tourner votre pile |
 | greffon Compose | `docker compose` |
+
+Sur une image sans Docker, les trois lignes Docker n'apparaissent pas ; sur
+Gentoo, la ligne *git* non plus. Une ligne qui n'apparaît pas est quelque chose
+que l'amorçage ne pose pas sur cette image, pas un manque à combler.
+
+**Un Spark amorcé avant que `git` n'en fasse partie** affiche une ligne *git*
+« absent » si son image ne le portait pas. Relancez l'amorçage : il ne pose que
+`git`, et ne touche ni au moteur Docker ni à votre pile.
 
 **Aucune clé accordée n'est jamais « en place ».** Un Spark sans clé autorisée
 est fermé à tout le monde : la ligne dit *absent*, et le dit en toutes lettres.

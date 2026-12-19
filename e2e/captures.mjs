@@ -449,6 +449,8 @@ async function demarrer({ sparks = SPARKS, lent = false, casse = false, tunnelRo
           ? { spark: DETAIL, path: 'incus_exec', changed: true, complete: true, items: [
               pose('sshd', 'serveur SSH', 'present', 'active', 'inchangé'),
               pose('cles', 'clés d’accès', 'present', 'conformes au registre', 'installé'),
+              // SPK-216 · §42.15 : le sixième élément.
+              pose('git', 'git', 'present', 'git version 2.47.3', 'installé'),
               pose('depot', 'dépôt Docker amont', 'present', 'sources.list.d/docker.list', 'installé'),
               pose('docker', 'moteur Docker', 'present', 'Docker version 29.7.2', 'installé'),
               pose('compose', 'greffon Compose', 'present', 'Docker Compose version v2.40.0', 'installé'),
@@ -456,6 +458,7 @@ async function demarrer({ sparks = SPARKS, lent = false, casse = false, tunnelRo
           : { spark: DETAIL, reachable: true, complete: false, items: [
               pose('sshd', 'serveur SSH', 'present', 'active'),
               pose('cles', 'clés d’accès', 'absent', 'aucun fichier authorized_keys'),
+              pose('git', 'git', 'absent', 'absent'),
               pose('depot', 'dépôt Docker amont', 'absent', 'absent'),
               pose('docker', 'moteur Docker', 'defect',
                    'Docker version 26.1.5 — paquet « docker.io » de la distribution. '

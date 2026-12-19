@@ -148,6 +148,8 @@ def test_une_presence_preexistante_ne_devient_pas_une_installation_par_sparkd(tm
         "docker": "Docker version 29.7.2",
         "docker_version": "5:29.7.2-1", "origine": "docker-ce",
         "compose": "Docker Compose version v2.40.0", "compose_version": "2.40.0-1",
+        # SPK-216 · docs/DAT.md §42.15 : une présence préexistante, `git` compris.
+        "git": "git version 2.47.3",
         "mode": "enracine",
         # SPK-94 · §42.2 quater : une cellule deja amorcee n'a plus le bandeau
         # de sa distribution, sinon l'amorcage aurait encore a le taire.

@@ -9,7 +9,8 @@
       docs/BACKLOG.md#SPK-60 · docs/DAT.md §44.3 (versions du relevé) ·
       docs/BACKLOG.md#SPK-85 · docs/DAT.md §44.9.2 (l'architecture, que seul le
       relevé peut lire) · docs/BACKLOG.md#SPK-213 · docs/DAT.md §17.7 (la ligne
-      `identite` du compte rendu, le sort `repris`)
+      `identite` du compte rendu, le sort `repris`) · docs/BACKLOG.md#SPK-216 ·
+      docs/DAT.md §42.15 (`git`, élément du relevé ; ses gabarits de pose)
 
 Le point qui décide de ce module : **détecter Docker présent ne suffit pas**. Un
 `docker.io` de distribution est présent *et* inutilisable — son profil AppArmor
@@ -32,7 +33,7 @@ from __future__ import annotations
 from typing import Any
 
 from . import familles
-from .familles import CLES, COMPOSE, DEPOT, DOCKER, SSHD  # noqa: F401
+from .familles import CLES, COMPOSE, DEPOT, DOCKER, GIT, SSHD  # noqa: F401
 
 #: Les trois états d'un élément (§42.7). Jamais deux : réduire à un booléen
 #: rendrait le `docker.io` de distribution inexprimable.
@@ -126,6 +127,8 @@ origine=$(dpkg-query -W -f='${Package}' docker-ce 2>/dev/null \
 [ -n "$origine" ] || origine=absent
 compose=$(docker compose version 2>/dev/null | head -1)
 [ -n "$compose" ] || compose=absent
+git=$(git --version 2>/dev/null | head -1)
+[ -n "$git" ] || git=absent
 compose_version=$(dpkg-query -W -f='${Version}' docker-compose-plugin 2>/dev/null \
                   || rpm -q --qf '%{VERSION}-%{RELEASE}' docker-compose-plugin 2>/dev/null)
 [ -n "$compose_version" ] || compose_version=absent
@@ -169,10 +172,10 @@ if [ -d /etc/update-motd.d ]; then
     if [ -f "$script" ] && [ -x "$script" ]; then motd_distro=present; break; fi
   done
 fi
-printf 'os_id=%s\nos_suite=%s\nos_suite_amont=%s\nos_like=%s\narch=%s\nsshd=%s\nopenssh_version=%s\ncles=%s\ncles_rootless=%s\ndepot_distro=%s\ndepot_suite=%s\ndocker=%s\ndocker_version=%s\norigine=%s\ncompose=%s\ncompose_version=%s\nmode=%s\nrootless_uid=%s\nrootless_gid=%s\nmotd_distro=%s\nconfinement_rootless=%s\n' \
+printf 'os_id=%s\nos_suite=%s\nos_suite_amont=%s\nos_like=%s\narch=%s\nsshd=%s\nopenssh_version=%s\ncles=%s\ncles_rootless=%s\ndepot_distro=%s\ndepot_suite=%s\ndocker=%s\ndocker_version=%s\norigine=%s\ncompose=%s\ncompose_version=%s\ngit=%s\nmode=%s\nrootless_uid=%s\nrootless_gid=%s\nmotd_distro=%s\nconfinement_rootless=%s\n' \
   "$os_id" "$os_suite" "$os_suite_amont" "$os_like" "$arch" \
   "$sshd" "$openssh_version" "$cles" "$cles_rootless" "$depot_distro" "$depot_suite" \
-  "$docker" "$docker_version" "$origine" "$compose" "$compose_version" "$mode" \
+  "$docker" "$docker_version" "$origine" "$compose" "$compose_version" "$git" "$mode" \
   "$rootless_uid" "$rootless_gid" "$motd_distro" "$confinement_rootless"
 """
 
@@ -234,6 +237,9 @@ LIBELLES = {
     "depot": "dépôt Docker amont",
     "docker": "moteur Docker",
     "compose": "greffon Compose",
+    # SPK-216 · §42.15 : un élément du relevé, comme les cinq autres. Le nom de
+    # l'outil, tel qu'on le tape.
+    "git": "git",
     # Ne figure pas dans le relevé ordinaire : cette ligne n'apparaît que dans
     # le compte rendu d'une reprise rootless interrompue (§42.2 bis).
     "rootless": "démon Docker rootless",
@@ -687,6 +693,15 @@ def juger(brut: dict[str, str], cles_voulues: str | None = None,
     vus.append({"key": "cles", "label": LIBELLES["cles"],
                 "state": etat_cles, "detail": detail_cles})
 
+    # SPK-216 · §42.15 : `git` répond, ou il manque. Pas de `defect` — n'importe
+    # quel `git` de la distribution sert. Une ligne MUETTE dans le relevé n'est
+    # pas « présent » (§14.6) : seule une réponse de `git --version` l'est.
+    if GIT in servis:
+        version_git = (brut.get("git") or "absent").strip() or "absent"
+        vus.append({"key": "git", "label": LIBELLES["git"],
+                    "state": ABSENT if version_git == "absent" else PRESENT,
+                    "detail": version_git})
+
     # SPK-98 · §42.12 : une famille sans Docker ne rend AUCUNE ligne Docker. Pas
     # « absent » — ce qui décrirait un manque qu'aucun geste ne comblera —, pas
     # de ligne du tout. Le §14.5 du design system veut qu'une absence soit nommée
@@ -883,6 +898,12 @@ PREPARER = {
                "pacman -Sy --noconfirm archlinux-keyring\n"),
     # `apk add` lit l'index publié à chaque appel.
     "apk": "",
+    # SPK-216 · §42.15 : les deux familles qui n'installaient RIEN (§42.11 ter)
+    # gagnent un gabarit, mesuré le 2026-12-19 pour `git`. `xbps-install -S`
+    # rafraîchit l'index lui-même ; l'`apt` d'ALT, comme celui de Debian, n'a
+    # pas d'index dans une image fraîche.
+    "xbps": "",
+    "apt-rpm": "apt-get update -qq\n",
 }
 
 INSTALLER = {
@@ -897,6 +918,10 @@ INSTALLER = {
     # chaque pose.
     "pacman": "pacman -S --noconfirm --needed %s\n",
     "apk": "apk add --no-cache %s\n",
+    # SPK-216 · §42.15. Le code non nul de `xbps-install` sur un paquet DÉJÀ là
+    # (§42.11 ter) ne se produit pas : un élément n'est posé que s'il manque.
+    "xbps": "xbps-install -Sy %s\n",
+    "apt-rpm": "apt-get install -y -qq %s\n",
 }
 
 
@@ -1315,6 +1340,13 @@ def script_pour(cle: str, brut: dict[str, str] | None = None,
     if cle == "compose":
         return _shell(_prelude(famille)
                       + poser(famille, "docker-compose-plugin"))
+    if cle == "git":
+        # SPK-216 · §42.15 : le paquet DE LA DISTRIBUTION, par le gabarit de la
+        # famille. Une famille qui ne le reçoit pas (Gentoo) n'a pas de geste :
+        # on n'invente pas une commande qu'aucune mesure n'a validée.
+        if GIT not in famille.elements:
+            return None
+        return _shell(_prelude(famille) + poser(famille, "git"))
     return None
 
 

@@ -1586,7 +1586,8 @@ class FakeIncus:
         # « échoué » là où la Forge réelle rend « installé ».
         installe = any(marqueur in script for marqueur in (
             "apt-get install", "dnf install", "apk add",
-            "zypper --non-interactive install", "pacman -Sy"))
+            "zypper --non-interactive install", "pacman -Sy", "pacman -S ",
+            "xbps-install"))
         if installe and ("openssh-server" in script or "openssh" in script):
             runtime["sshd"] = "active"
             runtime["openssh_version"] = "1:9.8p1-1"
@@ -1637,6 +1638,13 @@ class FakeIncus:
         if installe and "docker-compose-plugin" in script:
             runtime["compose"] = "Docker Compose version v2.40.0"
             runtime["compose_version"] = "2.40.0-1"
+        # SPK-216 · §42.15 : l'image du doublon ne porte pas `git`, comme aucune
+        # image de conteneur mesurée. La marque est la LIGNE de pose qui le nomme
+        # en dernier paquet — jamais le mot seul, que le relevé contient aussi.
+        if installe and re.search(r"^(?:apt-get install|dnf install|apk add|zypper "
+                                  r"--non-interactive install|pacman -S|xbps-install)"
+                                  r"[^\n]* git$", script, re.M):
+            runtime["git"] = "git version 2.47.3"
         self._persist()
 
         # L'identite n'est pas un element du releve du §42.6 : la recracher en
