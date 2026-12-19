@@ -11735,25 +11735,39 @@ je tente un rebuild il me dit interdit ».
   *Recréer* de l'onglet Docker. Le briefing le dit à l'agent. **Le parcours reste piégeant** : écrire la valeur, puis
   redémarrer le Spark, laisse l'exploitant devant un conteneur périmé que rien ne signale, et le geste *Recréer* est refusé
   sur un Spark protégé (`gestes-docker.js`, refus `protege`).
-- **À établir avant la spécification** :
-  - qui a redémarré la cellule à 02:32:42 : le geste *Redémarrer* du responsable, ou l'application d'une proposition
-    (`secrets.?`) qui redémarre d'elle-même ;
-  - lequel des refus le responsable a reçu en tentant un « rebuild » : `protege`, `HORS_COMPOSE`, un refus de Compose, ou
-    l'absence du geste (SPK-191).
-- **Ce que l'unité doit garantir** (ligne de décision par défaut, `CLAUDE.md` §1) : une valeur enregistrée dans la fenêtre
-  d'un Spark **arrive** aux conteneurs qui la lisent, ou l'écran **dit** lesquels la lisent encore à l'ancienne et offre le
-  geste qui la leur fait lire. Jamais un conteneur périmé en silence.
-- **Pistes, à trancher** :
-  - après l'enregistrement d'une variable ou d'un secret, ou l'acceptation d'une proposition, proposer « Recréer les
-    conteneurs concernés » dans le même flux, au lieu d'un renvoi vers l'onglet Docker ;
-  - dans l'onglet Docker, signaler un conteneur dont la création précède la dernière écriture de `/etc/spark/env` ou de
-    `/run/spark/secrets` (« environnement périmé ») ;
-  - sur un Spark protégé : si *Recréer* reste refusé, l'écriture d'une valeur qui ne peut pas prendre effet doit être refusée
-    au même titre, ou le refus doit nommer la levée **et** l'effet (« la valeur est enregistrée mais n'arrivera pas »).
-- Dépend de : SPK-132 (le geste *Recréer*), SPK-45 (les gestes de cycle de vie), SPK-191 (le bouton « Rebuild » demandé).
-- Spécification, DoD : à écrire au DAT (§37.7.5, §43.7) avant le code ; preuve rouge d'abord (une valeur changée puis un
-  redémarrage laisse le conteneur sur l'ancienne valeur, et l'écran ne le dit pas) ; API contre le vrai registre ; E2E souris
-  et clavier ; captures observées ; manuel M8 mis à jour.
+- **Non établi, et sans incidence sur la décision** : qui a redémarré la cellule à 02:32:42 (le geste *Redémarrer*, ou un
+  redémarrage hors du produit), et lequel des refus le responsable a reçu en tentant un « rebuild ». Le repère du DAT §43.7 bis
+  couvre les deux chemins : il ne dépend ni de la cause du redémarrage, ni du geste tenté.
+- **Ce que l'unité garantit** : une valeur enregistrée dans la fenêtre d'un Spark **arrive** aux conteneurs qui la lisent, ou
+  l'écran **dit** lesquels ne l'ont pas encore et offre le geste qui la leur fait lire. Jamais un conteneur périmé en silence.
+- **Décision du responsable, 2026-12-19** (demande : « make it recreate automatically after accepting or ask it recreate
+  automatically after accepting (which should have been the default from the start) or mark the docker tab for requiring
+  recreate and allows an easier way to do it […] either one or all in one button from the tab ») — contrat au **DAT §43.7 bis** :
+  - acceptation d'une proposition (`env.?`, `secrets.?`) et import d'un lot : case « Recréer ensuite les conteneurs qui lisent
+    ce fichier », **cochée par défaut**, qui nomme ces conteneurs ; recréer sans demander a été écarté (geste destructif) ;
+  - enregistrement d'une seule valeur : l'avis nomme les conteneurs concernés et offre *Recréer les N* ;
+  - onglet Docker : le repère « À recréer » (fichier lu, date du changement), *Recréer* sur la ligne, *Recréer les N* pour
+    l'onglet, une confirmation qui nomme chaque conteneur, puis les recréations une par une, chacune journalisée ;
+  - « lit ce fichier » = le `env_file:` du service le nomme, lu par `compose config --no-env-resolution` (mesuré : aucune
+    valeur rendue) ; « a changé » = l'empreinte HMAC du contenu déposé diffère de la précédente (`env_delivery`, migration
+    035) — un fichier volatil reposé à l'identique au démarrage ne marque rien ;
+  - Spark protégé : l'écriture d'une valeur y est déjà refusée (§43.7, gel) ; une valeur du catalogue poussée avec
+    `accept_protected` y marque les conteneurs, et les boutons refusent en nommant la levée (`423`, §37.7.3).
+- **Découpage** (persisté ici, `CLAUDE.md` §5) :
+  - **A** · `sparkd` : migration 035, l'empreinte au dépôt (`_apply_env`), `env_delivery` dans `GET /v1/sparks/{nom}` ;
+    unitaires, API contre le vrai registre (un dépôt identique ne change pas `changed_at`, un changement le change, un
+    dépôt raté ne le retient pas, le premier dépôt le laisse nul) ;
+  - **B** · hôte console : `env` par conteneur dans l'inventaire (création, lecture des définitions au plus une fois par
+    minute et par projet, les cinq états du §43.7 bis.3), la clé `config` du doublon ; la **preuve rouge d'abord** (une
+    valeur changée puis un redémarrage laisse le conteneur sur l'ancienne valeur, et l'inventaire ne le dit pas) ; la
+    mesure rejouée contre un vrai Docker (`scripts/mesures-spk211.mjs`) ;
+  - **C** · onglet Docker : repère, *Recréer* sur la ligne, *Recréer les N*, avancement par ligne, refus sur Spark protégé ;
+  - **D** · onglet Environnement : l'avis après une écriture, la case cochée par défaut à l'acceptation et à l'import ;
+  - **E** · le briefing et le dossier de l'agent (ce que l'acceptation fait par défaut, et qu'il ne doit pas compter dessus),
+    le manuel M8, `docs/DESIGN_SYSTEM_APP.md`, le seed, OP de déploiement ; E2E souris et clavier, captures observées.
+- **Ce qui reste hors de l'unité** : reconstruire une image (SPK-191, toujours ouverte pour ce sens de « rebuild »).
+- Dépend de : SPK-132 (le geste *Recréer*), SPK-45 (les gestes de cycle de vie), SPK-105 et SPK-114 (l'acceptation), SPK-97 (l'import d'un lot),
+  SPK-58 et SPK-133 (le dépôt et le veilleur).
 
 ### [~] SPK-212 · La clé d'hôte d'un Spark est retenue sous son identifiant, pas sous son adresse
 

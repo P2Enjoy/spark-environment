@@ -828,6 +828,42 @@ suppression.
 Retour arrière : le `@down` supprime les deux tables. Seul le rangement est
 perdu ; aucun Spark n'en dépend.
 
+## 10 nonies. `env_delivery` : quand le contenu déposé a changé (SPK-211)
+
+Migration `035_env_delivery.sql`. Contrat : `docs/DAT.md` §43.7 bis.2.
+
+| Colonne | Type | Contrainte |
+|---|---|---|
+| `spark_id` | TEXT | `REFERENCES spark(id) ON DELETE CASCADE` |
+| `path` | TEXT | `NOT NULL`, `CHECK (path IN ('/etc/spark/env', '/run/spark/secrets'))` |
+| `fingerprint` | TEXT | `NOT NULL` : HMAC-SHA-256 du contenu rendu, clé de la Forge (§43.9.3) |
+| `changed_at` | TEXT | ISO 8601 UTC, **nul** tant qu'aucun changement n'a été constaté |
+| `recorded_at` | TEXT | `NOT NULL`, ISO 8601 UTC du dernier dépôt réussi |
+| | | clé primaire `(spark_id, path)` |
+
+**Une ligne par Spark et par fichier**, réécrite à chaque dépôt réussi :
+`fingerprint` et `recorded_at` toujours, `changed_at` seulement quand
+l'empreinte diffère de la précédente. Le fichier de confort (§43.1) n'y figure
+pas : aucun conteneur ne le lit par `env_file:`.
+
+**`changed_at` nul n'est pas « jamais changé »** : c'est « pas de changement
+constaté depuis que le registre retient l'empreinte ». La première ligne d'un
+Spark — à sa création, ou au premier dépôt après la migration — naît donc nulle,
+pour qu'une mise à jour du produit ne marque pas tous les conteneurs d'une Forge
+« À recréer » sur une ignorance (§43.7 bis.2).
+
+**L'empreinte ne quitte pas `sparkd`.** Elle est calculée avec la clé de la Forge
+— un hachage nu d'un fichier de secrets court se retrouverait par force brute —
+et l'API ne rend que `changed_at`.
+
+**La migration ne crée aucune ligne** : le premier dépôt les crée, et le veilleur
+des démarrages (§43.5.3) dépose dans chaque cellule en marche au démarrage de
+`sparkd`.
+
+Retour arrière : le `@down` supprime la table. Seul le repère « À recréer » est
+perdu ; aucun fichier déposé ni aucune valeur n'en dépend. Remontée, la table
+renaît vide, donc sans repère jusqu'au changement suivant.
+
 ## 11. Retour arrière
 
 Chaque migration fournit son `down`. Lorsqu'un retour arrière est impossible sans

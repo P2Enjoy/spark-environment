@@ -7297,9 +7297,12 @@ avec le nom du conteneur, comme les quatre autres gestes (§37.7.4).
 
 **Ce que ce geste ne fait pas** : il ne construit pas, ne tire pas, n'arrête pas
 la pile (`down`), n'édite pas le fichier de composition, et ne recrée jamais
-plus d'un service à la fois. Il ne devine pas non plus quels conteneurs lisent
-une variable qu'on vient de poser : c'est à l'exploitant de savoir lesquels la
-consomment — l'onglet *Environnement* le lui rappelle.
+plus d'un service par commande. **Révisé le 2026-12-19 (SPK-211)** : ce
+paragraphe disait aussi que le geste « ne devine pas quels conteneurs lisent une
+variable qu'on vient de poser ». Le §43.7 bis l'établit désormais — sans deviner :
+il lit le `env_file:` de chaque service — et en tire le repère « À recréer » ;
+*Recréer les N* enchaîne ce même geste, un service après l'autre, chacun
+journalisé comme ici.
 
 **Éprouvé contre un vrai Docker** par `node scripts/mesures-spk132.mjs`, qui
 exécute les commandes que le code compose — l'inspection, *Redémarrer*,
@@ -10845,8 +10848,10 @@ lectures sur 90 en échec, mesuré le 2026-09-23).
 **Ce que la décision ne fait pas.** Pendant au plus quinze secondes après un
 démarrage hors du produit, le fichier manque : une pile qui se **recrée**
 exactement à cet instant échoue encore, et se recréera au passage suivant. Le
-produit n'écrit toujours rien dans une cellule arrêtée, et ne recrée jamais la
-pile à la place du locataire (§43.7).
+produit n'écrit toujours rien dans une cellule arrêtée, et ne recrée jamais un
+conteneur sans un geste du propriétaire (§43.7 bis). Reposer à l'identique le
+fichier volatil après un démarrage n'est **pas** un changement : il ne marque
+aucun conteneur « À recréer » (§43.7 bis, la règle de l'empreinte).
 
 **La preuve** : le banc de redémarrage de SPK-129, un secret posé par l'API, et
 le fichier relu après *Redémarrer*, après un `reboot` tapé dans la cellule, et
@@ -10926,14 +10931,18 @@ de dire son envoi de courriel « non configuré » après que ses variables eure
 été posées.
 
 Ce qui fait relire les fichiers : **recréer le conteneur**. Le locataire le fait
-par `docker compose up -d`, qui recrée ce qui a changé ; l'exploitant, depuis
-l'onglet Docker, par le geste *Recréer* (§37.7.5). L'écran d'environnement le
-dit au moment de l'écriture, en nommant ce geste, plutôt que de laisser croire à
-un effet qui n'aura pas lieu.
+par `docker compose up -d`, qui recrée ce qui a changé ; l'exploitant, depuis la
+console, par le geste *Recréer* (§37.7.5), que le §43.7 bis met à portée du
+geste d'écriture lui-même.
 
-Le produit ne recrée pas la pile à la place du locataire, ni d'office après une
-écriture : il ne sait pas quels conteneurs consomment quelle variable, et le §1
-exclut le déploiement applicatif de son périmètre.
+**Révisé le 2026-12-19 (SPK-211).** Ce paragraphe disait que le produit ne
+recrée rien après une écriture « parce qu'il ne sait pas quels conteneurs
+consomment quelle variable ». Il le sait désormais au niveau qui compte — quel
+service **lit quel fichier**, et quand ce fichier a changé — et le §43.7 bis en
+tire trois gestes. Ce qui reste vrai : le produit ne recrée **rien sans un geste
+du propriétaire** (une case cochée, un bouton), ne touche qu'aux conteneurs qui
+lisent le fichier changé, ne construit ni ne tire aucune image, et n'arrête
+jamais la pile (§1, §37.8).
 
 Interactions, toutes déjà décidées ailleurs :
 
@@ -10943,6 +10952,173 @@ Interactions, toutes déjà décidées ailleurs :
   est réappliqué derrière, comme pour les clés ;
 - **amorçage** (§42) : c'est lui qui crée `/etc/spark` et pose le fichier vide, de
   sorte qu'un `env_file:` ne casse pas la pile avant la première écriture.
+
+### 43.7 bis Le conteneur « À recréer », et le geste dans le même flux (SPK-211)
+
+**Demandé par le responsable le 2026-12-19**, après le constat de SPK-211 (le
+Spark `devis`, 2026-12-10 : un secret changé, la cellule redémarrée, le même
+conteneur relancé avec l'ancienne valeur, quarante minutes de `401` que rien ne
+signalait). Demande, verbatim : « make it recreate automatically after
+accepting or ask it recreate automatically after accepting (which should have
+been the default from the start) or mark the docker tab for requiring recreate
+and allows an easier way to do it because now I have to enter manually the
+dockers one by one… either one or all in one button from the tab ».
+
+**Décisions du responsable, le 2026-12-19** : à l'acceptation d'une proposition
+et à l'import d'un lot, une case « Recréer ensuite les conteneurs qui lisent ce
+fichier », **cochée par défaut** et qui nomme ces conteneurs ; après
+l'enregistrement d'une seule valeur, un avis qui nomme les conteneurs concernés
+et offre *Recréer les N* ; dans l'onglet Docker, le repère « À recréer » sur
+chaque conteneur concerné, un bouton *Recréer* **sur sa ligne**, et *Recréer
+les N* pour tout l'onglet. Le recréer sans rien demander a été écarté : le geste
+est destructif (§37.7.5), et l'on doit voir les noms avant de le laisser partir.
+
+#### 43.7 bis.1 Ce que « lit ce fichier » veut dire, mesuré
+
+Un service **lit** `/etc/spark/env` (ou `/run/spark/secrets`) quand le
+`env_file:` de sa définition **nomme ce chemin**. Le produit ne le devine pas, il
+le lit :
+
+    docker compose -p <projet> --project-directory <répertoire> -f <fichier>…
+                   [--env-file <fichier>] config --no-env-resolution --format json
+
+— les mêmes étiquettes que *Recréer* (§37.7.5), donc le même projet, lu depuis le
+même répertoire. **Mesuré le 2026-12-19** (Docker 29.10.2, Compose v5.8.1) : avec
+`--no-env-resolution`, chaque service rend `env_file` comme une liste de
+`{path, required}`, chemins absolus, et **aucune valeur** ; sans l'option,
+Compose lit les fichiers et rend leurs valeurs en clair dans `environment`. La
+console n'emploie **que** la première forme : un secret ne traverse jamais le
+tunnel pour décider d'un repère. La même mesure est à rejouer sur le Compose
+d'une Forge avant que l'unité passe `[x]` ; un Compose qui refuse l'option rend
+l'état **indéterminé** (§43.7 bis.3), jamais « à jour ».
+
+Le produit ne sait **pas** quelle variable un service emploie : tout changement
+d'un fichier marque tous les services qui le lisent. C'est le grain juste — un
+fichier est ce que Compose relit, en entier, à la recréation.
+
+#### 43.7 bis.2 Ce que « le fichier a changé » veut dire : l'empreinte du contenu
+
+À chaque dépôt réussi (§43.2), `sparkd` calcule, pour chacun des deux fichiers,
+l'**empreinte HMAC** de son contenu rendu, avec la clé de la Forge (§43.9.3 :
+jamais un hachage nu, et jamais la valeur), et la compare à la dernière qu'il a
+retenue pour ce Spark :
+
+- **identique** : rien ne change. C'est le cas d'un fichier volatil reposé au
+  démarrage (§43.5.3), d'une restauration réappliquée, d'un geste qui écrit la
+  même valeur : aucun conteneur n'a rien à relire, et aucun n'est marqué ;
+- **différente** : l'instant du changement devient `changed_at` — l'instant
+  relevé **avant** le dépôt, retenu **après** son succès. Un conteneur recréé
+  après le dépôt a donc toujours une création postérieure, et un dépôt raté ne
+  marque rien ;
+- **aucune empreinte retenue** (premier dépôt d'un Spark, ou premier dépôt après
+  la mise à jour qui livre cette unité) : l'empreinte est retenue, `changed_at`
+  reste **nul**. Le produit ne sait pas ce qui a précédé, et un repère posé sur
+  une ignorance enverrait recréer toute une Forge le jour de la mise à jour.
+  **Conséquence assumée** : un conteneur déjà périmé au moment de la mise à jour
+  n'est pas signalé ; il le sera au premier changement suivant.
+
+Le registre retient l'empreinte et l'instant, **par Spark et par fichier** — la
+table `env_delivery` (`docs/SCHEMA.md` §10 nonies, migration 035). La
+description d'un Spark (`GET /v1/sparks/{nom}`) rend `env_delivery`, deux
+entrées `variables` et `secrets`, chacune `{path, changed_at}` ; **l'empreinte
+n'est pas rendue** : elle ne sert qu'à `sparkd`.
+
+#### 43.7 bis.3 Le repère « À recréer »
+
+Un conteneur est **à recréer** quand les trois conditions tiennent :
+
+1. il a été créé par Compose (les étiquettes du §37.7.5) — sans définition, il
+   n'y a ni relecture possible ni geste à offrir ;
+2. sa définition lit au moins un des deux fichiers (§43.7 bis.1) ;
+3. sa création (`.Created` de `docker inspect`, horloge de la Forge) précède le
+   `changed_at` d'un fichier qu'il lit. Les deux instants viennent de la même
+   horloge : les cellules partagent le noyau de la Forge, où tourne `sparkd`.
+
+L'inventaire de l'onglet Docker rend, pour chaque conteneur, un champ `env` :
+
+| `env.state` | Quand | Ce que l'écran dit |
+|---|---|---|
+| `a_recreer` | les trois conditions tiennent | le repère, le fichier, la date du changement |
+| `a_jour` | il lit un fichier, créé après son dernier changement | rien — l'état ordinaire ne fait pas de bruit |
+| `sans_lecture` | Compose, mais aucun des deux fichiers dans son `env_file:` | rien |
+| `hors_compose` | pas d'étiquettes Compose | rien |
+| `indetermine` | `config` a échoué, ou l'instant manque | « environnement non vérifié », et la raison en une ligne |
+
+`env.files` nomme le ou les fichiers lus en retard, `env.changed_at` le plus
+récent de leurs changements. Les définitions sont relues **au plus une fois par
+minute et par projet** : l'onglet se rafraîchit toutes les cinq secondes (§37.6),
+et relire chaque définition à chaque passage coûterait une commande Compose par
+projet et par passage pour une information qui ne change qu'avec un fichier de
+composition. Un conteneur recréé change d'identifiant, donc de création : son
+repère tombe au relevé suivant, sans attendre la minute.
+
+#### 43.7 bis.4 Les gestes
+
+**Dans l'onglet Docker.**
+
+- le repère « À recréer » sur la ligne du conteneur, avec le fichier lu et la
+  date du changement (« lit /run/spark/secrets, changé le 19/12 à 10:04, après
+  sa création ») ;
+- un bouton *Recréer* **sur la ligne** de chaque conteneur à recréer : la même
+  confirmation et le même geste que celui de l'inspection (§37.7.5), sans avoir à
+  ouvrir le conteneur ;
+- au-dessus de la liste, quand au moins un conteneur est à recréer : « N
+  conteneur(s) n'ont pas encore l'environnement actuel », et *Recréer les N*. La
+  confirmation, rouge, **nomme chaque conteneur** et son fichier de composition,
+  et dit la perte une fois pour toutes. Au clic confirmé, les recréations partent
+  **une par une**, chacune par `POST /api/spark/container/action` — donc chacune
+  contrôlée, refusable et journalisée (`spark.container_recreate`) comme si on
+  l'avait demandée seule. L'avancement s'affiche par ligne (en attente, en cours,
+  fait, refusé avec ce que Compose a dit) ; un refus n'arrête pas les suivantes,
+  car les services sont indépendants (`--no-deps`). L'inventaire est relu à la
+  fin.
+
+**Dans l'onglet Environnement**, après l'enregistrement d'**une** valeur — poser,
+retirer, cocher ou décocher une entrée du catalogue : l'avis de succès nomme les
+conteneurs qui lisent le fichier écrit et sont désormais à recréer, et offre
+*Recréer les N*, qui ouvre la même confirmation. Rien ne part tout seul : on
+enregistre souvent plusieurs valeurs d'affilée, et recréer à chacune relancerait
+la pile autant de fois. Aucun conteneur concerné : l'avis le dit (« aucun
+conteneur de ce Spark ne lit ce fichier »). Inventaire illisible ou Spark
+arrêté : l'avis le dit, et renvoie à l'onglet Docker.
+
+**À l'acceptation d'une proposition** (`env.?`, `secrets.?`, §55) **et à
+l'import d'un lot** (§43.10) : sous le bouton qui écrit, la case « Recréer
+ensuite les conteneurs qui lisent <fichier> », **cochée par défaut**, suivie des
+noms de ces conteneurs, relus à l'ouverture de la relecture. Le bouton dit ce
+qu'il fera (« Ajouter les 3 retenue(s) et recréer »). Après l'écriture réussie,
+l'inventaire est relu et **les conteneurs alors à recréer** — ceux que la
+relecture a nommés, et eux seuls — le sont, par le même enchaînement que *Recréer
+les N*. Décochée, rien n'est recréé, et le compte rendu le dit en nommant le
+repère de l'onglet Docker. Aucun conteneur ne lit le fichier, ou l'inventaire est
+illisible : la case **n'est pas rendue**, une ligne dit pourquoi, et rien n'est
+recréé — une case cochée qui ne ferait rien mentirait.
+
+**Sur un Spark protégé**, les boutons restent visibles et refusent (§9.9 du
+design system), avec la levée nommée : « Levez la protection sur l'onglet
+Infos ». Le refus réel est celui du §37.7.3 (`423`), côté hôte console. Le
+repère, lui, reste affiché : la protection n'empêche pas de savoir.
+
+#### 43.7 bis.5 Ce que l'unité ne fait pas
+
+- elle ne recrée **rien sans un geste** — une case laissée cochée, un bouton
+  confirmé ; il n'existe pas de recréation d'office, ni d'option pour l'activer ;
+- elle ne compare **aucune valeur** : ni celles du conteneur, ni celles des
+  fichiers. Le repère dit « créé avant le changement d'un fichier qu'il lit »,
+  pas « porte une valeur fausse » — un service qui surcharge la variable par
+  `environment:` est marqué quand même, et le recréer est sans danger pour sa
+  valeur ;
+- elle ne couvre pas la **substitution** `${VAR}` dans le fichier de
+  composition, nourrie par le fichier de confort (§43.1) : seul `env_file:` est
+  un contrat, et le repère ne parle que de lui ;
+- elle ne recrée pas un conteneur hors Compose, ni un conteneur ponctuel ;
+- elle ne reconstruit aucune image : une valeur consommée à la construction
+  reste hors périmètre (§37.7.5, conclusion 1 ; SPK-191).
+
+Aucune variable d'environnement. Le doublon `SPARK_DOCKER_COMMAND` (§37.4.2 bis)
+gagne une clé de table, `config`, pour la lecture des définitions, que
+`doublonPour` distingue de la recréation (`compose … up`). Une migration (035),
+donc une opération de déploiement (`docs/PROD_MIGRATIONS.md`).
 
 ### 43.8 Ce que ce n'est pas
 

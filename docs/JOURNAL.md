@@ -16967,3 +16967,25 @@ politique et ses bornes sont au §74. *Analyse* : le §44.12 avait décrit une p
 API, l'instantané manuel, la restauration —, avec ou sans SLA. *Décision* : (2), contrat au DAT §44.12 bis. *Conséquences* :
 deux clés de modèle (`whole_cell`, `limits`), et un test qui tient « un seul disque » contre `translate`, pour que la
 phrase « en un seul instant » ne survive pas à un second disque.
+
+**SPK-211 : recréer les conteneurs qui lisent une valeur changée, sans les chercher un par un (2026-12-19).** *Problème* :
+le responsable demande si les conteneurs d'un Spark prennent les variables et secrets qu'il déclare ou accepte ; ils ne le
+font qu'à leur **création** (§37.7.5), et le seul remède offert était *Recréer*, conteneur par conteneur, depuis
+l'inspection de chacun. Demande : « make it recreate automatically after accepting or ask it recreate automatically after
+accepting (which should have been the default from the start) or mark the docker tab for requiring recreate and allows an
+easier way to do it […] either one or all in one button from the tab ». *Observations* (code relu, mesure locale) :
+`_apply_env` réécrit les deux fichiers en entier à chaque dépôt, y compris à l'identique après un démarrage (§43.5.3) —
+une date de fichier ne dit donc rien d'un changement ; l'inventaire de l'onglet Docker ne relève ni la création des
+conteneurs ni leur définition ; `docker compose config --no-env-resolution --format json` (Docker 29.10.2, Compose v5.8.1)
+rend le `env_file:` de chaque service en chemins absolus et **sans aucune valeur**, alors que la forme sans l'option rend
+les valeurs en clair. *Solutions envisagées* : (1) recréer d'office après chaque écriture — écartée, le geste supprime le
+conteneur et l'on doit voir les noms avant ; (2) comparer les valeurs du conteneur à celles des fichiers — écartée, elle
+ferait traverser les secrets et marquerait à tort un service qui surcharge la variable ; (3) **comparer la création du
+conteneur à l'instant où le contenu déposé a réellement changé**, par une empreinte HMAC retenue au registre, pour les
+seuls services dont le `env_file:` nomme le fichier. *Décision* (responsable, deux questions) : (3), avec à l'acceptation
+et à l'import une case **cochée par défaut** qui nomme les conteneurs ; après une seule écriture, un avis et *Recréer les
+N* ; dans l'onglet Docker le repère « À recréer », *Recréer* sur la ligne et *Recréer les N*. Contrat : DAT §43.7 bis,
+SCHEMA §10 nonies. *Conséquences* : migration 035 et une OP de déploiement ; la clé `config` du doublon
+`SPARK_DOCKER_COMMAND`, aucune variable nouvelle ; un conteneur déjà périmé au jour de la mise à jour n'est pas signalé
+(l'empreinte naît sans instant, pour ne pas marquer toute une Forge sur une ignorance) ; les §37.7.5, §43.5.3 et §43.7,
+qui disaient que le produit ne sait pas quels conteneurs lisent une variable, sont révisés. Découpage A à E au backlog.
