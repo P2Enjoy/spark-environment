@@ -466,7 +466,13 @@ Il dit aussi **ce qui surveille la cellule** : la section « Surveillance de ce 
 santé posées (voir [M14](M14-sante.md)) — nom, type, cible, cadence, seuil — et ce qu'une sonde a le droit de faire
 (un script tourne dans la cellule, 60 secondes au plus, seul son code de sortie compte ; deux relevés au moins 5 minutes
 l'un de l'autre). La section « Instantanés » dit la politique du SLA (voir [M9](M9-instantanes.md)) : cadence, rétention,
-et que les instantanés `SLA_…` sont pris et supprimés par la Forge et consomment le quota disque. **Ni l'un ni l'autre ne
+et que les instantanés `SLA_…` sont pris et supprimés par la Forge et consomment le quota disque. Elle dit aussi, **qu'un SLA
+soit posé ou non**, ce que l'agent doit savoir pour ne pas deviner : qu'un instantané capture toute la cellule en un seul
+instant (un Spark n'a qu'un disque), sans cohérence applicative — une base revient comme après un arrêt brutal, d'où le
+conseil d'un dump —, qu'**un SLA peut être programmé** et ce qu'il règle, que c'est **vous** qui le programmez (onglet
+Instantanés, ou l'API de la Forge), que la cellule ne peut que vous le demander, qu'un instantané manuel se prend à tout
+moment, et ce que fait une restauration. Sans SLA, la section commence par « Aucun SLA : rien ne prend d'instantané
+automatique de ce Spark. » **Ni l'un ni l'autre ne
 donnent d'état** — il périmerait avant d'être lu : `cat /etc/spark/health` donne celui des sondes. Rien du canal
 d'alerte n'y figure : c'est un réglage de la Forge. Ces deux sections sont réécrites après chaque geste de sonde ou de SLA.
 

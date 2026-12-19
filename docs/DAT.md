@@ -12531,7 +12531,7 @@ soit en place ou non.
    configuration — **en un seul instant**, parce qu'un Spark n'a qu'un disque, sa racine (`translate.py` ne pose qu'un
    périphérique `disk`, `root`). La prise ne l'arrête pas (§19.2) et n'est **pas un point de cohérence applicatif** : une base
    en cours d'écriture revient comme après un arrêt brutal ; la mémoire n'est pas capturée (§19.3). Une base qui doit
-   revenir intacte a besoin de sa propre sauvegarde (un dump) ;
+   revenir intacte exige sa propre sauvegarde (un dump) ;
 3. **ce qu'est un SLA** : un par Spark au plus ; une fréquence crontab à cinq champs lue en **UTC**, deux prises jamais à
    moins de 15 minutes, aucun alias (`@daily`…) ; une rétention par âge (jours) et/ou par nombre, **l'une des deux au
    moins** ; la rétention ne supprime que les instantanés pris par le SLA, **jamais le plus récent, jamais un manuel** ;
@@ -12539,7 +12539,7 @@ soit en place ou non.
 4. **qui le règle** : la personne, à la console (onglet Instantanés du Spark, section « SLA des instantanés ») ou par l'API
    de la Forge — `POST /v1/sparks/<nom>/sla/preview` dit **sans rien écrire** ce qu'une politique supprimerait, puis `PUT
    /v1/sparks/<nom>/sla` ; refusé sur un Spark protégé (§74.7, §74.8). **La cellule n'a pas de fichier pour le proposer** (il
-   n'y a pas de paire `sla.?`, §55.3) : si le déploiement en a besoin, l'agent le dit à la personne, avec la cadence et la
+   n'y a pas de paire `sla.?`, §55.3) : si le déploiement l'exige, l'agent le dit à la personne, avec la cadence et la
    rétention qu'il suggère ;
 5. **l'instantané manuel** : il se prend à tout moment (console, ou `POST /v1/sparks/<nom>/snapshots`), par exemple avant un
    changement risqué ; le SLA ne le supprime jamais ;

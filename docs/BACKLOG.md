@@ -11879,7 +11879,7 @@ internes qui ne servent qu'à recevoir le `CNAME`. Décision : « go ahead, one 
 - DoD : celle du `CLAUDE.md` §17, avec les preuves du DAT §82.14. Reste `[~]` tant que le déploiement et la conversion de
   Lumissoly n'ont pas été faits et vérifiés sur la Forge réelle.
 
-### [ ] SPK-215 · Le briefing dit qu'un SLA peut être programmé, et ce qu'un instantané capture
+### [~] SPK-215 · Le briefing dit qu'un SLA peut être programmé, et ce qu'un instantané capture
 
 **Demandé le 2026-12-19** par le responsable, devant la réponse d'un agent qui lisait le dossier d'un Spark sans SLA (« rien
 dans le dépôt ne décrit les instantanés du Spark… vérifiez la fréquence, la conservation, l'emplacement, l'atomicité par
@@ -11899,3 +11899,11 @@ volume ») : « un agent qui regarde ne sait même pas que les Sparks peuvent ê
 - DoD : celle du `CLAUDE.md` §17, avec les preuves du DAT §44.12 bis (rouges avant ; modèle, rendu des deux présentations,
   garde « un seul disque », API contre le vrai registre ; E2E depuis l'accueil ; capture du dossier observée). Reste `[~]`
   tant que le briefing d'une cellule réelle n'a pas été relu après déploiement.
+
+**État (2026-12-19) : implémenté et vérifié en local, `[~]`.** `tests/test_briefing_instantanes.py` : 16 preuves, **9 rouges sur le
+code d'avant** (le modèle sans `whole_cell` ni `limits` ; les deux présentations, avec et sans SLA, ne disaient aucune des définitions ;
+le dossier rendu par l'API et le briefing poussé dans la cellule non plus) ; la garde « un seul disque » contre `translate`. Les 514
+tests `sparkd` qui touchent le briefing sont verts. E2E « le dossier d'un Spark sans SLA dit qu'un SLA peut être programmé… » vert :
+depuis l'accueil, `api-plafonnee`, dossier déplié ; SLA programmé au clavier ; dossier relu (politique en clair, définitions
+toujours là) ; SLA retiré par l'écran. Captures `spk215-dossier-sans-sla`, `-avec-sla`, `-avec-sla-mobile` observées. Console 2245
+verts. **Reste** : relire `/etc/spark/BRIEFING.md` dans une cellule réelle après déploiement de `sparkd` (OP-69).

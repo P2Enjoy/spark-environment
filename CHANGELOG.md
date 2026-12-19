@@ -3,6 +3,14 @@
 ## [Non publié]
 
 ### Corrigé
+- **SPK-215 — Un agent ne savait pas qu'un Spark peut prendre des instantanés automatiques.** Sans SLA, la section « Instantanés » du
+  briefing et du dossier se réduisait à « Aucun SLA : ce Spark n'est pas sauvegardé automatiquement », et un agent raisonnait sur
+  d'autres systèmes (fréquence, conservation, emplacement, atomicité par volume). Elle dit désormais, **avec ou sans SLA** : qu'une prise
+  capture toute la cellule en un seul instant (un Spark n'a qu'un disque), sans cohérence applicative ni mémoire ; qu'un SLA peut être
+  programmé, ses bornes (crontab UTC, 15 minutes au moins, rétention par âge et/ou nombre, jamais le plus récent ni un manuel) ; que la
+  personne le règle (console ou `PUT /v1/sparks/<nom>/sla`, aperçu d'abord) et que la cellule ne peut que le demander ; l'instantané
+  manuel ; la restauration et `accept_losing_newer`. `briefing.json` gagne `snapshots.whole_cell` et `snapshots.limits`. Une preuve tient
+  « un seul disque » contre la traduction d'un manifeste. Aucune migration, aucune variable. DAT §44.12 bis ; manuel M6 ; runbook agent H.
 - **SPK-213 — Sur un Spark neuf, l'identité SSH créée avant l'amorçage rootless restait sous `/root`.** Le compte `spark-docker`, qui
   fait tourner la pile et clone, ne pouvait pas s'en servir, et la console disait « Aucune identité » alors que la clé était déjà la clé de
   déploiement du dépôt. Avant le premier amorçage, le mode n'est pas connu et la clé naît sous `/root` ; désormais **chaque amorçage

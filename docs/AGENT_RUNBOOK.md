@@ -581,10 +581,16 @@ ouverte.
 
 ## H. Surveiller un Spark et ses instantanés
 
-<!-- @spec docs/BACKLOG.md#SPK-187 · docs/DAT.md §44.12, §74, §75 -->
+<!-- @spec docs/BACKLOG.md#SPK-187 · docs/DAT.md §44.12, §74, §75 · docs/BACKLOG.md#SPK-215 · docs/DAT.md §44.12 bis -->
 
 Ce que la **cellule** en lit est dit dans son briefing (`/etc/spark/BRIEFING.md`, « Surveillance de ce Spark » et
 « Instantanés »). Ce paragraphe dit comment **opérer** ces fonctions depuis le poste, par le tunnel (§B).
+
+La section « Instantanés » dit à la cellule, **avec ou sans SLA** (`docs/DAT.md` §44.12 bis) : qu'une prise capture toute la
+cellule en un seul instant (un seul disque, sans cohérence applicative), qu'un SLA peut être programmé, ses bornes, et que la
+cellule **n'a pas de fichier pour le proposer** — elle le demande à la personne. Quand cette demande vous parvient par la
+personne, c'est le geste ci-dessous, **aperçu d'abord**. `briefing.json` porte `snapshots.whole_cell` et
+`snapshots.limits` (`min_gap_minutes`, `timezone`).
 
 **Les sondes de santé** (`docs/DAT.md` §75) — HTTPS sur une route TLS du Spark, ou un script exécuté dans la cellule :
 

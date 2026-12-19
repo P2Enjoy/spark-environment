@@ -2,6 +2,9 @@
 
 @spec docs/BACKLOG.md#SPK-194 · docs/DAT.md §78.7, §78.10 (la section « Sortie » nomme
       `/etc/spark/firewall` et sa proposition ; le canal `.?` porte la grammaire des sorties)
+@spec docs/BACKLOG.md#SPK-215 · docs/DAT.md §44.12 bis (la section « Instantanés » dit, avec ou
+      sans SLA, ce qu'une prise capture, ce qu'est un SLA et qui le règle, l'instantané manuel et la
+      restauration ; les clés `whole_cell` et `limits`) — pour `_lignes_instantanes` et `snapshots`
 @spec docs/BACKLOG.md#SPK-193 · docs/DAT.md §78.10 (la section « Sortie » : ce qui
       est ouvert, filtré ou non ; un refus immédiat vient du plan de contrôle, une
       connexion qui expire vient de l'hébergeur), §44.2 quinquies (révisé) — pour
@@ -43,6 +46,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from . import bootstrap
+from . import cron
 from . import health as health_service
 from . import notes as notes_service
 from . import suggestions as suggestions_service
@@ -453,6 +457,10 @@ def modele(spark: dict[str, Any], *, forge_public_address: str,
             "sla": ({cle: sla[cle] for cle in CLES_SLA} if sla and sla.get("configured") else None),
             "naming": NOM_INSTANTANE_SLA,
             "shares_disk_quota": True,
+            # SPK-215 · §44.12 bis : un Spark n'a qu'un disque, sa racine (`translate`) — une prise est donc UN
+            # instant de toute la cellule. Constante du briefing faute de donnée qui la porte ; un test la tient.
+            "whole_cell": True,
+            "limits": {"min_gap_minutes": cron.ECART_MINIMAL_MINUTES, "timezone": "UTC"},
         },
     }
     # SPK-95 · §42.2 quater : les PORTES ouvertes sur cette cellule. La règle vit
@@ -693,12 +701,37 @@ def _lignes_instantanes(model: dict[str, Any], niveau: str = "##") -> list[str]:
         lignes.append(f"Un SLA prend des instantanés automatiques : {sla['description']}, conservés "
                       f"{' et '.join(garde)}{suspendu}.")
     else:
-        lignes.append("Aucun SLA : ce Spark n'est pas sauvegardé automatiquement.")
+        lignes.append("Aucun SLA : rien ne prend d'instantané automatique de ce Spark. "
+                      "Un SLA peut être programmé pour lui (voir plus bas).")
+    # SPK-215 · §44.12 bis : des DÉFINITIONS, vraies pour tout Spark — dites avec ou sans SLA. Sans elles, un agent
+    # raisonnait sur « la façon dont ces systèmes fonctionnent d'habitude » (mesuré le 2026-12-19).
+    ecart = s["limits"]["min_gap_minutes"]
     lignes.extend([
         "",
+        "- **ce qu'un instantané capture** : toute la cellule — système, images, conteneurs et volumes Docker, "
+        "fichiers Compose, configuration — **en un seul instant**, car un Spark n'a qu'un seul disque, sa racine. "
+        "La prise ne l'arrête pas, et ce n'est **pas un point de cohérence applicatif** : une base en cours "
+        "d'écriture revient comme après un arrêt brutal, et la mémoire n'est pas capturée. Une base qui doit "
+        "revenir intacte exige sa propre sauvegarde (un dump) ;",
+        f"- **Un SLA peut être programmé** pour ce Spark, un par Spark au plus : une fréquence crontab à cinq "
+        f"champs lue en **{s['limits']['timezone']}** (deux prises jamais à moins de {ecart} minutes, aucun alias "
+        "comme `@daily`) et une rétention par âge (jours) et/ou par nombre, l'une des deux au moins. La rétention "
+        "ne supprime que les instantanés pris par le SLA, jamais le plus récent, jamais un instantané manuel ; "
+        "suspendre gèle la prise **et** la suppression ; retirer ne supprime aucun instantané ;",
+        "- le programmer, le modifier, le suspendre ou le retirer revient à **la personne** : à la console "
+        "(onglet Instantanés du Spark, section « SLA des instantanés ») ou par l'API de la Forge — "
+        "`POST /v1/sparks/<nom>/sla/preview` dit sans rien écrire ce qu'une politique supprimerait, puis "
+        "`PUT /v1/sparks/<nom>/sla` ; c'est refusé sur un Spark protégé. La cellule n'a **pas de fichier pour le "
+        "proposer** : si le déploiement l'exige, dites-le à la personne, avec la cadence et la rétention que "
+        "vous suggérez ;",
+        "- un **instantané manuel** se prend à tout moment (console, ou `POST /v1/sparks/<nom>/snapshots`), par "
+        "exemple avant un changement risqué : demandez-le ; le SLA ne le supprime jamais ;",
+        "- **Restaurer** ramène toute la cellule à l'instant choisi. Restaurer un instantané qui n'est pas le plus "
+        "récent détruirait les suivants : la Forge le refuse sauf `accept_losing_newer: true` — à proposer, pas à "
+        "lancer ;",
         f"- les instantanés `{s['naming']}` sont pris et supprimés **par la Forge**, jamais par la cellule ;",
-        "- un instantané **consomme le quota disque** de ce Spark ; il ne protège ni de la perte du pool ni "
-        "de celle de la machine ;",
+        "- un instantané vit dans le **même pool** que ce Spark et **consomme son quota disque** ; il ne protège "
+        "ni de la perte du pool ni de celle de la machine ;",
         "- leur liste et leur état se lisent à la **console** : la cellule n'a pas de commande pour cela ;",
         # SPK-162 · §67.8 : une DÉFINITION et ses limites — jamais l'état d'une destination, qui se commande et ne se copie pas.
         "- **hors de la Forge** : quand le propriétaire a réglé une destination S3 de sauvegarde externe et qu'elle est saine, "

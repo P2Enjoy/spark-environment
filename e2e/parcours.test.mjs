@@ -9129,3 +9129,91 @@ test('la sauvegarde externe : de l’état vide à une destination finalisée, c
     retirerConteneurs(nom);
   }
 });
+
+/**
+ * @verifies docs/BACKLOG.md#SPK-215 · docs/DAT.md §44.12 bis (la section « Instantanés » du dossier dit, avec ou
+ *           sans SLA, ce qu'une prise capture, qu'un SLA peut être programmé, qui le règle, l'instantané manuel et
+ *           la restauration) · docs/MANUAL_PLAN.md M6 · CLAUDE.md §15, §16, §17 (le texte rendu nomme la fonction)
+ *
+ * Le défaut (2026-12-19) : un agent qui lisait le dossier d'un Spark sans SLA ne savait pas qu'un Spark PEUT prendre
+ * des instantanés automatiques. On lit le dossier comme l'exploitant qui va le coller : depuis l'accueil, déplié,
+ * défilé jusqu'à la section. « api-plafonnee » n'a pas de SLA au seed, et aucun autre parcours n'y touche ; le SLA
+ * posé ici est retiré à la fin, par l'écran.
+ */
+test('le dossier d’un Spark sans SLA dit qu’un SLA peut être programmé, et le dit encore une fois posé', async () => {
+  await parcours('spk215-dossier-instantanes', async () => {
+    const nom = 'api-plafonnee';
+    assert.equal((await pile.lireSparkd(`/v1/sparks/${nom}/sla`)).corps.configured, false, 'le préalable : aucun SLA');
+
+    const lireInstantanes = async () => {
+      await page.waitForSelector('.dossier .repli > summary', { timeout: 10000 });
+      if (!(await page.locator('.dossier .repli').evaluate((d) => d.open))) await page.click('.dossier .repli > summary');
+      const texte = await page.textContent('.dossier__texte');
+      const debut = texte.indexOf('### Instantanés');
+      assert.ok(debut >= 0, 'le dossier porte la section « Instantanés »');
+      return texte.slice(debut, texte.indexOf('\n## ', debut));
+    };
+    // Ce qu'on photographie est ce que la personne lit : la boîte du dossier défile, on l'amène sur la section.
+    const capturerSection = async (nomCapture) => {
+      await page.evaluate(() => {
+        const pre = document.querySelector('.dossier__texte');
+        const marcheur = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT);
+        for (let n = marcheur.nextNode(); n; n = marcheur.nextNode()) {
+          const i = n.data.indexOf('### Instantanés');
+          if (i < 0) continue;
+          const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 15);
+          pre.scrollTop += r.getBoundingClientRect().top - pre.getBoundingClientRect().top - 8;
+          pre.scrollIntoView({ block: 'start' });
+          window.scrollBy(0, -16);
+          return;
+        }
+      });
+      await mkdir(CAPTURES, { recursive: true });
+      await page.screenshot({ path: join(CAPTURES, `${nomCapture}.jpg`), type: 'jpeg', quality: 82 });
+    };
+    const DEFINITIONS = [/en un seul instant/, /un seul disque/, /pas un point de cohérence applicatif/,
+      /Un SLA peut être programmé/, /15 minutes/, /jamais un instantané manuel/, /revient à \*\*la personne\*\*/,
+      /PUT \/v1\/sparks\/<nom>\/sla/, /pas de fichier pour le\s+proposer/, /instantané manuel/, /accept_losing_newer/];
+
+    // --- 1. sans SLA : l'absence est nommée, et ce qu'on peut en faire est dit ----------------------------------
+    await ouvrir(nom);
+    const avant = await lireInstantanes();
+    assert.match(avant, /Aucun SLA : rien ne prend d'instantané automatique de ce Spark\./);
+    for (const d of DEFINITIONS) assert.match(avant, d, `sans SLA, le dossier dit ${d}`);
+    assert.doesNotMatch(avant, /n'est pas sauvegardé automatiquement/, 'l’ancienne impasse a disparu');
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await capturerSection('spk215-dossier-sans-sla');
+
+    // --- 2. la personne programme le SLA, au clavier --------------------------------------------------------------
+    await page.click(`.onglet[href$="/instantanes"]`);
+    await page.waitForSelector('section[aria-labelledby="titre-sla"] [data-ouvre="sla"]', { timeout: 10000 });
+    await page.focus('section[aria-labelledby="titre-sla"] [data-ouvre="sla"]');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('#sla-phrase', { timeout: 10000 });
+    await page.waitForFunction(() => /Tous les jours/.test(document.querySelector('#sla-phrase')?.textContent ?? ''),
+      null, { timeout: 10000 });
+    await page.focus('[data-engage="sla"]');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('dialog#sla', { state: 'detached', timeout: 15000 });
+    assert.equal((await pile.lireSparkd(`/v1/sparks/${nom}/sla`)).corps.configured, true, 'le SLA est posé');
+
+    // --- 3. le dossier dit la politique en clair, et garde les définitions ----------------------------------------
+    await ouvrir(nom);
+    const apres = await lireInstantanes();
+    assert.match(apres, /Un SLA prend des instantanés automatiques : Tous les jours à 02:00.*, conservés 7 jours\./);
+    assert.doesNotMatch(apres, /Aucun SLA/);
+    for (const d of DEFINITIONS) assert.match(apres, d, `avec SLA, le dossier dit encore ${d}`);
+    await capturerSection('spk215-dossier-avec-sla');
+    await page.setViewportSize({ width: 390, height: 900 });
+    await capturerSection('spk215-dossier-avec-sla-mobile');
+    await page.setViewportSize({ width: 1440, height: 1000 });
+
+    // --- 4. on rend le Spark comme on l'a trouvé, par l'écran -----------------------------------------------------
+    await ouvrir(nom, 'instantanes');
+    await page.click('[data-sla-retrait]');
+    await page.click('[data-sla-confirme-retrait]');
+    await page.waitForFunction(() => /Aucun SLA/.test(document.querySelector('section[aria-labelledby="titre-sla"]')?.textContent ?? ''),
+      null, { timeout: 15000 });
+    assert.equal((await pile.lireSparkd(`/v1/sparks/${nom}/sla`)).corps.configured, false, 'le SLA est retiré');
+  });
+});

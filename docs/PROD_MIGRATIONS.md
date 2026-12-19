@@ -149,6 +149,28 @@ du parc joignaient hors 22, 80, 443 et ICMP (OP-63 : la coupure est acceptée, D
 
 ## 3. Opérations en attente
 
+### OP-69 · Le briefing dit qu'un SLA peut être programmé, et ce qu'un instantané capture : `sparkd` (SPK-215)
+
+```
+État          : EN ATTENTE — à jouer sur instruction du responsable. Indépendante des autres opérations.
+Quoi          : la section « Instantanés » du briefing (/etc/spark/BRIEFING.md) et du dossier (§7 bis) dit, avec ou sans SLA,
+                ce qu'une prise capture (toute la cellule en un seul instant, sans cohérence applicative), qu'un SLA peut être
+                programmé et ses bornes, que la personne le règle (console ou PUT /v1/sparks/<nom>/sla) et que la cellule ne peut
+                que le demander, l'instantané manuel et la restauration (DAT §44.12 bis). briefing.json gagne
+                snapshots.whole_cell et snapshots.limits.
+Migration     : AUCUNE. Retour arrière : le code seul.
+À redéployer  : sparkd seul. La console montre le texte que sparkd rend : rien à redéployer de son côté.
+Variables     : AUCUNE.
+Après le déploiement : le dossier montré par la console est le nouveau dès l'ouverture du Spark (il est composé à la
+                lecture). Le fichier DANS la cellule, lui, n'est réécrit qu'au prochain geste qui la projette (SLA, sonde,
+                variable, amorçage…) : sparkd ne réécrit pas les briefings du parc à son démarrage. Pour le Spark de la
+                vérification, un geste suffit — par exemple programmer puis retirer un SLA, ce qui ne supprime aucun instantané.
+Vérifier      : sur un Spark amorcé sans SLA, après un tel geste, `cat /etc/spark/BRIEFING.md` dans la cellule : la section « Instantanés » commence
+                par « Aucun SLA : rien ne prend d'instantané automatique de ce Spark. Un SLA peut être programmé… » ; le dossier,
+                déplié dans la console, dit de même.
+Risques       : aucun sur les données : du texte seulement.
+```
+
 ### OP-68 · L'amorçage rootless remet au compte l'identité créée avant lui : `sparkd` et la console (SPK-213)
 
 ```
