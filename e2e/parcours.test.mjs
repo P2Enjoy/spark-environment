@@ -3940,6 +3940,10 @@ test('le port d’une route se CORRIGE, sans que la route change d’identité',
     assert.equal(corrigee.spark_name, 'boutique');
     // §18.5 : l'écart reste visible — la route corrigée repasse « non
     // appliquée » jusqu'à la réconciliation, et l'écran ne le cache pas.
+    // La capture attend la ligne CORRIGÉE à l'écran : prise aussitôt, elle ne
+    // montrait que le squelette de chargement de la repeinture.
+    await page.waitForSelector(`${ligneRoute('a-corriger.exemple.test')}:has-text("port 9500")`,
+                               { timeout: 15000 });
     await capturer('spk89-route-corrigee', { hauteur: 1200 });
   });
 });
@@ -7376,6 +7380,12 @@ test('relier un port : un lien privé se publie dans un réseau, se lit des deux
     await page.fill('[data-modale="port"] input[name="public_port"]', '8080');
     await page.fill('[data-modale="port"] input[name="target_port"]', '80');
     await page.fill('[data-modale="port"] input[name="port_note"]', 'la boutique, pour le CRM');
+    // On ARRIVE au sélecteur avant de choisir, comme le clic ou la tabulation d'un
+    // exploitant : `selectOption` change la valeur sans déplacer le focus. Ce
+    // parcours passait jusqu'ici par accident — la repeinture rendait le focus
+    // au premier contrôle de la modale, qui se trouve être ce sélecteur ; depuis
+    // SPK-214 (§14.3), elle le rend au contrôle où l'on était réellement.
+    await page.focus('[data-modale="port"] select[name="scope"]');
     await page.selectOption('[data-modale="port"] select[name="scope"]', 'backoffice');
     await page.waitForFunction(
       () => /Port sur le réseau « backoffice »/.test(document.querySelector('[data-modale="port"]')?.innerText ?? ''),

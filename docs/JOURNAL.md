@@ -17026,3 +17026,15 @@ pas le mot ; (3) huit preuves anciennes figeaient la liste des éléments ou une
 décrivaient la règle d'avant, et la suivent désormais, chacune avec son renvoi au §42.15. *Vérifications* : voir le
 backlog.
 
+
+**SPK-214, suite de la campagne complète (2026-12-19).** *Problème* : la campagne `make e2e` rejouée après SPK-211
+(180 verts sur 182) échoue sur « relier un port : un lien privé se publie dans un réseau » — le focus est au champ
+« À quoi il sert », non au sélecteur de portée. *Observations* : l'échec se reproduit seul, et aussi avec `app.js` ramené
+avant SPK-211 ; `selectOption` de Playwright change la valeur SANS déplacer le focus. Le parcours passait par accident :
+la repeinture rendait le focus au premier contrôle de la modale, qui se trouve être ce sélecteur ; depuis SPK-214
+(DESIGN_SYSTEM §14.3), elle le rend au contrôle où l'on était réellement. Un exploitant ne choisit pas une portée sans
+arriver au sélecteur. *Décision* : le parcours arrive au sélecteur (`page.focus`) avant de choisir ; la règle §14.3 reste
+telle quelle. *Observation connexe* : la capture `spk89-route-corrigee` ne montrait, depuis 2026-09, que le squelette de
+chargement — elle attend désormais la ligne corrigée (« port 9500 »). *Vérifications* : les deux parcours, rejoués seuls,
+sont verts ; les deux captures observées ; les 215 captures régénérées par la campagne relues en planches (bandeau
+d'épreuve à huit lignes, pastilles « Sans ancre » des routes hors du compte — attendus de SPK-214).
