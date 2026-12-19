@@ -7975,8 +7975,10 @@ Deux raisons, et la seconde est la plus importante :
 
 Chaque nom relevé est rapproché des routes déclarées sur cette Forge :
 
-- **servi** — une route sert ce nom, exactement ou par joker. L'écran **nomme**
-  le Spark qui le sert ;
+- **servi** — une route sert ce nom, exactement ou par joker, **ou ce nom est
+  l'ancre DNS d'une route active** (§82.8, SPK-214 : le `A` qui reçoit le `CNAME`
+  d'un domaine tenu ailleurs). L'écran **nomme** le Spark qui le sert, et pour une
+  ancre la route dont elle l'est ;
 - **aucune route ne le sert** — la Forge reçoit ce trafic et n'a rien à en
   faire.
 
@@ -7992,7 +7994,8 @@ Une entrée peut être retirée **si et seulement si** :
 
 1. son type est `A` ou `AAAA` ;
 2. sa donnée est exactement l'adresse publique de la Forge courante ;
-3. aucune route de cette Forge ne sert son nom ;
+3. aucune route de cette Forge ne sert son nom, ni ne le déclare pour ancre
+   (§82.8) ;
 4. l'exploitant l'a **désignée** et a confirmé une liste qui l'**énumère**.
 
 Les trois premières conditions sont **reconstatées par le serveur** au moment de
@@ -8153,6 +8156,11 @@ Un enregistrement conforme ne veut pas dire que le nom résout déjà : le §38.
 reste entier. L'écran dit ce que **le fournisseur porte**, jamais ce qu'un
 résolveur du monde répond. Un cache chaud sert encore l'ancienne réponse pendant
 le TTL, et aucun de ces écrans ne peut le savoir.
+
+**Une exception, et une seule (SPK-214, §82.4)** : le côté **propriétaire** d'un
+domaine tenu hors du compte. Le fournisseur n'en sait rien ; il se lit dans le DNS
+public, aux serveurs qui font autorité pour sa zone — jamais à un résolveur qui
+servirait son cache. Le côté de l'ancre, lui, reste lu chez le fournisseur.
 
 #### 38.9.3 La surface d'API
 
@@ -20711,3 +20719,245 @@ Forge elle appartient.
   deux alias, sont acceptés tous les deux, et un changement de clé **sous le même alias** reste refusé.
 - **E2E** : la section *Accès* montre la commande avec l'alias, copiée au clavier ; vérification visuelle à 1440 px et 390 px
   (la commande s'allonge).
+
+## 82. Un domaine tenu ailleurs : la route, son ancre, et ce que le propriétaire pose : contrat (SPK-214)
+
+*Contrat écrit le 2026-12-19, avant le code, sur décision du responsable : « go ahead, one anchor per route, refuse direct
+A ». Il révise le §38.8.2, le §38.8.3 et le §38.9.2, qui le citent.*
+
+### 82.1 Le constat, mesuré
+
+Premier domaine dont la zone n'est pas dans le compte DNS du produit : celui du Spark `app-lumissoly` (Forge `spark-010`).
+Relevé en lecture seule le 2026-12-19 (registre par l'API de la console, DNS public, serveurs qui font autorité) :
+
+| Route au registre | Port | Ce qu'elle est réellement |
+|---|---|---|
+| `app.lumissoly.com` | 3000 | le nom public ; la zone `lumissoly.com` est tenue chez le client (`dns200.anycast.me`, `ns200.anycast.me`) et porte `CNAME app.lumissoly.customers.lelabs.tech.` (TTL 2940 s) |
+| `app.lumissoly.customers.lelabs.tech` | 3000 | la cible du `CNAME` ; la zone `lelabs.tech` du compte porte `A 51.159.101.248` (TTL 300 s). `customers.lelabs.tech` n'est **pas** une zone : le nom vit dans `lelabs.tech` |
+| `oauth.lumissoly.com` | 5000 | même montage (`CNAME` TTL 3600 s) |
+| `oauth.lumissoly.customers.lelabs.tech` | 5000 | même montage |
+
+L'apex `lumissoly.com` porte un `A` vers une adresse sans rapport avec la Forge : il n'est pas servi par le produit.
+
+**Ce montage marche, et il est faux de quatre façons :**
+
+1. **les noms internes sont présentés comme des routes** : chacun a sa ligne, son lien cliquable, ses badges. Ils n'ont
+   aucune raison d'être devant l'exploitant ;
+2. **ils ne servent pas le trafic.** Un navigateur qui suit le `CNAME` envoie `Host: app.lumissoly.com` : c'est cette route
+   que Caddy apparie et pour ce nom qu'il obtient le certificat — la validation ACME HTTP suit le `CNAME`. Le nom de la
+   cible n'a besoin que de son `A`. Les routes internes ajoutent en revanche **une seconde origine publique**, avec son
+   certificat : `oauth` répond sur deux origines, ce qui brouille les adresses de retour et les cookies ;
+3. **on ne peut pas les retirer** : l'inventaire du §38.8 rangerait alors leurs `A` parmi ceux qu'**aucune route ne sert**,
+   et offrirait de les supprimer — ce qui couperait le client. C'est le défaut de modèle qui a fait déclarer des routes là
+   où il ne fallait qu'un enregistrement ;
+4. **l'écran dit faux** : le badge « Zone hors du compte… le produit n'a rien à en dire » (§38.9.1) ; or la moitié de la
+   chaîne est dans le compte, et l'autre moitié se lit publiquement.
+
+### 82.2 Le modèle : une route, et au plus une ancre
+
+L'**ancre** d'une route est un nom d'une zone **du compte**, dont le `A` (ou le `AAAA`, §38.3) désigne la Forge, et dont la
+seule raison d'être est de recevoir le `CNAME` (ou l'`ALIAS`, §82.3) que pose le propriétaire du domaine.
+
+**Une ancre n'est pas une route.** Caddy ne la sert pas, aucun certificat n'est demandé pour elle, elle n'est jamais une
+origine du service : ni lien à l'écran, ni ligne du dossier, du briefing ou des notes. Une requête qui viserait le nom de
+l'ancre lui-même reçoit ce que la Forge rend à un nom qu'elle ne sert pas.
+
+**Elle est portée par la route** : colonne `ingress_route.dns_anchor` (`docs/SCHEMA.md` §6, migration 034). Bornes tenues
+par `sparkd`, chacune par un refus nommé :
+
+- un nom d'hôte complet, **sans joker** ; une route joker ne reçoit pas d'ancre ;
+- **une ancre par route, et une route par ancre** (décision du responsable) : l'ancre est unique en base ;
+- l'ancre n'est **le domaine d'aucune route** (et l'inverse) : un nom est soit servi, soit ancre. Le refus nomme la route
+  et dit que le trafic du domaine public n'en dépend pas (§82.10) ;
+- l'ancre n'est pas le domaine de sa propre route.
+
+**Pourquoi une ancre par route**, et non par Spark ou par Forge : déplacer la route — vers un autre Spark, une autre Forge,
+une autre adresse — ne demande que de réécrire **notre** enregistrement, jamais celui du propriétaire. Une ancre par Spark
+obligerait le propriétaire à changer son `CNAME` dès qu'une seule route change de Spark. Le prix est un enregistrement de
+plus par route, dans une zone que le produit tient déjà.
+
+**Le mode n'est pas stocké, il se déduit**, et c'est la console qui le déduit : seule elle connaît les zones du compte
+(§38.1 — le jeton ne va jamais sur la Forge) :
+
+| Mode | Condition | Ce qui s'applique |
+|---|---|---|
+| **géré** | le domaine est dans une zone du compte (la plus spécifique, §38.5) | le flux d'aujourd'hui (§38.3) ; une ancre y est **refusée** par la console : elle ne servirait à rien |
+| **externe** | aucune zone du compte ne contient le domaine, et la route a une ancre | ce chapitre |
+| **externe sans ancre** | aucune zone du compte ne contient le domaine, et la route n'a pas d'ancre | **non conforme** : routes d'avant SPK-214, ou déclarées par l'API. L'écran le dit et offre « Rattacher une ancre » |
+
+**Le compromis connu.** La règle « un domaine externe exige une ancre » vit dans l'hôte console, pas dans `sparkd`, qui
+ne sait pas quelles zones le compte possède et ne doit pas le savoir. Une route déclarée directement à l'API de `sparkd`
+peut donc naître sans ancre ; elle est alors **montrée non conforme**, jamais présentée comme correcte.
+
+### 82.3 Ce que le propriétaire pose, et ce que le produit refuse
+
+- **Sous-domaine** : `CNAME <domaine>. → <ancre>.`
+- **Apex** : un `CNAME` y est interdit par la norme (RFC 1034 §3.6.2 : il ne coexiste pas avec le `SOA` et les `NS`). Le
+  propriétaire pose un `ALIAS` / `ANAME` vers l'ancre, ou l'aplatissement de `CNAME` de son fournisseur, **s'il le
+  propose**. S'il ne le propose pas, le produit ne peut pas servir cet apex sans adresse en dur : il le dit, et conseille
+  de servir `www.<domaine>` en laissant le fournisseur du propriétaire rediriger l'apex.
+- **Le `A` / `AAAA` direct vers la Forge est refusé** (décision du responsable). Le produit ne le propose jamais et ne le
+  compose dans aucune consigne. Motif : un changement d'adresse de la Forge, ou le déplacement de la route, exigerait alors
+  un geste du propriétaire, que personne ne pense à lui demander ; l'ancre existe pour l'éviter.
+
+La consigne composée pour le propriétaire porte le **nom**, le **type** et la **valeur** (avec le point final), un TTL
+conseillé de 300 s — c'est lui qui le pose —, et trois avertissements : retirer tout `A`, `AAAA` ou `CNAME` déjà posé sur ce
+nom ; ne pas faire passer le nom par un mandataire CDN (le mode « proxied » d'un fournisseur), sans quoi le trafic n'arrive
+pas à Caddy tel quel ; si la zone porte des `CAA`, autoriser `letsencrypt.org` (§18.3).
+
+### 82.4 Le côté du propriétaire se lit publiquement, aux serveurs qui font autorité
+
+**Révision du §38.9.2 pour les seuls noms externes.** Le fournisseur du compte ne sait rien de la zone du propriétaire :
+la seule source est le DNS public. Mais un résolveur sert son cache — 2940 s mesurées sur `app.lumissoly.com` —, et l'écran
+dirait alors ce qui était posé il y a une heure. La lecture interroge donc **les serveurs qui font autorité** :
+
+1. la **coupure de zone** : en remontant depuis le nom, la première requête `NS` qui rend des serveurs désigne la zone
+   (`app.lumissoly.com` → `lumissoly.com`). Le nom est l'**apex** si la coupure tombe sur lui ;
+2. les adresses de ces serveurs ;
+3. ces serveurs, et eux seuls : `CNAME` du nom, puis `A` et `AAAA`.
+
+Chaque requête a son délai (3 s, un essai) ; un nom ne retient pas l'écran des autres.
+
+**Notre côté se lit toujours chez le fournisseur** (§38.9.1), jamais par le DNS public : c'est l'état de l'ancre que porte
+la zone, et la seule lecture qui ne dépende d'aucun cache.
+
+Les états du côté propriétaire, et pas un de plus : `cname` (la cible est nommée), `adresse` (les valeurs sont nommées),
+`absent` (le nom existe sans aucun de ces types), `inexistant` (`NXDOMAIN`), `illisible` (délai, refus, `SERVFAIL` : la
+raison est nommée).
+
+**La limite, dite et jamais contournée** : un `ALIAS`, un `ANAME` ou un aplatissement est **invisible de l'extérieur** — il
+répond un `A`. À l'apex, un `A` égal à l'adresse de la Forge est donc conforme, et l'écran dit qu'il ne peut pas distinguer
+un `ALIAS` d'un `A` direct. Hors de l'apex, un `A` est forcément un `A` direct : non conforme.
+
+### 82.5 Les verdicts d'une route externe
+
+Un badge par route, à la place de « DNS ici » / « Zone hors du compte » ; son titre dit le détail :
+
+| Côté propriétaire | Côté ancre (fournisseur) | Verdict | Badge |
+|---|---|---|---|
+| `cname` vers l'ancre | `A`/`AAAA` vers la Forge | `conforme` | succès, « CNAME → ancre » |
+| apex, `adresse` = la Forge | `A`/`AAAA` vers la Forge | `conforme` | succès, « ALIAS → Forge » ; le titre dit l'indiscernable du §82.4 |
+| `cname` vers l'ancre | absent, ou ailleurs | `ancre-absente` / `ancre-ailleurs` | danger, « Ancre absente » / « Ancre → <valeur> » : **notre** côté ; le bouton « DNS » la repose |
+| `cname` vers une autre cible | — | `ailleurs` | danger, « CNAME → <cible> » |
+| hors apex, `adresse` = la Forge | — | `a-direct` | accent, « A direct — à remplacer par un CNAME » : marche aujourd'hui, refusé par le §82.3 |
+| `adresse` ≠ la Forge | — | `ailleurs` | danger, « DNS → <valeur> » |
+| `absent` ou `inexistant` | — | `en-attente` | accent, « En attente du propriétaire » ; la consigne est rappelée |
+| `illisible` | — | `illisible` | neutre, « Lecture impossible » ; la raison en titre |
+| route sans ancre | — | `sans-ancre` | accent, « Sans ancre » ; « Rattacher une ancre » |
+
+Comme au §38.9.2 : un verdict `conforme` ne garantit pas que tous les résolveurs du monde ont oublié l'ancienne réponse.
+
+### 82.6 L'assistant de « Ajouter une route »
+
+La modale « Routes publiques » (§6.27, une seule modale) garde ses champs — domaine, port, TLS — et s'enrichit quand le
+domaine est **externe** :
+
+1. au changement du domaine, la console le **classe** : géré, externe, ou indéterminé (aucun jeton DNS, §38.1.1 : rien ne
+   peut être affirmé, la route se déclare comme aujourd'hui et l'écran dit que l'ancre attendra le fournisseur) ;
+2. externe : la modale dit **où la zone est tenue** (ses serveurs) et **ce que le nom porte maintenant** (§82.4), puis
+   demande l'**ancre** : une zone du compte (choisie dans la liste, pré-choisie s'il n'y en a qu'une) et un libellé relatif,
+   pré-rempli du domaine sans son dernier niveau (`app.lumissoly`), la zone affichée en suffixe (§38.6.6). Rien n'est
+   deviné d'une convention : le libellé se corrige ;
+3. **l'aperçu**, relu à chaque changement, montre ce qui sera écrit dans **notre** zone — « posera », « remplacera
+   `<valeur>` », « aucun changement » (§38.5.2) — et **la consigne pour le propriétaire** (§82.3) ;
+4. « Déclarer la route » : **la route d'abord, avec son ancre, l'enregistrement de l'ancre ensuite** (§38.6.4 bis : l'échec
+   inoffensif). Le compte rendu dit le sort de chacun, la consigne à transmettre (copiable) et l'état actuel du côté
+   propriétaire. Ce qui n'a pas été montré n'est pas écrit (§38.6.6).
+
+### 82.7 Rattacher, changer, retirer l'ancre d'une route existante
+
+- `PATCH /v1/ingress/{domain}` accepte `dns_anchor` : un nom le pose ou le remplace, `null` le retire ; **absent, il ne
+  change rien**. Contrairement au port et au TLS, changer l'ancre **ne remet pas `applied_at` à zéro** : Caddy ne porte pas
+  l'ancre, il n'a rien à reprendre. Le journal (`ingress.update`) dit l'avant et l'après.
+- À l'écran, « Modifier » porte un champ « Ancre DNS » pour une route externe, et le bouton « DNS » d'une route externe
+  ouvre la pose de **l'ancre** — jamais celle du domaine du propriétaire.
+- L'hôte console **n'écrit une ancre que si une route la déclare** : il relit la route chez `sparkd` avant d'écrire
+  (§38.6.4 bis, la règle vit derrière l'API). Il refuse une ancre hors des zones du compte.
+- Retirer une route laisse l'enregistrement de son ancre dans la zone, comme pour tout enregistrement (§38.2) : l'inventaire
+  le range alors parmi ceux qu'aucune route ne sert, où il se retire par le chemin ordinaire (§38.8.3).
+
+### 82.8 L'inventaire et la suppression
+
+**Révision du §38.8.2 et du §38.8.3.** `match` (§38.8.4, chez `sparkd`) tient un nom pour **servi** lorsqu'il est l'ancre
+d'une route **active** ; il rend alors la route, son Spark et `via: "ancre"` (`via: "route"` sinon). La correspondance est
+exacte et passe avant tout joker. L'inventaire affiche « servi — ancre de `<domaine>` (Spark `<nom>`) », et la troisième
+condition de suppression protège donc l'ancre, reconstatée par le serveur comme les autres. L'ancre d'une route
+désactivée n'est pas servie, comme la route elle-même.
+
+### 82.9 Ce que l'écran montre, et ce qu'il ne montre plus
+
+- La ligne d'une route externe porte son domaine public (le lien), sa cible, le verdict du §82.5 et les badges Caddy et
+  certificat. L'ancre n'apparaît que sur une ligne secondaire, « Ancre DNS : `<nom>` », en texte technique, **jamais en
+  lien** : c'est un fait de diagnostic, pas une adresse à ouvrir.
+- Le briefing, le dossier et les notes listent les origines des routes (§44.2 quater) et **jamais une ancre**. Le briefing
+  porte une ligne de définition : une route sur un domaine tenu ailleurs se sert sous son nom public, et son ancre DNS n'est
+  pas une adresse du service.
+- La fiche de sauvegarde porte l'ancre avec la route (§67.2) ; la récupération la rétablit, et une ancre déjà prise par une
+  autre route est **nommée et non rétablie** — la route l'est, sans ancre, donc « sans ancre » à l'écran (§82.5).
+
+### 82.10 La conversion de Lumissoly
+
+Après le déploiement (`docs/PROD_MIGRATIONS.md`), pour `app` puis `oauth` :
+
+1. **action humaine** : vérifier que rien n'emploie directement l'adresse interne — en particulier une adresse de retour
+   déclarée chez le fournisseur OAuth, ou la configuration de l'application ;
+2. retirer la route `app.lumissoly.customers.lelabs.tech`. Le trafic de `app.lumissoly.com` n'en dépend pas (§82.1, point 2) ;
+3. « Modifier » `app.lumissoly.com` : ancre `app.lumissoly.customers` dans la zone `lelabs.tech` ;
+4. « Revérifier » : « CNAME → ancre » ; l'inventaire de la Forge range l'`A` parmi les noms servis.
+
+Pourquoi deux gestes et non une conversion automatique : chacun porte sur un objet distinct et s'inscrit au journal ; une
+conversion retirerait une route sans qu'on l'ait demandé. Le certificat déjà émis pour le nom interne reste dans le
+stockage de Caddy jusqu'à son expiration, sans effet.
+
+### 82.11 L'épreuve : le huitième doublon, `SPARK_DNS_RESOLVER`
+
+La lecture du §82.4 parle au DNS public. Le harnais ne doit atteindre aucun serveur réel (§28.1), et doit éprouver le vrai
+client — le résolveur de Node — jusqu'au paquet UDP. Le doublon `SPARK_DNS_RESOLVER` (`<adresse>:<port>`) remplace **tous**
+les serveurs que cette lecture interroge (coupure de zone, adresses des serveurs, serveurs qui font autorité). Comme les
+sept autres (§53.3), il n'est lu que sous `SPARK_EPREUVE=1` et la console le nomme dans son bandeau tant qu'il est actif.
+
+Le harnais monte `e2e/dns-public-doublon.mjs`, un petit serveur DNS UDP qui fait autorité pour une zone de client d'essai
+(`client.test`) : un sous-domaine en `CNAME` vers une ancre de `exemple.test` (la zone du doublon du fournisseur), un en `A`
+direct, un absent, et l'apex. Ce qu'il ne prouve pas : la conduite des serveurs réels. Elle a été mesurée à la main sur
+`lumissoly.com` le 2026-12-19 (`docs/JOURNAL.md`).
+
+### 82.12 La surface d'API
+
+**`sparkd`** — additive, aucune rupture pour une console plus ancienne :
+
+- `POST /v1/ingress` accepte `dns_anchor` (facultatif) ; `GET /v1/ingress` et les relectures portent `dns_anchor` ;
+- `PATCH /v1/ingress/{domain}` accepte `dns_anchor` (§82.7) ;
+- `POST /v1/ingress/match` rend `via` ;
+- les refus du §82.2 suivent ceux de la déclaration : `409 route_refused`, message nommé.
+
+**Hôte console** :
+
+- `POST /api/dns/externe/releve` `{domain}` : le classement (§82.6), la zone du propriétaire et ses serveurs, l'apex, l'état
+  du côté propriétaire (§82.4). Lecture seule ;
+- `POST /api/dns/externe/apercu` `{domain, zone, anchor}` : l'effet de l'écriture de l'ancre (§38.5.2) et la consigne
+  (§82.3). Lecture seule ;
+- `POST /api/dns/externe/ancre` `{spark, domain}` : écrit l'enregistrement de l'ancre **que la route déclare**, relue chez
+  `sparkd` ; refusée si la route n'a pas d'ancre, si l'ancre n'est dans aucune zone du compte, si le domaine est géré ;
+- `POST /api/dns/etat-routes` accepte `routes: [{domain, dns_anchor}]` (`domains` reste lu) et rend, pour une route
+  externe, le verdict du §82.5.
+
+### 82.13 Hors périmètre
+
+- Lire ou écrire la zone du propriétaire par son API : le produit n'en a pas les identifiants et ne les demandera pas.
+- Distinguer un `ALIAS` d'un `A` (§82.4).
+- Un domaine externe joker (`*.client.com`) : une route joker ne reçoit pas d'ancre (§82.2).
+- Les recettes DNS (§38.6) : elles visent les zones du compte et ne changent pas.
+
+### 82.14 Preuves attendues (SPK-214)
+
+- **sparkd** : la migration 034 (montée, descente) ; les bornes du §82.2, chacune refusée et nommée ; `PATCH` qui pose,
+  remplace, retire l'ancre sans toucher à `applied_at`, et qui l'ignore absente ; `match` rend la route d'une ancre,
+  `via: "ancre"`, avant un joker, et rien pour une route désactivée ; la fiche et la récupération (ancre prise : nommée,
+  route rétablie sans elle) ; le seed porte une route externe avec ancre ; le briefing nomme la définition et jamais
+  l'ancre. Rouges sur le code d'avant là où le comportement change.
+- **console** : la lecture publique contre le doublon UDP (coupure de zone, apex, `CNAME`, `A`, `NODATA`, `NXDOMAIN`,
+  délai) ; le classement ; chaque ligne du tableau du §82.5 ; la consigne (sous-domaine, apex, jamais de `A`) ; l'écriture
+  de l'ancre refusée sans route qui la déclare, hors zone, pour un domaine géré ; l'inventaire qui tient l'ancre pour servie.
+- **E2E** : depuis l'accueil, au clavier, ajouter une route sur `app.client.test`, lire la consigne, déclarer, voir « CNAME →
+  ancre » ; rattacher une ancre à une route sans ancre par « Modifier » ; l'inventaire de la Forge range l'ancre parmi les
+  servis et refuse de la supprimer. Vérification visuelle à 1440 px et 390 px.

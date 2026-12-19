@@ -163,9 +163,18 @@ Un cœur ne peut appartenir qu'à un seul Spark, contrainte d'unicité sur `core
 | `tls` | INTEGER | émission automatique du certificat |
 | `enabled` | INTEGER | route active |
 | `applied_at` | TEXT | dernière application réussie vers Caddy |
+| `dns_anchor` | TEXT UNIQUE, NULL | **contrat SPK-214, migration 034 pas encore livrée** — l'ancre DNS d'une route sur un domaine tenu hors du compte : le nom, dans une zone du compte, qui reçoit le `CNAME` du propriétaire (`docs/DAT.md` §82.2). `NULL` : aucune ancre |
 
 L'unicité du domaine est portée par la base, pas par l'interface. `applied_at`
 rend visible toute dérive entre le registre et Caddy.
+
+`dns_anchor` est unique entre les routes (une ancre par route, une route par
+ancre) ; qu'une ancre ne soit le domaine d'aucune route, et qu'une route joker
+n'en porte pas, est tenu par le service, qui nomme la route en conflit (§82.2).
+Changer l'ancre ne remet pas `applied_at` à zéro : Caddy ne la porte pas (§82.7).
+Le `down` de la 034 retire la colonne ; les enregistrements d'ancre posés dans les
+zones restent, et l'inventaire les range alors parmi les noms qu'aucune route ne
+sert.
 
 ## 6 bis. `published_port`
 

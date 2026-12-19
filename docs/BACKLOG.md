@@ -11837,3 +11837,30 @@ identité » alors que la clé de `root` est déjà la clé de déploiement du d
     d'avant** joué de la même façon (la création de son Spark n'aboutit pas hors de la campagne complète).
   - **Pas éprouvé** : la campagne E2E complète d'un trait (elle dépasse la durée d'une commande au premier plan) ; une
     Forge réelle (OP-68).
+
+### [ ] SPK-214 · Un domaine tenu ailleurs : la route porte son ancre DNS, l'assistant compose la consigne du propriétaire
+
+**Demandé le 2026-12-19** par le responsable, sur `#/sparks/app-lumissoly/routes` : premier domaine dont la zone est tenue
+par le client, en `CNAME` vers un nom de `lelabs.tech`. Le montage marche, mais l'écran montre comme des routes les noms
+internes qui ne servent qu'à recevoir le `CNAME`. Décision : « go ahead, one anchor per route, refuse direct A ».
+
+- **Constat mesuré** (lecture seule, 2026-12-19) : quatre routes pour deux noms publics ; les deux routes
+  `*.lumissoly.customers.lelabs.tech` ne servent aucun trafic (Caddy apparie `Host: app.lumissoly.com`), ajoutent une
+  seconde origine publique, et ne peuvent pas être retirées sans que l'inventaire offre de supprimer leur `A`. Détail :
+  `docs/DAT.md` §82.1.
+- Spécification : `docs/DAT.md` **§82** (l'ancre portée par la route, le mode déduit, le `A` direct refusé, la lecture aux
+  serveurs qui font autorité, les verdicts, l'assistant, la conversion de Lumissoly, le doublon `SPARK_DNS_RESOLVER`, la
+  surface d'API) · §38.8.2 et §38.8.3 révisés (une ancre est servie) · §38.9.2 révisé (l'exception du côté propriétaire) ·
+  §38.6.4 bis (la route d'abord) · §38.5.2 · §53.3 (le huitième doublon) · §67.2 (la fiche) · `docs/SCHEMA.md` §6
+  (`dns_anchor`, migration 034) · `docs/DESIGN_SYSTEM.md` §6.27, §6.13 · `docs/MANUAL_PLAN.md` M7 ·
+  `docs/manuel/M7-domaine.md`.
+- Dépend de : SPK-47, SPK-77, SPK-78, SPK-88, SPK-89, SPK-100.
+- Portée : (a) sparkd — migration 034, `declare` / `update` / `match` / `listing`, les bornes du §82.2, la fiche et la
+  récupération, le seed (une route externe avec ancre), la ligne de définition du briefing ; contrat OpenAPI régénéré.
+  (b) console hôte — la lecture publique (`dns-public.js`), le classement, les verdicts, la consigne, les routes
+  `/api/dns/externe/*`, `etat-routes` étendu, le doublon `SPARK_DNS_RESOLVER` (`epreuve.js`, `.env.example`, README).
+  (c) écran — l'assistant dans « Ajouter une route », le champ « Ancre DNS » de « Modifier », le verdict par route, la ligne
+  « Ancre DNS », l'inventaire « servi — ancre de » ; design system ; manuel M7 ; `docs/PROD_MIGRATIONS.md` (sparkd et
+  console à redéployer, migration 034, puis la conversion de Lumissoly du §82.10).
+- DoD : celle du `CLAUDE.md` §17, avec les preuves du DAT §82.14. Reste `[~]` tant que le déploiement et la conversion de
+  Lumissoly n'ont pas été faits et vérifiés sur la Forge réelle.

@@ -16931,3 +16931,23 @@ au profit d'un `monkeypatch` dans la preuve, pour ne pas laisser de réglage d'�
 codant* : le briefing et le dossier de l'agent nomment l'identité et le compte sous lequel cloner — c'est faute de cette
 ligne que l'agent du constat a cherché la clé sous `root` et `spark-docker` à tâtons (CLAUDE.md §5). *Vérifications* :
 voir le backlog ; un parcours de la campagne rouge hors campagne, à l'identique sur le code d'avant.
+
+**SPK-214 : un domaine tenu par le client, en `CNAME` vers un nom à nous (2026-12-19).** *Problème* : le responsable
+constate que l'écran des routes de `app-lumissoly` expose les noms `*.lumissoly.customers.lelabs.tech`, qui ne sont qu'un
+détail du montage DNS d'un domaine tenu par le client. *Observations*, en lecture seule : quatre routes au registre de
+`spark-010` ; `app.lumissoly.com` et `oauth.lumissoly.com` portent chez le client (`dns200.anycast.me`) un `CNAME` vers
+`*.lumissoly.customers.lelabs.tech` (TTL 2940 s et 3600 s), dont la zone `lelabs.tech` du compte porte un `A`
+`51.159.101.248` (TTL 300 s) ; `customers.lelabs.tech` n'est pas une zone. Le résolveur de Node, pointé sur les serveurs
+qui font autorité pour `lumissoly.com`, rend bien le `CNAME` sans passer par un cache, `NODATA` pour un `A` hors apex,
+`NXDOMAIN` pour un nom absent ; une requête `NS` sur un nom en `CNAME` rend `ENODATA`, ce qui laisse remonter jusqu'à la
+coupure de zone. *Analyse* : les routes internes ne servent pas le trafic (Caddy apparie le `Host` public), ajoutent une
+seconde origine, et ne peuvent pas être retirées parce que l'inventaire (§38.8) appellerait leur `A` perdu et offrirait
+de le supprimer. *Solutions envisagées* : (1) masquer les routes internes à l'écran — laisse la seconde origine et le
+piège de l'inventaire ; (2) une ancre par Forge ou par Spark — moins d'enregistrements, mais le client doit changer son
+`CNAME` dès qu'une route change de Spark ; (3) **l'ancre portée par la route**, qui n'est pas une route, un mode déduit
+par la console, une lecture publique aux serveurs qui font autorité ; (4) proposer aussi le `A` direct. *Décision*
+(responsable : « go ahead, one anchor per route, refuse direct A ») : (3) avec une ancre par route, (4) refusé. Contrat :
+DAT §82. *Conséquences* : migration 034 ; un huitième doublon d'épreuve (`SPARK_DNS_RESOLVER`) ; la règle « un domaine
+externe exige une ancre » vit dans la console, faute pour `sparkd` de connaître les zones — compromis dit au §82.2 ; la
+conversion de Lumissoly est un geste humain après déploiement (§82.10), précédé d'une vérification que rien n'emploie
+l'adresse interne.
