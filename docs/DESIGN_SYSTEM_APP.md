@@ -2698,6 +2698,44 @@ inconnu retombe au neutre « état inconnu » (§14.7).
 Preuves observées le 2026-12-19 : `e2e/captures/spk214-routes-externes`, `-mobile`, `spk214-assistant`, `-mobile`,
 `spk214-compte-rendu`, `spk214-rattacher`, `spk214-a-direct`, `-mobile`, `spk214-inventaire` ; manuel `m7-domaine-externe`.
 
+### SPK-DS-65 · « À recréer » : un repère qui porte sa sortie, un geste pour tous, une case cochée qui nomme
+
+**Date** : 2026-12-19 · SPK-211 · `DAT.md` §43.7 bis.3, §43.7 bis.4 · `DESIGN_SYSTEM.md` §1.3, §6.8, §6.10, §6.22,
+§6.23, §9.7, §9.9, §14.4, §14.6 · SPK-DS-35 (« Recréer », destructif)
+
+Un composant partagé, `recreation.js`, porte la confirmation, l'avancement et la case : l'onglet Docker et l'onglet
+Environnement montrent le MÊME geste, et deux copies de sa confirmation finiraient par ne plus dire la même chose.
+
+- **Le repère** : une pastille **`accent`** « À recréer » dans la cellule *État*, suivie du motif en texte — « lit
+  /run/spark/secrets, changé le 19/12 à 10:04, après sa création ». Accent et non `danger` : le conteneur tourne, il lui
+  manque une valeur ; c'est un écart à corriger, pas une panne. L'état ordinaire (à jour, sans lecture, hors Compose) ne
+  fait **aucun bruit** ; un état non vérifié se dit « environnement non vérifié », et sa raison **une fois** au-dessus de
+  la liste (§14.6), jamais répétée par ligne.
+- **La sortie sur la ligne** (§6.8) : *Recréer*, compact et rouge (SPK-DS-35), à côté d'*Inspecter*, sur la seule ligne
+  marquée. Son nom accessible nomme le conteneur (« Recréer helo-web-1 »).
+- **Le geste pour tous** : au-dessus de la liste, un bloc `avertissement` qui compte et nomme les conteneurs, puis
+  *Recréer les N*. La confirmation **prend sa place** (§6.22), rouge, et nomme chaque conteneur avec son fichier de
+  composition ; la perte est dite une fois. Le focus entre sur l'engagement, l'annulation le rend au déclencheur.
+- **L'avancement** : une liste par conteneur, une pastille par statut — `neutral` « en attente », `brand` « en cours »,
+  `success` « recréé », `danger` « refusé » avec ce que Compose a dit —, en `role="status"` `aria-live="polite"`, puis un
+  bilan compté (« 1 recréé(s), 1 refusé(s) sur 2. ») et *Fermer ce compte rendu*. Le repère tombe à la **relecture** de
+  l'inventaire, jamais sur la foi du geste (§1.3).
+- **La case « Recréer ensuite »** (§6.10), sous le bouton qui écrit — acceptation d'une proposition de variables ou de
+  secrets, second pas de l'import dans un Spark : **cochée par défaut** (décision du responsable), elle nomme le fichier
+  et les conteneurs qui le lisent ; une aide dit la perte. Le bouton dit ce qu'il fera : « Ajouter les 2 retenue(s) et
+  recréer », « Importer 1 entrée et recréer » — et perd « et recréer » dès qu'on décoche. Quand aucun conteneur ne lit
+  le fichier, ou que l'inventaire est illisible, la case **n'est pas rendue** (§14.4) et une note dit pourquoi : une case
+  cochée qui ne ferait rien mentirait.
+- **L'avis après une écriture** : une carte « Conteneurs à recréer » en tête de l'onglet Environnement — qui n'a pas la
+  valeur, et *Recréer les N* ; ou « déjà la valeur actuelle », « aucun conteneur ne lit ce fichier », « la liste n'a pas
+  pu être lue ». Elle porte aussi la confirmation et l'avancement, à la même place.
+- **Spark protégé** : tous les boutons restent **visibles et désactivés** (§9.9), décrits par une note qui nomme la levée
+  (« Levez la protection sur l'onglet Infos ») ; la case est désactivée avec la même raison ; le repère reste affiché.
+
+Preuves observées le 2026-12-19 : `e2e/captures/spk211-docker-a-recreer`, `-mobile`, `spk211-docker-confirmation`,
+`spk211-docker-recree`, `spk211-docker-protege`, `spk211-env-avis`, `spk211-proposition-case`, `-mobile`,
+`spk211-proposition-recree`, `spk211-import-decoche` ; aucun débordement horizontal à 390 px (mesuré par le parcours).
+
 ### SPK-DS-E01 · Pas de Tailwind
 
 **Date** : 2026-08-19

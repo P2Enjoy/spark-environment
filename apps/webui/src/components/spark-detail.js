@@ -15,6 +15,9 @@
  * @spec docs/BACKLOG.md#SPK-154 · docs/DAT.md §44.9.8 ·
  *       docs/DESIGN_SYSTEM_APP.md SPK-DS-42 (les commandes SSH dans la section
  *       Accès) — pour `renderAcces`.
+ * @spec docs/BACKLOG.md#SPK-211 (tranche D) · docs/DAT.md §43.7 bis.4 ·
+ *       docs/DESIGN_SYSTEM_APP.md SPK-DS-65 — pour la carte « Conteneurs à recréer » de la
+ *       facette Environnement et l'inventaire passé à ses cases.
  * @spec docs/BACKLOG.md#SPK-152 · docs/DAT.md §7.2 quater, §49.8 ·
  *       docs/DESIGN_SYSTEM_APP.md SPK-DS-41 (le mode partagé plafonné : deux
  *       champs, et un plafond qui attend le démarrage) — pour `ligneCpu`,
@@ -47,6 +50,7 @@ import { DOSSIER_VIDE, renderDossier } from './spark-dossier.js';
 import { renderConnexionSsh } from './spark-acces.js';
 import { NOTES_VIDE, renderNotes } from './spark-notes.js';
 import { PROPOSITIONS_VIDE, renderPropositions } from './spark-suggestions.js';
+import { ENV_DOCKER_VIDE, RECREATION_ENV_VIDE, renderRecreationEnv } from './recreation.js';
 // §12.5 : la table des modes CPU vit à UN SEUL endroit. En recopier une
 // seconde ici ferait diverger deux libellés pour le même mode.
 // `MODES` est DÉJÀ pris dans ce fichier par les modes d'amorçage : on nomme donc
@@ -1028,6 +1032,9 @@ export function renderSparkDetail({ status, spark = null, usage = null, routes =
                                     dossier = DOSSIER_VIDE,
                                     notes = NOTES_VIDE,
                                     propositions = PROPOSITIONS_VIDE,
+                                    // SPK-211 · §43.7 bis.4
+                                    envDocker = ENV_DOCKER_VIDE,
+                                    recreationEnv = RECREATION_ENV_VIDE,
                                     mesures = SUPERVISION_VIDE,
                                     // SPK-183 · §74.10 : la politique de SLA (`null` si sa lecture a
                                     // échoué — l'écran le dit, il ne rend pas une absence) et sa modale.
@@ -1106,9 +1113,16 @@ export function renderSparkDetail({ status, spark = null, usage = null, routes =
     // puis l'état, les sorties du Spark et le socle de la Forge.
     sortie: () => renderPropositions(propositions, ['firewall'])
                   + renderSortieFacette(egress, sortieUi, { nom: spark.name, protege: Boolean(spark.protected) }),
-    environnement: () => renderPropositions(propositions, ['variables', 'secrets'])
+    // SPK-211 · §43.7 bis.4 : la carte « Conteneurs à recréer » d'abord — elle
+    // porte le compte rendu du geste qu'on vient de faire ; puis la case de
+    // l'acceptation et celle de l'import, nourries du même inventaire.
+    environnement: () => renderRecreationEnv(recreationEnv, envDocker,
+                                             { protege: Boolean(spark?.protected) })
+                         + renderPropositions({ ...propositions, envDocker,
+                                                gele: Boolean(spark?.protected) },
+                                              ['variables', 'secrets'])
                          + renderEnvPanel(spark, env, envUi, renderModale, catalogue,
-                                          envImport),
+                                          envImport, envDocker),
     terminal: () => renderTerminal(spark, terminal),
     docker: () => renderDocker(spark, docker),
     journal: () => renderJournal(audit) ||

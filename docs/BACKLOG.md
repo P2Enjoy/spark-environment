@@ -11718,7 +11718,7 @@ exécuter (ou sélectionner), ce tab ne sert pas à grand-chose ».
 - Spécification, DoD : à écrire si le projet rouvre (`docs/DAT.md`, `docs/DESIGN_SYSTEM_APP.md`, manuel, seed ; relevés réels de `spark-experiment` comme
   cas dégradé ; preuve rouge avant, API contre le vrai registre, E2E souris et clavier, captures observées).
 
-### [ ] SPK-211 · Une valeur changée dans la fenêtre d'un Spark arrive aux conteneurs qui la lisent
+### [~] SPK-211 · Une valeur changée dans la fenêtre d'un Spark arrive aux conteneurs qui la lisent
 
 **Rapporté le 2026-12-10** par le responsable : « quand je modifie les valeurs dans la SparkUI, le conteneur ne le lit pas, et si
 je tente un rebuild il me dit interdit ».
@@ -11766,6 +11766,20 @@ je tente un rebuild il me dit interdit ».
   - **E** · le briefing et le dossier de l'agent (ce que l'acceptation fait par défaut, et qu'il ne doit pas compter dessus),
     le manuel M8, `docs/DESIGN_SYSTEM_APP.md`, le seed, OP de déploiement ; E2E souris et clavier, captures observées.
 - **Ce qui reste hors de l'unité** : reconstruire une image (SPK-191, toujours ouverte pour ce sens de « rebuild »).
+- **État au 2026-12-19 — A à E implémentés et vérifiés en local** :
+  - A : migration 035, `env_livraison.py`, `env_delivery` dans la description ; `tests/test_env_livraison.py` (18, dont 7
+    preuves d'API **rouges sur le code d'avant**, et le seed qui date un changement des deux fichiers de `crm-production`) ;
+  - B : `apps/webui/host/docker-env.js` et son branchement à `GET /api/spark/docker` ; `docker-env.test.js` (18) ; banc
+    `node scripts/mesures-spk211.mjs` **vert contre un vrai Docker** (29.10.2, Compose v5.8.1), constat de `devis` rejoué ;
+  - C et D : `recreation.js` (partagé), onglet Docker, onglet Environnement, proposition, import ; tests de rendu (27) ;
+  - E : briefing et dossier (`tests/test_briefing_recreation.py`), manuel M8, SPK-DS-65, seed, OP-71 ; E2E dédié
+    `e2e/recreation-env.test.mjs` vert (souris et clavier depuis l'accueil, refus `423` par requête directe), dix captures
+    observées ; l'E2E dédié rejoint la campagne `make e2e`.
+  - Campagne `make e2e` après synchronisation : 180 sur 182 ; l'assertion de « poser une variable AU CLAVIER » qui
+    attendait l'ancien texte de la modale suit le nouveau (vert rejoué) ; « relier un port » (le focus après le choix de
+    la portée, §14.3) échoue aussi avec la console d'avant SPK-211 — hors de cette unité, signalé à SPK-214.
+  - **Reste pour `[x]`** : rejouer la lecture `compose config --no-env-resolution` sur le Compose d'une Forge réelle
+    (OP-71, prérequis), et le déploiement vérifié.
 - Dépend de : SPK-132 (le geste *Recréer*), SPK-45 (les gestes de cycle de vie), SPK-105 et SPK-114 (l'acceptation), SPK-97 (l'import d'un lot),
   SPK-58 et SPK-133 (le dépôt et le veilleur).
 

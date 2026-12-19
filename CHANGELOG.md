@@ -12,6 +12,21 @@
   Le briefing et le dossier de l'agent disent ce que l'amorçage garantit de `git`, sans recopier de version. Un Spark
   déjà amorcé dont l'image n'a pas `git` cesse d'être « complet » jusqu'à ce qu'on rejoue l'amorçage, qui ne pose alors
   que `git`. Manuel M6 et son illustration ; DAT §42.15 ; OP-72.
+- **SPK-211 — Un conteneur qui n'a pas l'environnement actuel est marqué « À recréer », et se recrée dans le même flux.**
+  Constat sur `devis` (2026-12-10) : un secret changé, la cellule redémarrée, le même conteneur relancé avec l'ancienne
+  valeur et quarante minutes de `401` que rien ne signalait ; la seule sortie était *Recréer*, conteneur par conteneur,
+  depuis l'inspection de chacun. Désormais `sparkd` retient l'empreinte HMAC du contenu de `/etc/spark/env` et de
+  `/run/spark/secrets` à chaque dépôt et date leur **changement réel** (`env_delivery`, migration 035 — un fichier reposé
+  à l'identique au démarrage ne date rien) ; la console lit le `env_file:` de chaque service par `compose config
+  --no-env-resolution` (aucune valeur ne traverse) et marque « À recréer » tout conteneur créé avant le changement d'un
+  fichier qu'il lit. Onglet Docker : le repère, *Recréer* sur la ligne, *Recréer les N* — une confirmation qui nomme
+  chacun, puis les recréations une par une, chacune journalisée. Onglet Environnement : un avis après chaque écriture,
+  avec *Recréer les N* ; à l'acceptation d'une proposition et à l'import d'un lot, une case « Recréer ensuite » **cochée
+  par défaut** (décision du responsable) qui nomme les conteneurs. Spark protégé : les boutons restent visibles et
+  refusent (`423`). Le briefing et le dossier disent à l'agent que `env_file:` décide du repère et que l'acceptation
+  recrée d'office, sans garantie. Banc `node scripts/mesures-spk211.mjs` contre un vrai Docker. Aucune variable ; le
+  doublon `SPARK_DOCKER_COMMAND` gagne les clés `config` et `creations`. DAT §43.7 bis ; SCHEMA §10 nonies ; manuel M8 ;
+  SPK-DS-65 ; OP-71.
 - **SPK-214 — Un domaine tenu par quelqu'un d'autre : la route porte son ancre DNS, et l'écran ne montre plus les noms
   internes comme des routes.** Constat sur `app-lumissoly` : `app.lumissoly.com` (zone du client, `CNAME`) et sa cible
   `app.lumissoly.customers.lelabs.tech` étaient deux routes, la seconde ne servant aucun trafic mais ajoutant une

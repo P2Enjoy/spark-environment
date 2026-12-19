@@ -50,6 +50,7 @@ import { capture as capturerConsole, compare as comparerConsole,
 import { lireEpreuve } from './epreuve.js';
 import { relever as releverDocker, inspecterConteneur, lireJournaux }
   from './docker.js';
+import { completerEnv, creerCacheDefinitions } from './docker-env.js';
 import { agir as agirConteneur, GESTES } from './gestes-docker.js';
 import { sonderShell, SHELL_TROUVE } from './shell-conteneur.js';
 import { CibleSshError } from './spark-ssh.js';
@@ -129,6 +130,9 @@ export function createConsoleHost(options = {}) {
   // les captures montrent les états d'absence, qui ne se provoquent pas sur un
   // faux `sshd` — le relevé lui-même a ses preuves dans `docker.test.js`.
   const lireDocker = options.readDocker ?? null;
+  // SPK-211 · §43.7 bis.3 : les définitions Compose relues au plus une fois par
+  // minute et par projet — une mémoire par hôte console, partagée par les onglets.
+  const definitionsDocker = creerCacheDefinitions();
   // SPK-44, deuxième tranche : mêmes points d'injection que « readDocker », et
   // pour le même motif — les captures ont besoin des ÉCRANS, pas d'un Docker.
   const lireConteneurInjecte = options.readContainer ?? null;
@@ -2179,9 +2183,16 @@ export function createConsoleHost(options = {}) {
       // §37.4.2 bis : le doublon remplace la COMMANDE lancée, pas le mécanisme.
       // Absent en production — le produit lance alors `ssh`.
       if (lireDocker) return { status: 200, body: await lireDocker(decrit.name) };
+      const doublon = epreuve.commande('SPARK_DOCKER_COMMAND');
+      const releve = await releverDocker({ tunnel, spark: decrit, doublon });
+      // SPK-211 · §43.7 bis.3 : le repère « À recréer » de chaque conteneur.
+      // `env_delivery` vient de `sparkd` ; absent d'un runtime plus ancien, le
+      // repère est indéterminé — jamais « à jour ».
       return { status: 200,
-               body: await releverDocker({ tunnel, spark: decrit,
-                                           doublon: epreuve.commande('SPARK_DOCKER_COMMAND') }) };
+               body: await completerEnv(releve, { tunnel, spark: decrit,
+                                                  livraison: decrit.env_delivery,
+                                                  definitions: definitionsDocker,
+                                                  doublon }) };
     },
 
     /**

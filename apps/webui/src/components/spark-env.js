@@ -16,6 +16,8 @@
  *       contrôle sans objet), §14.5 (l'absence se nomme), §14.6 (trois états
  *       distincts), §14.10 (une recherche ne compare que ce que toute entrée
  *       porte)
+ * @spec docs/BACKLOG.md#SPK-211 (tranche D) · docs/DAT.md §43.7 bis.4 (après l'écriture, l'écran nomme
+ *       les conteneurs à recréer et offre de les recréer ; l'import porte la case « Recréer ensuite »)
  *
  * **Deux sections, une par niveau** (§43.6) : ce qui vient de la Forge et ce qui
  * appartient au Spark. Les mélanger ferait perdre l'information la plus
@@ -194,8 +196,8 @@ ${renderBlocEnv({
       </div>
       <p class="note">Un conteneur lit ces fichiers <strong>à sa création</strong> :
       ni l’écrire ici, ni un redémarrage ne lui font lire la nouvelle valeur.
-      Recréez les conteneurs qui l’emploient — onglet Docker, « Recréer ».
-      <a href="#/manuel/M8">Manuel M8 — Exploiter au quotidien</a></p>`,
+      Une fois la valeur posée, cet écran nomme les conteneurs à recréer et offre
+      de les recréer. <a href="#/manuel/M8">Manuel M8 — Exploiter au quotidien</a></p>`,
   })}
 </section>`;
 }
@@ -210,7 +212,7 @@ ${renderBlocEnv({
  */
 export function renderEnvPanel(spark, entrees = [], ui = ENV_VIDE,
                                renderModale = () => '', catalogue = [],
-                               importUi = IMPORT_VIDE) {
+                               importUi = IMPORT_VIDE, envDocker = null) {
   const refusSelection = ui.refusal?.niveau === 'selection'
     ? `<div class="refus" role="alert"><p>${echapper(ui.refusal.message)}</p></div>` : '';
 
@@ -244,6 +246,9 @@ export function renderEnvPanel(spark, entrees = [], ui = ENV_VIDE,
            // Une entrée COCHÉE du catalogue n'est pas remplacée par un import :
            // elle est MASQUÉE, et l'écran le dit avant d'écrire (§43.9.4).
            cochees: entrees.filter((e) => e.origin === 'forge').map((e) => e.name),
+           // SPK-211 · §43.7 bis.4 : qui lit ces fichiers, pour la case
+           // « Recréer ensuite ».
+           envDocker, gele: Boolean(spark?.protected),
          });
 }
 

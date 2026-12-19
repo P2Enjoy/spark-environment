@@ -1010,7 +1010,9 @@ test('poser une variable AU CLAVIER, et la retirer', async () => {
     // relire. « Ne redémarre rien » laissait croire qu'un redémarrage suffisait.
     const modale = await page.innerText('dialog.modale[open]');
     assert.match(modale, /lit ces fichiers à sa création/);
-    assert.match(modale, /onglet Docker, « Recréer »/);
+    // SPK-211 · §43.7 bis.4 : le geste n'est plus à chercher dans l'onglet
+    // Docker — l'écran nommera les conteneurs à recréer et offrira de le faire.
+    assert.match(modale, /cet écran nomme les conteneurs à recréer et offre de les recréer/);
 
     await page.fill('#env-nom-spark', 'PARCOURS_E2E');
     await page.fill('#env-valeur-spark', 'valeur-du-parcours');
@@ -5502,7 +5504,7 @@ test('confirmer le dépannage ouvre la session, et le journal la compte À PART'
 
 // --- SPK-44 · L'ONGLET DOCKER, EN LECTURE (§37.6) ---------------------------
 
-test('l’onglet Docker liste ce qui tourne, sans offrir de geste SUR un conteneur', async () => {
+test('l’onglet Docker liste ce qui tourne, et son seul geste est la sortie du repère « À recréer »', async () => {
   await parcours('docker-inventaire', async () => {
     // Depuis la liste, comme un exploitant. « crm-production » est en marche et
     // porte une cellule : c'est le cas nominal.
@@ -5543,7 +5545,14 @@ test('l’onglet Docker liste ce qui tourne, sans offrir de geste SUR un contene
       assert.ok(!/démarrer|arrêter|redémarrer|supprimer|relancer/i.test(libelle),
                 `geste interdit offert : ${libelle}`);
     }
-    assert.equal(await page.$$eval('.bouton--destructif', (l) => l.length), 0);
+    // RÉVISÉE le 2026-12-19 par SPK-211 (décision du responsable, DAT §43.7 bis.4) :
+    // la liste porte UN geste, et seulement sur un conteneur marqué « À recréer » —
+    // la sortie de son repère (DESIGN_SYSTEM.md §6.8) —, plus « Recréer les N ».
+    // Le seed date un changement d'environnement de « crm-production » après la
+    // création de « helo-web-1 » : c'est lui, et lui seul, qui le porte.
+    const destructifs = await page.$$eval('.bouton--destructif',
+      (l) => l.map((b) => [b.dataset.recreation ?? '', b.dataset.conteneur ?? '']));
+    assert.deepEqual(destructifs.sort(), [['tous', ''], ['un', 'helo-web-1']]);
 
     // §36.7 : une lecture ne se journalise pas. Le relevé passe toutes les cinq
     // secondes ; le journaliser le remplirait de bruit.

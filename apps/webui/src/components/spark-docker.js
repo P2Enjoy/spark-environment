@@ -10,16 +10,26 @@
  *       pile Compose) · docs/DESIGN_SYSTEM_APP.md SPK-DS-35 — pour le geste
  *       `recreate`, sa confirmation, et les lignes « Pile Compose » de
  *       l'inspection
+ * @spec docs/BACKLOG.md#SPK-211 (tranche C) · docs/DAT.md §43.7 bis.3 (le repère
+ *       « À recréer »), §43.7 bis.4 (« Recréer » sur la ligne, « Recréer les N »)
+ *       · docs/DESIGN_SYSTEM.md §6.8 (la pastille porte sa sortie) ·
+ *       docs/DESIGN_SYSTEM_APP.md SPK-DS-65 — pour `repere`, `bandeauRecreation`
+ *       et la colonne des gestes de la liste
  *
- * **Aucun bouton d'action.** SPK-44 est en lecture ; les gestes sur un conteneur
- * sont l'objet de SPK-45. Un bouton posé ici laisserait croire que cet onglet
- * peut agir, et le §1.4 interdit d'afficher une commande qui n'existe pas.
+ * La liste ne porte qu'UN geste, et seulement sur un conteneur à recréer : la
+ * sortie de son repère (§6.8). Les autres gestes (SPK-45) vivent sur le
+ * conteneur ouvert, où l'on sait ce qu'on touche.
  *
  * SPK-DS-05 : les mesures affichées viennent de Docker, **à l'intérieur** de la
  * cellule, et se comparent à ce que la cellule voit d'elle-même. Elles ne sont
  * jamais mises dans la même jauge que celles du Spark, qui viennent du runtime
  * et se comparent à ses quotas. Chacune est donc écrite avec son référentiel.
  */
+
+import {
+  A_RECREER, INDETERMINE, RECREATION_VIDE, aRecreer, motifRepere, noteGel,
+  renderAvancement, renderConfirmation,
+} from './recreation.js';
 
 /** Le même jeton que l'hôte console rend (apps/webui/host/docker.js). */
 const CONTENEUR_INCONNU = 'conteneur_inconnu';
@@ -84,6 +94,8 @@ export const DOCKER_VIDE = {
   confirme: null,         // la clé du geste dont la confirmation est ouverte
   enCours: null,          // la clé du geste parti, tant qu'il n'est pas revenu
   issue: null,            // { state, titre, detail, refus }
+  // SPK-211 · §43.7 bis.4 : « Recréer » sur la ligne et « Recréer les N ».
+  recreation: RECREATION_VIDE,
 };
 
 /** L'état d'un conteneur, dit en français (§14.7). */
@@ -96,16 +108,36 @@ const ETATS_CONTENEUR = {
   dead: { libelle: 'mort', token: 'danger' },
 };
 
-function ligneConteneur(c) {
+/**
+ * Le repère « À recréer » d'un conteneur (§43.7 bis.3), ou ce qui le remplace.
+ *
+ * Accent et non danger : le conteneur tourne, il n'a simplement pas encore la
+ * valeur actuelle — c'est un écart à corriger, pas une panne (§6.8). Un état non
+ * vérifié se DIT (§14.6), jamais « à jour » par défaut ; l'état ordinaire ne fait
+ * pas de bruit.
+ */
+function repere(c) {
+  if (c.env?.state === A_RECREER) {
+    return `<span class="badge badge--accent">À recréer</span>
+      <span class="note">${echapper(motifRepere(c.env))}</span>`;
+  }
+  if (c.env?.state === INDETERMINE) {
+    return '<span class="note">environnement non vérifié</span>';
+  }
+  return '';
+}
+
+function ligneConteneur(c, gele) {
   const etat = ETATS_CONTENEUR[c.state] ?? { libelle: c.state || 'inconnu', token: 'neutral' };
   // §14.6 : une mesure absente ne devient pas zéro. Elle se NOMME.
   const cpu = c.cpu ?? null;
   const memoire = c.memory ?? null;
-  return `<tr>
+  const recreer = c.env?.state === A_RECREER;
+  return `<tr data-conteneur-ligne="${echapper(c.name)}">
     <td><strong>${echapper(c.name)}</strong>
       <span class="technique" title="${echapper(c.image)}">${echapper(c.image)}</span></td>
     <td><span class="badge badge--${etat.token}">${echapper(etat.libelle)}</span>
-      <span class="note">${echapper(c.status)}</span></td>
+      <span class="note">${echapper(c.status)}</span>${repere(c)}</td>
     <td>${cpu ? `<span class="technique">${echapper(cpu)}</span>`
       : '<span class="absence-cellule">non mesuré</span>'}</td>
     <td>${memoire ? `<span class="technique">${echapper(memoire)}</span>`
@@ -113,10 +145,49 @@ function ligneConteneur(c) {
     <td>${c.ports
       ? `<span class="technique">${echapper(c.ports)}</span>`
       : ''}</td>
-    <td><button type="button" class="bouton bouton--compact"
-                data-docker="ouvrir" data-conteneur="${echapper(c.name)}">
-      Inspecter</button></td>
+    <td><div class="formulaire__actions"><button type="button" class="bouton bouton--compact"
+                data-docker="ouvrir" data-conteneur="${echapper(c.name)}"
+                aria-label="Inspecter ${echapper(c.name)}">
+      Inspecter</button>${recreer ? `
+      <button type="button" class="bouton bouton--compact bouton--destructif"
+              data-recreation="un" data-conteneur="${echapper(c.name)}"
+              aria-label="Recréer ${echapper(c.name)}"
+              ${gele ? 'disabled aria-describedby="gel-recreation-docker"' : ''}>
+        Recréer</button>` : ''}</div></td>
   </tr>`;
+}
+
+/**
+ * Au-dessus de la liste : combien n'ont pas l'environnement actuel, et le geste
+ * qui les recrée tous (§43.7 bis.4) — puis sa confirmation et son avancement,
+ * à la même place (§6.22).
+ */
+function bandeauRecreation(conteneurs, etat, spark) {
+  const gele = Boolean(spark?.protected);
+  const recreation = etat.recreation ?? RECREATION_VIDE;
+  const enRetard = conteneurs.filter((c) => c.env?.state === A_RECREER);
+  const raisons = [...new Set(conteneurs.filter((c) => c.env?.state === INDETERMINE)
+    .map((c) => c.env.reason).filter(Boolean))];
+  const confirmation = renderConfirmation(recreation, { cle: 'docker', protege: gele });
+  const avancement = renderAvancement(recreation, { cle: 'docker' });
+  const n = enRetard.length;
+  const bandeau = n && !confirmation && !recreation.enCours
+    ? `<div class="avertissement" role="status" data-recreation-bandeau="docker">
+        <p><strong>${n} conteneur(s) n’ont pas encore l’environnement actuel</strong> :
+          ${echapper(enRetard.map((c) => c.name).join(', '))}. Ni un redémarrage, ni
+          le temps ne leur font relire leurs fichiers d’environnement ; les recréer, si.</p>
+        <p class="formulaire__actions"><button type="button"
+          class="bouton bouton--compact bouton--destructif" data-recreation="tous"
+          ${gele ? 'disabled aria-describedby="gel-recreation-docker"' : ''}>
+          Recréer les ${n}</button></p>
+      </div>`
+    : '';
+  // §14.6 : un repère non vérifié dit POURQUOI, une fois pour tous.
+  const indetermine = raisons.length
+    ? `<p class="note">Environnement non vérifié : ${echapper(raisons.join(' '))}</p>`
+    : '';
+  const gel = gele && (n || confirmation) ? noteGel('docker') : '';
+  return avancement + bandeau + confirmation + (confirmation ? '' : gel) + indetermine;
 }
 
 export function renderDocker(spark, etat = DOCKER_VIDE) {
@@ -166,13 +237,14 @@ export function renderDocker(spark, etat = DOCKER_VIDE) {
   <p class="note">Ce que Docker rapporte <strong>depuis l’intérieur</strong> de la
   cellule. Ces mesures se comparent à ce que la cellule voit d’elle-même, jamais
   aux quotas du Spark — ce sont deux référentiels différents.</p>
+  ${bandeauRecreation(conteneurs, etat, spark)}
   <div class="table-defilante">
     <table>
       <thead>
         <tr><th>Conteneur</th><th>État</th><th>Processeur</th><th>Mémoire</th>
             <th>Ports</th><th><span class="sr-only">Inspection</span></th></tr>
       </thead>
-      <tbody>${conteneurs.map(ligneConteneur).join('')}</tbody>
+      <tbody>${conteneurs.map((c) => ligneConteneur(c, Boolean(spark?.protected))).join('')}</tbody>
     </table>
   </div>
   <p class="note">Relevé toutes les cinq secondes tant que cet onglet est ouvert,

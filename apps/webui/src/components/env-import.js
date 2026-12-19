@@ -12,6 +12,9 @@
  *       la modale), §6.9 (champ), §6.14 (tableau), §9.9 (désactivé mais
  *       visible), §14.3 (ne pas repeindre en cours de frappe), §14.5 (l'absence
  *       se nomme)
+ * @spec docs/BACKLOG.md#SPK-211 (tranche D) · docs/DAT.md §43.7 bis.4 (à l'import dans un Spark, la case
+ *       « Recréer ensuite », cochée par défaut, qui nomme les conteneurs ; le bouton dit ce qu'il fera) ·
+ *       docs/DESIGN_SYSTEM_APP.md SPK-DS-65 — pour `FICHIERS_IMPORT`, `libelleImport` et la case
  *
  * **L'analyse vit ici, pas sur la Forge.** Le serveur ne reçoit jamais le texte
  * collé : il reçoit des entrées structurées (§43.10.3). C'est ce qui lui permet
@@ -19,9 +22,28 @@
  * ici de montrer les refus AVANT d'écrire quoi que ce soit.
  */
 
+import { FICHIER_SECRETS, FICHIER_VARIABLES, nommesParLaCase, renderCaseRecreer }
+  from './recreation.js';
+
 const echapper = (v) =>
   String(v ?? '').replace(/[&<>"']/g, (c) =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+/**
+ * SPK-211 · §43.7 bis.4 : un lot peut porter les deux natures, et une case de
+ * ligne change sans repeindre — la case de recréation vise donc les DEUX
+ * fichiers. Seul celui qui change réellement marque un conteneur (§43.7 bis.2).
+ */
+export const FICHIERS_IMPORT = [FICHIER_VARIABLES, FICHIER_SECRETS];
+
+/** Le bouton d'engagement du second pas, recréation comprise. */
+export function libelleImport(ui, { envDocker = null, gele = false } = {}) {
+  if (ui.confirming) return 'Continuer malgré les protections';
+  const n = ui.lignes.length;
+  const recree = envDocker && ui.recreer !== false && !gele
+    && nommesParLaCase(envDocker, FICHIERS_IMPORT).length > 0;
+  return `Importer ${n} entrée${n > 1 ? 's' : ''}${recree ? ' et recréer' : ''}`;
+}
 
 /**
  * La grammaire du shell, MIROIR de `environnement.NOM` côté Forge (§43.9.1).
@@ -252,7 +274,7 @@ function ligneRelue(entree, existantes, cochees) {
   </tr>`;
 }
 
-function renderRelire(ui, existantes, cochees) {
+function renderRelire(ui, existantes, cochees, recreation = null) {
   const { lignes, refus, supplantees } = ui;
 
   const tableau = lignes.length ? `<div class="tableau-enveloppe">
@@ -306,6 +328,8 @@ function renderRelire(ui, existantes, cochees) {
   ${tableau}
   ${doubles}
   ${refuses}
+  ${lignes.length && recreation ? renderCaseRecreer({ id: 'recreer-import', fichiers: FICHIERS_IMPORT,
+      envDocker: recreation.envDocker, coche: ui.recreer !== false, gele: recreation.gele }) : ''}
   ${confirmation}`;
 }
 
@@ -318,9 +342,13 @@ function renderRelire(ui, existantes, cochees) {
  */
 export function renderImportEnv({ portee = 'forge', ui = IMPORT_VIDE,
                                   existantes = [], cochees = [],
-                                  renderModale = () => '' } = {}) {
+                                  renderModale = () => '', envDocker = null,
+                                  gele = false } = {}) {
   const relire = ui.pas === 'relire';
   const rien = relire && !ui.lignes.length;
+  // SPK-211 : la recréation ne concerne qu'un import DANS un Spark — le
+  // catalogue de la Forge n'écrit dans aucune cellule tant qu'on ne le coche pas.
+  const recreation = portee === 'spark' && envDocker ? { envDocker, gele } : null;
   return renderModale({
     ouverte: Boolean(ui.open),
     id: 'env-import',
@@ -329,14 +357,11 @@ export function renderImportEnv({ portee = 'forge', ui = IMPORT_VIDE,
       : 'Importer dans ce Spark',
     // §9.9 : l'action EXISTE et reste visible ; son indisponibilité est un état
     // connu et nommable — le texte ne porte aucune ligne exploitable.
-    engagement: relire
-      ? (ui.confirming ? 'Continuer malgré les protections'
-                       : `Importer ${ui.lignes.length} entrée${ui.lignes.length > 1 ? 's' : ''}`)
-      : 'Analyser',
+    engagement: relire ? libelleImport(ui, recreation ?? {}) : 'Analyser',
     desactivee: rien,
     indication: rien ? 'Corrigez le texte : aucune ligne n’est exploitable.' : null,
     refus: ui.refusal,
     occupee: ui.busy,
-    corps: relire ? renderRelire(ui, existantes, cochees) : renderColler(ui),
+    corps: relire ? renderRelire(ui, existantes, cochees, recreation) : renderColler(ui),
   });
 }

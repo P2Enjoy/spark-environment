@@ -73,6 +73,7 @@ from .analyse import TYPES as analyse_types
 from . import reseaux as reseaux_service
 from . import projets as projets_service
 from . import environnement as env_service
+from . import env_livraison
 from . import sshkeys
 from .lifecycle import Command
 from .migrations import applied, upgrade, verify
@@ -1397,8 +1398,12 @@ def create_app(config: Config) -> FastAPI:
         if not spark.get("incus_name"):
             return
         cle = env_service.charger_cle(config.secret_key_file)
-        for chemin, contenu in env_service.fichiers(
-                connection, cle, spark["id"]).items():
+        # SPK-211 · §43.7 bis.2 : l'instant est relevé AVANT le dépôt, et retenu
+        # APRÈS son succès — un conteneur recréé ensuite a toujours une création
+        # postérieure, et un dépôt raté ne marque rien.
+        quand = env_livraison.instant()
+        contenus = env_service.fichiers(connection, cle, spark["id"])
+        for chemin, contenu in contenus.items():
             app.state.incus.push_file(
                 spark["incus_name"], chemin, contenu, mode="0600")
         # SPK-94 · §42.2 ter : posés fermés, puis ouverts au compte rootless
@@ -1407,6 +1412,9 @@ def create_app(config: Config) -> FastAPI:
         # démarre pas alors que le produit a posé son environnement.
         _ouvrir_au_rootless(connection, spark, env_service.DOSSIERS_OUVERTS,
                             env_service.FICHIERS_OUVERTS)
+        # SPK-211 · §43.7 bis.2 : retenu après l'ouverture au compte rootless —
+        # un fichier posé mais illisible par Compose n'est pas encore déposé.
+        env_livraison.retenir(connection, cle, spark["id"], contenus, quand)
         # SPK-60 · §44.4 : une variable posee change le briefing lui-meme
         # (ses NOMS, jamais ses valeurs). Le faire dans le meme chemin evite
         # qu'une nouvelle route d'environnement oublie la seconde projection.
@@ -5135,8 +5143,11 @@ def create_app(config: Config) -> FastAPI:
             try:
                 spark = service.by_name(connection, name)
                 # SPK-116 · §61.4 : la section Projets de la facette Infos.
+                # SPK-211 · §43.7 bis.2 : quand chaque fichier lu par
+                # `env_file:` a changé — jamais son empreinte.
                 return {**spark, "projects": projets_service.par_spark(connection)
-                        .get(spark["id"], [])}
+                        .get(spark["id"], []),
+                        "env_delivery": env_livraison.lire(connection, spark["id"])}
             except service.NotFound as erreur:
                 raise HTTPException(status_code=404, detail={
                     "error": "not_found", "message": str(erreur)}) from erreur

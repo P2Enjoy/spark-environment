@@ -38,9 +38,13 @@
  * @spec docs/BACKLOG.md#SPK-194 · docs/DAT.md §78.7 (la proposition de sorties : relue ligne par ligne,
  *       chaque ligne avec son étiquette et le verdict du serveur ; « Ajouter » inactif tant qu'une ligne
  *       retenue est refusée) · docs/DESIGN_SYSTEM_APP.md SPK-DS-60 — pour la nature `firewall`
+ * @spec docs/BACKLOG.md#SPK-211 (tranche D) · docs/DAT.md §43.7 bis.4 (à l'acceptation d'une proposition
+ *       de variables ou de secrets, la case « Recréer ensuite », cochée par défaut, qui nomme les conteneurs ;
+ *       le bouton dit ce qu'il fera) · docs/DESIGN_SYSTEM_APP.md SPK-DS-65 — pour `caseRecreer`, `libelleAjout`
  */
 
 import { analyser, renderEtiquette } from './env-import.js';
+import { fichierDe, renderCaseRecreer, nommesParLaCase } from './recreation.js';
 import { lireProposition, definitionDe as definitionSonde } from './sante-import.js';
 import { lireProposition as lirePropositionSortie, definitionDe as definitionSortie } from './sortie-import.js';
 
@@ -413,6 +417,29 @@ function relecture(suggestion, ui) {
   return avertissementTls + avertissementScript + tableau + fautives;
 }
 
+/** Les natures dont l'acceptation écrit un fichier lu par `env_file:` (§43.7 bis.4). */
+const NATURES_ENV = { variables: false, secrets: true };
+
+/**
+ * La case « Recréer ensuite » d'une nature d'environnement, ou rien.
+ *
+ * `ui.envDocker` est l'inventaire lu pour l'onglet ; `ui.recreer[kind]` ne vaut
+ * `false` que si on l'a décochée — la case naît cochée (décision du responsable).
+ */
+function caseRecreer(kind, ui) {
+  if (!(kind in NATURES_ENV)) return '';
+  return renderCaseRecreer({ id: `recreer-${kind}`, fichiers: [fichierDe(NATURES_ENV[kind])],
+                             envDocker: ui.envDocker, coche: ui.recreer?.[kind] !== false,
+                             gele: Boolean(ui.gele) });
+}
+
+/** Ce que le bouton d'ajout fera, recréation comprise (§43.7 bis.4). */
+export function libelleAjout(kind, gardees, ui) {
+  const recree = kind in NATURES_ENV && ui.recreer?.[kind] !== false && !ui.gele
+    && nommesParLaCase(ui.envDocker, [fichierDe(NATURES_ENV[kind])]).length > 0;
+  return `Ajouter les ${gardees} retenue(s)${recree ? ' et recréer' : ''}`;
+}
+
 /** Le bloc d'une nature : la bannière, puis la relecture quand on l'ouvre. */
 function bloc(suggestion, ui) {
   const { kind } = suggestion;
@@ -452,7 +479,7 @@ function bloc(suggestion, ui) {
           data-sugg-appliquer="${kind}" data-sha="${echapper(suggestion.sha256)}"
           aria-describedby="sugg-attente-${kind}"
           ${enCours || !gardees.length || attente.length || refusees.length ? 'disabled' : ''}>${
-            enCours ? 'Application…' : `Ajouter les ${gardees.length} retenue(s)`}</button>
+            enCours ? 'Application…' : libelleAjout(kind, gardees.length, ui)}</button>
         <button type="button" class="bouton" data-sugg-refuser="${kind}"
           data-sha="${echapper(suggestion.sha256)}"
           ${enCours ? 'disabled' : ''}>Tout refuser</button>
@@ -464,6 +491,7 @@ function bloc(suggestion, ui) {
         refusees.length ? `${refusees.length} ligne(s) refusée(s) par le produit :
         ${echapper(refusees.map((e) => e.name ?? e.nom).join(', '))}. Décochez-les : elles resteront dans
         la cellule, pour que leur auteur les corrige.` : ''}</p>
+      ${caseRecreer(kind, ui)}
       <p class="note">Ce que vous ajoutez sort du fichier de la cellule ;
       <strong>ce que vous ne retenez pas y reste, en attente</strong>, jusqu’à
       ce que vous l’ajoutiez ou choisissiez « Tout refuser ». C’est ainsi que

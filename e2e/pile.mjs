@@ -277,8 +277,33 @@ export async function monterPile({ dns = null, notify = null, github = null, dns
       compose: "case \"$0\" in"
         + " *base*) printf '%b\\n' ' Container helo-base-1 Recreate'"
         + " 'Error response from daemon: No such image: postgres:16' >&2; exit 1 ;;"
-        + " *) printf '%b\\n' ' Container recree Recreate' ' Container recree Started' >&2 ;;"
+        // SPK-211 · §43.7 bis.3 : une recréation réussie DATE le nouveau
+        // conteneur — le dernier mot de la commande est le service, cité. La
+        // lecture des créations rend ensuite cette date, et le repère tombe.
+        + ` *) s=$(printf %s "\${0##* }" | tr -d "'");`
+        + ` date -u +%Y-%m-%dT%H:%M:%S.%NZ > ${JSON.stringify(join(dossier, 'recree-'))}"$s";`
+        + " printf '%b\\n' ' Container recree Recreate' ' Container recree Started' >&2 ;;"
         + ' esac',
+      // SPK-211 · §43.7 bis.3 : la création de chaque conteneur, à la
+      // nanoseconde, et ses étiquettes Compose. « helo-web-1 » a été créé avant
+      // toute écriture d'environnement de la campagne, sauf s'il a été recréé
+      // depuis ; « distroless-1 » n'a pas d'étiquettes (`docker run`).
+      creations: `w=${JSON.stringify(join(dossier, 'recree-web'))};`
+        + ` b=${JSON.stringify(join(dossier, 'recree-base'))};`
+        + " cw=2026-08-20T18:51:30.000000000Z; [ -f \"$w\" ] && cw=$(cat \"$w\");"
+        + " cb=2026-08-20T18:51:30.000000000Z; [ -f \"$b\" ] && cb=$(cat \"$b\");"
+        + " printf '%b\\n'"
+        + " \"/helo-web-1\\t$cw\\thelo\\tweb\\t/srv/helo\\t/srv/helo/compose.yml\\t\\tFalse\""
+        + " \"/helo-base-1\\t$cb\\thelo\\tbase\\t/srv/helo\\t/srv/helo/compose.yml\\t\\tFalse\""
+        + " '/distroless-1\\t2026-08-20T18:51:30.000000000Z\\t\\t\\t\\t\\t\\t'",
+      // SPK-211 · §43.7 bis.1 : la lecture des définitions, sans aucune valeur.
+      // « web » lit les deux fichiers du Spark, « base » n'en lit aucun.
+      config: "printf '%s\\n' '"
+        + JSON.stringify({ name: 'helo', services: {
+          web: { image: 'nginx:alpine', env_file: [{ path: '/etc/spark/env' },
+                                                   { path: '/run/spark/secrets' }] },
+          base: { image: 'postgres:16' } } })
+        + "'",
       kill: "case \"$0\" in"
         + " *parti*) echo 'Error response from daemon: cannot kill container:"
         + " parti: No such container' >&2; exit 1 ;;"

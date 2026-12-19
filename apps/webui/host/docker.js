@@ -321,9 +321,36 @@ export function doublonPour(doublon, commande) {
   // VRAIE commande `ssh`, qui échoue en 255 et fait rendre à l'écran « aucun
   // serveur SSH ne répond » — un diagnostic qui ne dit rien du geste. SPK-132 :
   // `compose` est la recréation du §37.7.5.
-  const geste = /docker\s+(ps|stats|inspect|logs|start|stop|restart|kill|exec|compose)\b/
-    .exec(commande)?.[1] ?? '*';
-  return table[geste] ?? table['*'] ?? null;
+  return table[gesteDuDoublon(commande)] ?? table['*'] ?? null;
+}
+
+/**
+ * Le geste qu'une commande porte, tel que le doublon le nomme.
+ *
+ * @spec docs/BACKLOG.md#SPK-211 · docs/DAT.md §43.7 bis.5 — `config` et `creations`
+ *
+ * SPK-211 : deux lectures de plus, reconnues AVANT la table du §37.7 parce que
+ * leur texte contient aussi `docker ps`/`docker compose` : `config` est la
+ * lecture des définitions (`compose … config`), `creations` celle de la création
+ * de tous les conteneurs (`docker container inspect`).
+ */
+export function gesteDuDoublon(commande) {
+  const texte = String(commande ?? '');
+  if (/docker\s+compose\b[^|;]*\bconfig\b/.test(texte)) return 'config';
+  if (/docker\s+container\s+inspect\b/.test(texte)) return 'creations';
+  return /docker\s+(ps|stats|inspect|logs|start|stop|restart|kill|exec|compose)\b/
+    .exec(texte)?.[1] ?? '*';
+}
+
+/**
+ * Lance une commande DANS le Spark, par le chemin du §37.2.
+ *
+ * @spec docs/BACKLOG.md#SPK-211 · docs/DAT.md §43.7 bis.3 — exporté pour les deux
+ *       lectures du repère « À recréer » (`docker-env.js`), qui passent par le même
+ *       chemin que l'inventaire.
+ */
+export function lancer(tunnel, spark, commande, spawnFn = spawn, doublon = null) {
+  return surLeSpark(tunnel, spark, commande, spawnFn, doublon);
 }
 
 // @spec docs/BACKLOG.md#SPK-212 · docs/DAT.md §81.2 point 3, §81.4 (la cible SSH nomme

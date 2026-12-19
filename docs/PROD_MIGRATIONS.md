@@ -172,6 +172,37 @@ Risques       : les gabarits ont été mesurés dans des images de CONTENEUR des
                 dernières lignes de l'erreur (DAT §42.9.7), sans toucher aux autres éléments déjà posés.
 ```
 
+### OP-71 · Le repère « À recréer » et la recréation dans le même flux — `sparkd` (migration 035) et la console (SPK-211)
+
+```
+État          : EN ATTENTE — à jouer sur instruction du responsable. Indépendante des autres opérations, mais la
+                migration 035 suit la 034 (OP-70) : un registre ne s'applique pas de 035 sans 034.
+Quoi          : la table env_delivery (migration 035) ; `sparkd` y retient, à chaque dépôt d'environnement réussi,
+                l'empreinte HMAC du contenu de /etc/spark/env et /run/spark/secrets, et date leur changement réel ;
+                GET /v1/sparks/{nom} rend `env_delivery` (chemins et changed_at, jamais l'empreinte). La console
+                marque « À recréer » les conteneurs dont le env_file: lit un fichier changé après leur création,
+                et offre de les recréer depuis l'onglet Docker, l'avis d'écriture, l'acceptation et l'import
+                (DAT §43.7 bis).
+Migration     : 035_env_delivery — crée une table vide ; aucune donnée transformée. Les lignes naissent au premier
+                dépôt, SANS instant : le veilleur des démarrages dépose dans chaque cellule en marche au démarrage de
+                sparkd. Aucun conteneur n'est donc marqué au déploiement ; un conteneur déjà périmé ce jour-là le sera
+                au premier changement suivant de son fichier (DAT §43.7 bis.2).
+                Retour arrière : le `down` supprime la table ; seul le repère est perdu.
+À redéployer  : sparkd, PUIS la console du poste. Une console à jour face à un sparkd d'avant : chaque conteneur qui
+                lit l'environnement est dit « environnement non vérifié », jamais « à jour ».
+Prérequis     : Compose dans chaque cellule doit accepter `config --no-env-resolution` (mesuré sur v5.8.1 au poste).
+                ACTION HUMAINE de vérification, en lecture seule, sur une cellule de la Forge :
+                  docker compose version ; docker compose config --help | grep no-env-resolution
+                Un Compose qui la refuse rend le repère « environnement non vérifié » pour ce projet.
+Variables     : AUCUNE. Le doublon d'épreuve SPARK_DOCKER_COMMAND gagne deux clés (config, creations), ignorées sans
+                SPARK_EPREUVE=1.
+Vérification  : ouvrir l'onglet Docker d'un Spark en marche (aucun repère attendu au déploiement) ; poser une
+                variable de test dans l'onglet Environnement → l'avis nomme les conteneurs qui lisent /etc/spark/env ;
+                l'onglet Docker les marque « À recréer » ; les retirer puis retirer la variable de test.
+Risques       : Recréer supprime le conteneur (ce qu'il avait écrit hors de ses volumes est perdu) — le geste reste
+                confirmé, et la case de l'acceptation se décoche.
+```
+
 ### OP-70 · Un domaine tenu ailleurs : la route porte son ancre DNS — `sparkd` (migration 034) et la console (SPK-214)
 
 ```

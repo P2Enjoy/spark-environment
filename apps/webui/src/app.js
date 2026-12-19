@@ -32,11 +32,16 @@ import { DEPOT_CLE_VIDE } from './components/spark-depot-cle.js';
 import { DOSSIER_VIDE, rebondDuServeur } from './components/spark-dossier.js';
 import { NOTES_VIDE } from './components/spark-notes.js';
 import { PROPOSITIONS_VIDE, comprendre, enAttente as lignesEnAttente,
-         entreesAppliquees, lignesAConserver } from './components/spark-suggestions.js';
+         entreesAppliquees, lignesAConserver, libelleAjout } from './components/spark-suggestions.js';
 import { ENV_VIDE } from './components/spark-env.js';
 import { CATALOGUE_VIDE as CATALOGUE_ENV_VIDE, renderForgeEnv } from './components/forge-env.js';
 import { IMPORT_VIDE, analyser } from './components/env-import.js';
 import { DOCKER_VIDE } from './components/spark-docker.js';
+import {
+  ENV_DOCKER_VIDE, RECREATION_ENV_VIDE, RECREATION_VIDE, aRecreer, enRetardPour, fichierDe,
+  nommesParLaCase, preparer, recreerEnSerie,
+} from './components/recreation.js';
+import { FICHIERS_IMPORT, libelleImport } from './components/env-import.js';
 import { TERMINAL_VIDE, CHAMP_TERMINAL, COMPTE_ADMIN, destinationPorteSession }
   from './components/spark-terminal.js';
 import { INVENTAIRE_VIDE, renderSessionRegistry } from './components/session-registry.js';
@@ -135,6 +140,10 @@ const etat = { status: 'loading', sparks: [], usage: {}, error: null, forgeListe
                // deux écrans est affiché à la fois et qu'une seule modale
                // s'ouvre à la fois (§6.27) ; `open` porte la portée visée.
                envImport: { ...IMPORT_VIDE, lignes: [], refus: [], supplantees: [] },
+               // SPK-211 · §43.7 bis.4 : qui lit quoi, pour l'onglet Environnement,
+               // et la recréation qu'il porte.
+               envDocker: { ...ENV_DOCKER_VIDE },
+               recreationEnv: { ...RECREATION_ENV_VIDE },
                creation: { values: { ...DEFAUTS }, errors: {}, refusal: null,
                            pools: null, cores: null, submitting: false, images: [] },
                admin: { ...ADMIN_VIDE, values: { ...ADMIN_VIDE.values } },
@@ -436,6 +445,7 @@ function peindre() {
                             santeUi: etat.sante, santeStandard: etat.detail?.santeStandard ?? null,
                             egress: etat.detail?.egress ?? null, sortieUi: etat.sortieSpark,
                             envUi: etat.envUi, envImport: etat.envImport,
+                            envDocker: etat.envDocker, recreationEnv: etat.recreationEnv,
                             facette: etat.facette, terminal: etat.terminal,
                             amorcage: etat.amorcage, docker: etat.docker,
                             identite: etat.identite, depotCle: etat.depotCle,
@@ -1929,6 +1939,150 @@ document.addEventListener('click', (evenement) => {
   }
 });
 
+/**
+ * Recréer les conteneurs qui n'ont pas l'environnement actuel (SPK-211).
+ *
+ * @spec docs/BACKLOG.md#SPK-211 (tranches C et D) · docs/DAT.md §43.7 bis.4 ·
+ *       docs/DESIGN_SYSTEM.md §6.22 (le focus entre dans la confirmation et
+ *       revient au déclencheur), §1.3 (l'inventaire RELU à la fin)
+ *
+ * Une seule mécanique pour deux surfaces : `cle` vaut « docker » (l'onglet
+ * Docker) ou « env » (l'onglet Environnement). Chaque recréation passe par la
+ * route du §37.7.4, donc chacune est contrôlée et journalisée.
+ */
+const recreations = {
+  docker: {
+    lire: () => etat.docker.recreation,
+    ecrire: (r) => { etat.docker.recreation = r; },
+    releve: () => etat.docker.releve,
+    apres: () => { arreterDocker(); releverDocker(); },
+  },
+  env: {
+    lire: () => etat.recreationEnv,
+    // L'avis SURVIT à la confirmation qu'il a ouverte : l'annuler y revient, et le
+    // focus retrouve son bouton (§6.22). Seul « Fermer ce compte rendu » l'efface.
+    ecrire: (r) => { etat.recreationEnv = { avis: etat.recreationEnv?.avis ?? null, ...r }; },
+    releve: () => etat.envDocker.releve,
+    apres: async () => { await chargerEnvDocker(etat.spark.name); peindre(); },
+  },
+};
+
+/**
+ * L'inventaire Docker lu pour l'onglet Environnement (SPK-211, §43.7 bis.4).
+ *
+ * La même route que l'onglet Docker, lue UNE fois à l'ouverture de l'onglet et
+ * après chaque écriture — jamais en continu : l'onglet Environnement ne montre
+ * pas des conteneurs, il dit lesquels recréer.
+ */
+async function chargerEnvDocker(nom) {
+  const d = etat.envDocker;
+  d.status = 'lecture';
+  try {
+    const reponse = await fetch(`/api/spark/docker?server=${encodeURIComponent(etat.server)}`
+      + `&spark=${encodeURIComponent(nom)}`);
+    const corps = await reponse.json();
+    if (!reponse.ok) throw new Error(corps?.message ?? `HTTP ${reponse.status}`);
+    if (etat.spark?.name !== nom) return;
+    Object.assign(d, { status: 'pret', releve: corps, erreur: null });
+  } catch (erreur) {
+    Object.assign(d, { status: 'erreur', releve: null, erreur: erreur?.message ?? String(erreur) });
+  }
+}
+
+/** L'avis après une écriture d'UNE valeur : quels fichiers elle a touchés (§43.7 bis.4). */
+function annoncerEcriture(fichiers) {
+  if (etat.recreationEnv.enCours) return;
+  etat.recreationEnv = { ...RECREATION_ENV_VIDE, avis: { fichiers: [...new Set(fichiers)] } };
+}
+
+/**
+ * Après une acceptation ou un import dont la case est restée cochée : recréer
+ * les conteneurs que la case a NOMMÉS et qui sont alors à recréer — eux seuls
+ * (§43.7 bis.4). Décochée, ou sans personne à recréer : l'avis le dit.
+ */
+async function recreerApresEcriture(fichiers, nommes, coche) {
+  await chargerEnvDocker(etat.spark.name);
+  const cibles = coche && !etat.spark?.protected
+    ? enRetardPour(etat.envDocker.releve, fichiers, nommes) : [];
+  if (!cibles.length) {
+    annoncerEcriture(fichiers);
+    return peindre();
+  }
+  etat.recreationEnv = { ...preparer(cibles), avis: null };
+  await lancerRecreation('env', cibles.map((c) => c.name));
+}
+
+async function posterRecreation(nom) {
+  const reponse = await fetch('/api/spark/container/action', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ server: etat.server, spark: etat.spark.name,
+                           name: nom, action: 'recreate' }),
+  });
+  const corps = await reponse.json();
+  // Un 423 est le refus du gel : un refus, pas un succès (§37.7.3).
+  return { ok: reponse.ok, corps };
+}
+
+let declencheurRecreation = null;
+
+async function lancerRecreation(cle, noms) {
+  const surface = recreations[cle];
+  if (!surface || !noms?.length) return;
+  surface.ecrire({ ...surface.lire(), enCours: true, lignes: [] });
+  peindre();
+  await recreerEnSerie(noms, {
+    poster: posterRecreation,
+    surLigne: (lignes) => {
+      surface.ecrire({ ...surface.lire(), lignes: lignes.map((l) => ({ ...l })) });
+      peindre();
+    },
+  });
+  surface.ecrire({ ...surface.lire(), enCours: false });
+  peindre();
+  // §1.3 : l'écran montre l'état RELU — le repère tombe parce que la création a
+  // changé, pas parce que le geste est parti.
+  surface.apres?.();
+  document.querySelector(`[data-recreation-avancement="${cle}"]`)?.focus?.();
+}
+
+document.addEventListener('click', (evenement) => {
+  const bouton = evenement.target.closest?.('[data-recreation], [data-recreation-confirme], '
+    + '[data-recreation-annule], [data-recreation-fermer]');
+  if (!bouton) return;
+  const cle = bouton.dataset.recreationConfirme ?? bouton.dataset.recreationAnnule
+    ?? bouton.dataset.recreationFermer
+    ?? (bouton.dataset.recreation === 'tous-env' ? 'env' : 'docker');
+  const surface = recreations[cle];
+  if (!surface) return;
+  if (bouton.dataset.recreationAnnule || bouton.dataset.recreationFermer) {
+    surface.ecrire(bouton.dataset.recreationFermer
+      ? { ...RECREATION_VIDE, avis: null } : { ...RECREATION_VIDE });
+    peindre();
+    // §6.22 : l'annulation rend le focus au déclencheur.
+    if (declencheurRecreation) document.querySelector(declencheurRecreation)?.focus();
+    return;
+  }
+  if (bouton.dataset.recreationConfirme) {
+    return void lancerRecreation(cle, surface.lire()?.cibles ?? []);
+  }
+  const releve = surface.releve();
+  const mode = bouton.dataset.recreation;
+  const cibles = mode === 'un'
+    ? (releve?.containers ?? []).filter((c) => c.name === bouton.dataset.conteneur)
+    : mode === 'tous-env'
+      // L'avis nomme ceux qui n'ont pas la valeur QU'ON VIENT D'ÉCRIRE.
+      ? enRetardPour(releve, etat.recreationEnv.avis?.fichiers ?? [])
+      : aRecreer(releve);
+  declencheurRecreation = mode === 'un'
+    ? `[data-recreation="un"][data-conteneur="${CSS.escape(bouton.dataset.conteneur)}"]`
+    : `[data-recreation="${mode}"]`;
+  surface.ecrire(preparer(cibles));
+  peindre();
+  // §6.22 : le focus ENTRE dans la confirmation.
+  document.querySelector(`[data-recreation-confirme="${cle}"]`)?.focus();
+});
+
 // §37.6 : la collecte CESSE quand l'onglet est quitté.
 window.addEventListener('hashchange', () => {
   if (location.hash.includes('/docker')) return;
@@ -2441,7 +2595,9 @@ function brancherPanneaux() {
         : '';
     }
     bouton.disabled = gardees === 0 || attente.length > 0;
-    bouton.textContent = `Ajouter les ${gardees} retenue(s)`;
+    // SPK-211 : le libellé dit aussi la recréation qui suivra (§43.7 bis.4).
+    bouton.textContent = libelleAjout(kind, gardees, { ...etat.propositions,
+      envDocker: etat.envDocker, gele: Boolean(etat.spark?.protected) });
   };
   for (const caseGarder of racine.querySelectorAll('[data-sugg-garder]')) {
     caseGarder.addEventListener('change', () => {
@@ -2511,6 +2667,26 @@ function brancherPanneaux() {
   for (const bouton of racine.querySelectorAll('[data-sugg-appliquer]')) {
     bouton.addEventListener('click', () => trancherSuggestion(
       bouton.dataset.suggAppliquer, bouton.dataset.sha, true));
+  }
+  // SPK-211 · §43.7 bis.4 : la case « Recréer ensuite ». Retenue SANS repeindre
+  // (§14.3) ; le bouton qui écrit dit aussitôt ce qu'il fera.
+  for (const caseRecreer of racine.querySelectorAll('[data-recreer-ensuite]')) {
+    caseRecreer.addEventListener('change', () => {
+      const id = caseRecreer.dataset.recreerEnsuite;
+      if (id === 'recreer-import') {
+        etat.envImport.recreer = caseRecreer.checked;
+        const envoi = racine.querySelector('[data-modale="env-import"] [type="submit"]');
+        if (envoi) {
+          envoi.textContent = libelleImport(etat.envImport,
+            { envDocker: etat.envDocker, gele: Boolean(etat.spark?.protected) });
+        }
+        return;
+      }
+      const kind = id.replace(/^recreer-/, '');
+      etat.propositions.recreer ??= {};
+      etat.propositions.recreer[kind] = caseRecreer.checked;
+      majCompteur(kind);
+    });
   }
   for (const bouton of racine.querySelectorAll('[data-sugg-refuser]')) {
     bouton.addEventListener('click', () => trancherSuggestion(
@@ -2749,6 +2925,14 @@ async function poserEnv(niveau) {
   }
   // §1.3 : rien n'est présenté comme réussi avant que la Forge ne l'ait rendu.
   e.open = false;
+  // SPK-211 · §43.7 bis.4 : l'avis nomme les conteneurs qui n'ont pas encore
+  // cette valeur. Une variable devenue secrète change les DEUX fichiers.
+  if (niveau === 'spark') {
+    const avant = (etat.detail?.env ?? []).find((x) => x.name === nom && x.scope === 'spark');
+    const secret = Boolean(e.values.secret);
+    annoncerEcriture([fichierDe(secret), ...(avant && avant.is_secret !== secret
+      ? [fichierDe(avant.is_secret)] : [])]);
+  }
   await router();
 }
 
@@ -2769,6 +2953,11 @@ async function retirerEnv(nom, portee) {
     etat.envUi.refusal = { niveau: portee,
                            message: vu.corps?.detail?.message ?? 'Le serveur a refusé ce retrait.' };
     return peindre();
+  }
+  // SPK-211 · §43.7 bis.4 : retirer est une écriture comme une autre.
+  if (portee === 'spark') {
+    const retiree = (etat.detail?.env ?? []).find((x) => x.name === nom && x.scope === 'spark');
+    annoncerEcriture([fichierDe(Boolean(retiree?.is_secret))]);
   }
   await router();
 }
@@ -2798,6 +2987,9 @@ async function changerSelectionEnv(nom, coche) {
     return peindre();
   }
   etat.envUi.refusal = null;
+  // SPK-211 · §43.7 bis.4 : cocher ou décocher change ce que la cellule reçoit.
+  const entree = (etat.detail?.catalogue ?? []).find((x) => x.name === nom);
+  annoncerEcriture([fichierDe(Boolean(entree?.is_secret))]);
   await chargerDetail(etat.spark.name, etat.facette);
 }
 
@@ -4985,6 +5177,12 @@ async function trancherSuggestion(kind, sha, appliquer) {
   p.issue = null;
   peindre();
 
+  // SPK-211 · §43.7 bis.4 : ce que la case « Recréer ensuite » NOMME au moment
+  // du clic — la recréation qui suit ne touchera que ceux-là.
+  const fichierEnv = { variables: fichierDe(false), secrets: fichierDe(true) }[kind] ?? null;
+  const nommes = fichierEnv ? nommesParLaCase(etat.envDocker, [fichierEnv]) : [];
+  const recreer = Boolean(fichierEnv) && p.recreer?.[kind] !== false;
+
   let corpsEnvoye = { sha256: sha };
   if (appliquer) {
     // Ce qui part est construit à côté de ce qui s'affiche (§55.8), et porte la
@@ -5030,6 +5228,7 @@ async function trancherSuggestion(kind, sha, appliquer) {
     const issue = p.issue;
     await chargerDetail(etat.spark.name, etat.facette);
     etat.propositions.issue = issue;
+    if (appliquer && fichierEnv) await recreerApresEcriture([fichierEnv], nommes, recreer);
   } else {
     await chargerPropositions(etat.spark.name);
   }
@@ -5163,6 +5362,15 @@ async function chargerDetail(nom, facette = '') {
   // SPK-186 : la facette Santé montre les propositions de sondes (`health.?`) — sans elle dans cette liste,
   // la bannière n'aurait jamais paru, et aucun test de rendu ne l'aurait dit (il peint un état donné).
   // SPK-195 : la facette Sortie montre les propositions de sorties (`firewall.?`), pour la même raison.
+  // SPK-211 · §43.7 bis.4 : qui lit les fichiers d'environnement — pour l'avis,
+  // la case « Recréer ensuite » et l'import. Lu à l'ouverture et après chaque
+  // écriture, jamais en continu ; une autre facette l'oublie, avec sa recréation.
+  if (facette === 'environnement' && etat.status === 'ready') {
+    await chargerEnvDocker(nom);
+  } else if (!etat.recreationEnv.enCours) {
+    etat.envDocker = { ...ENV_DOCKER_VIDE };
+    etat.recreationEnv = { ...RECREATION_ENV_VIDE };
+  }
   if (['environnement', 'routes', 'sante', 'sortie'].includes(facette) && etat.status === 'ready') {
     await chargerPropositions(nom);
     peindre();
@@ -5960,9 +6168,14 @@ async function importerEnv(portee) {
   }
 
   // §1.3 : rien n'est présenté comme réussi avant que la Forge ne l'ait rendu.
+  // SPK-211 · §43.7 bis.4 : la case et ce qu'elle nommait, relevés AVANT de
+  // remettre la modale à zéro.
+  const recreer = ui.recreer !== false;
+  const nommes = portee === 'spark' ? nommesParLaCase(etat.envDocker, FICHIERS_IMPORT) : [];
   Object.assign(ui, { ...IMPORT_VIDE, lignes: [], refus: [], supplantees: [] });
   if (portee === 'forge') return chargerCatalogueEnv();
   await chargerDetail(etat.spark.name, etat.facette);
+  await recreerApresEcriture(FICHIERS_IMPORT, nommes, recreer);
 }
 
 /**

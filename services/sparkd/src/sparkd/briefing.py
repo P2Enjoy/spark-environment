@@ -912,6 +912,15 @@ def _lignes_regles(model: dict[str, Any], *, titre: str, entree: str | None,
             "Une constante identique dans tout déploiement — "
             "`PYTHONUNBUFFERED=1`, `NODE_ENV=production` — peut rester dans "
             "l'image.",
+            "",
+            # SPK-211 · §43.7 bis.1 : la console lit le `env_file:` de chaque
+            # service pour savoir lesquels recréer. L'agent doit le savoir : un
+            # service qui lit l'environnement autrement n'est jamais signalé.
+            "Ces deux lignes `env_file:` sont aussi ce par quoi la console sait "
+            "quels conteneurs **recréer** quand une valeur change : elle marque "
+            "« À recréer » tout service dont le `env_file:` nomme un fichier changé "
+            "après la création de son conteneur. Un service qui lirait "
+            "l'environnement autrement ne serait jamais signalé.",
         ])
     else:
         # §42.13 : pas de Compose ici. La règle est la même, ses mots changent.
@@ -1606,6 +1615,13 @@ def dossier(model: dict[str, Any], *, ssh_config: str | None = None,
         "ne recrée rien, et un redémarrage ne suffit pas : un conteneur lit ces "
         "fichiers **à sa création**. Il lira la nouvelle valeur quand il sera "
         "recréé — `docker compose up -d`, ou le geste *Recréer* de la console.",
+        # SPK-211 · §43.7 bis.4 : ce que l'acceptation fait d'office, et pourquoi
+        # l'agent ne doit pas compter dessus — la case se décoche.
+        "- Quand le propriétaire **accepte** votre proposition de variables ou de "
+        "secrets, une case **cochée d'office** recrée juste après les conteneurs "
+        "dont le `env_file:` lit ce fichier. Il peut la décocher : ne le supposez "
+        "pas — vérifiez que votre service a la valeur, et `docker compose up -d` "
+        "s'il ne l'a pas.",
         "",
         # SPK-99 · §44.9.7 : le cas ordinaire est qu'il en MANQUE une. L'agent
         # est root, les deux fichiers sont là, il les écrit — et le §43.2 les

@@ -11074,6 +11074,16 @@ Le produit ne sait **pas** quelle variable un service emploie : tout changement
 d'un fichier marque tous les services qui le lisent. C'est le grain juste — un
 fichier est ce que Compose relit, en entier, à la recréation.
 
+Les deux chemins comparés sont **ceux que `sparkd` rend** dans `env_delivery`
+(§43.7 bis.2), et non une copie tenue par la console : une seule source dit où
+l'environnement est déposé. **Rejoué contre un vrai Docker le 2026-12-19** par
+`node scripts/mesures-spk211.mjs`, avec les commandes que le code compose : la
+lecture des définitions ne rend aucune valeur et nomme les deux fichiers ; la
+création se lit à la nanoseconde ; un changement daté après la création marque
+le service qui lit le fichier et pas son voisin ; `docker restart` laisse le
+repère et l'ancienne valeur — le constat de `devis` ; la recréation de la
+console le lève, et la nouvelle valeur est lue. Vert.
+
 #### 43.7 bis.2 Ce que « le fichier a changé » veut dire : l'empreinte du contenu
 
 À chaque dépôt réussi (§43.2), `sparkd` calcule, pour chacun des deux fichiers,
@@ -11177,6 +11187,14 @@ design system), avec la levée nommée : « Levez la protection sur l'onglet
 Infos ». Le refus réel est celui du §37.7.3 (`423`), côté hôte console. Le
 repère, lui, reste affiché : la protection n'empêche pas de savoir.
 
+**Ce que l'agent en lit** (§44) : la règle 1 du briefing et du dossier dit que
+les deux lignes `env_file:` sont aussi ce par quoi la console sait quels
+conteneurs recréer — un service qui lirait l'environnement autrement ne serait
+jamais signalé ; la section 5 du dossier dit que l'acceptation d'une
+proposition recrée d'office les conteneurs qui lisent le fichier, que la case se
+décoche, et qu'il faut donc vérifier. La composition visuelle est au
+`docs/DESIGN_SYSTEM_APP.md` SPK-DS-65.
+
 #### 43.7 bis.5 Ce que l'unité ne fait pas
 
 - elle ne recrée **rien sans un geste** — une case laissée cochée, un bouton
@@ -11194,8 +11212,11 @@ repère, lui, reste affiché : la protection n'empêche pas de savoir.
   reste hors périmètre (§37.7.5, conclusion 1 ; SPK-191).
 
 Aucune variable d'environnement. Le doublon `SPARK_DOCKER_COMMAND` (§37.4.2 bis)
-gagne une clé de table, `config`, pour la lecture des définitions, que
-`doublonPour` distingue de la recréation (`compose … up`). Une migration (035),
+gagne deux clés de table, que `doublonPour` reconnaît avant les autres parce que
+leur texte contient aussi `docker compose` et `docker ps` : `config`, la lecture
+des définitions (`compose … config`), distincte de la recréation (`compose …
+up`) ; `creations`, la lecture de la création de tous les conteneurs (`docker
+container inspect`), distincte de l'inspection d'un seul. Une migration (035),
 donc une opération de déploiement (`docs/PROD_MIGRATIONS.md`).
 
 ### 43.8 Ce que ce n'est pas
