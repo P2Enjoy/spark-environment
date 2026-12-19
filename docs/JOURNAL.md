@@ -16989,3 +16989,19 @@ SCHEMA §10 nonies. *Conséquences* : migration 035 et une OP de déploiement ; 
 `SPARK_DOCKER_COMMAND`, aucune variable nouvelle ; un conteneur déjà périmé au jour de la mise à jour n'est pas signalé
 (l'empreinte naît sans instant, pour ne pas marquer toute une Forge sur une ignorance) ; les §37.7.5, §43.5.3 et §43.7,
 qui disaient que le produit ne sait pas quels conteneurs lisent une variable, sont révisés. Découpage A à E au backlog.
+
+**SPK-214, codé (2026-12-19).** *Observations en cours de route* : (1) exiger l'ancre dans l'écran aurait bloqué des
+déclarations que la campagne E2E fait sur des domaines hors des zones du doublon, et surtout n'aurait été qu'un contrôle
+d'interface — `sparkd` ne connaît pas les zones et la déclaration ne passe pas par l'hôte console. *Décision* : l'écran
+propose l'ancre et montre « sans ancre » une route qui n'en a pas ; DAT §82.2 révisé en conséquence (la décision du
+responsable sur le `A` direct, elle, est tenue entière). (2) Les routes seedées hors des zones du doublon se seraient lues
+chez les vrais serveurs DNS pendant la campagne : la pile monte désormais le doublon public avec celui du fournisseur.
+(3) En capture : le suffixe « .exemple.test » rogné par la base de 100 % du contrôle, et une ancre longue qui débordait
+sur la colonne « Type » de l'inventaire ; corrigés en CSS. (4) Une autre session travaille dans le même dépôt (SPK-211,
+SPK-215) : le commit de SPK-214 ne prend que ses propres hunks. *Vérifications* : voir le backlog.
+(5) La sous-campagne des routes a trouvé un défaut que mes preuves ne voyaient pas : le classement repeignait pendant
+le `change` du domaine, et la frappe du port partait dans le domaine. En le corrigeant, deux défauts plus anciens sont
+apparus, qui valent pour toute modale : une repeinture rendait le focus au premier contrôle, et un champ numérique
+perdait son curseur. *Décision* : repeindre le seul bloc concerné, sur place et après le déplacement du focus ; dans
+`peindre()`, rendre le focus au contrôle de la modale où l'on saisissait, et le curseur d'un champ numérique en fin de
+valeur. Règles génériques remontées au DESIGN_SYSTEM §14.3.

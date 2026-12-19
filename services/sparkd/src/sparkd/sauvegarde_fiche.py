@@ -6,6 +6,7 @@
       rechiffrés par le flux de `sauvegarde_chiffrement`) · docs/SCHEMA.md §8 bis · CLAUDE.md §20 (aucun secret dans
       une trace)
 @spec docs/BACKLOG.md#SPK-193 · docs/DAT.md §78.15 (les règles de sortie du Spark voyagent avec lui, le socle reste à la Forge)
+@spec docs/BACKLOG.md#SPK-214 · docs/DAT.md §82.9 (l'ancre DNS d'une route voyage avec elle)
 
 Ce module ne touche NI à Incus NI au S3 : il décrit ce qui part, et décide de ce qui se garde. Des fonctions qui lisent
 le registre ou calculent sur des ensembles — donc éprouvables sans rien démarrer.
@@ -42,7 +43,7 @@ class FicheError(RuntimeError):
 TABLES_DE_LA_FICHE = {
     "spark": "la ligne du Spark : ressources, mode CPU, image, quota disque, `docker_enabled`, protection, adresse",
     "spark_ssh_key": "les clés SSH autorisées : clé publique, étiquette, empreinte",
-    "ingress_route": "les routes d'ingress : domaine, port cible, TLS, activée",
+    "ingress_route": "les routes d'ingress : domaine, port cible, TLS, activée, ancre DNS",
     "published_port": "les ports publiés et leur portée",
     "private_network_member": "l'appartenance aux réseaux privés, par NOM de réseau",
     "env_entry": "les entrées d'environnement PROPRES au Spark ; les secrets en clair, dans le manifeste chiffré",
@@ -134,7 +135,7 @@ def construire(connection: sqlite3.Connection, nom: str, cle_forge: bytes) -> di
         "ssh_keys": _lignes(connection,
                             "SELECT k.label, k.public_key, k.fingerprint FROM spark_ssh_key s JOIN ssh_key k "
                             "ON k.id = s.ssh_key_id WHERE s.spark_id = ? ORDER BY k.fingerprint", (sid,)),
-        "routes": _lignes(connection, "SELECT domain, target_port, tls, enabled FROM ingress_route "
+        "routes": _lignes(connection, "SELECT domain, target_port, tls, enabled, dns_anchor FROM ingress_route "
                                       "WHERE spark_id = ? ORDER BY domain", (sid,)),
         "ports": _lignes(connection,
                          "SELECT p.public_port, p.target_port, p.protocol, p.note, p.scope, n.name AS network "

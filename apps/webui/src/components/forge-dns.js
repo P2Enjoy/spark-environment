@@ -1,6 +1,9 @@
 /**
  * L'inventaire DNS de la Forge : ce qui pointe vers elle, et ce qui s'est perdu.
  *
+ * @spec docs/BACKLOG.md#SPK-214 · docs/DAT.md §82.8 (une ancre est servie : « Ancre de »
+ *       nomme la route qu'elle sert, jamais une adresse du service) ·
+ *       docs/DESIGN_SYSTEM_APP.md SPK-DS-64
  * @spec docs/BACKLOG.md#SPK-83 · docs/DAT.md §38.8.5 bis (affecter plutôt que
  *       retirer, et affecter n'écrit rien dans la zone) · §18.3 bis (les bornes
  *       d'un domaine et la préséance du plus spécifique), §18.4 (l'unicité est
@@ -72,6 +75,14 @@ export function choisies(etat) {
  * supprimer ce qui marchait.
  */
 function renderVerdict(e) {
+  if (e.served && e.via === 'ancre') {
+    // SPK-214 · §82.8 : ce nom reçoit le CNAME d'un domaine tenu ailleurs. Il est
+    // servi PAR cette route, sous le nom public de celle-ci.
+    return `<span class="badge badge--success">Ancre de</span> `
+      + `<span class="technique">${echapper(e.route)}</span> → `
+      + `<a class="lien-spark" href="#/sparks/${encodeURIComponent(e.spark)}"`
+      + `>${echapper(e.spark)}</a>`;
+  }
   if (e.served) {
     return `<span class="badge badge--success">Servi</span> `
       + `<span class="technique">${echapper(e.route)}</span> → `

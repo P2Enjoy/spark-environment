@@ -19,6 +19,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { prendreLeVerrou, rendreLeVerrou } from './verrou.mjs';
+import { monterDoublonDnsPublic } from './dns-public-doublon.mjs';
 
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PYTHON = join(RACINE, 'services', 'sparkd', '.venv', 'bin', 'python');
@@ -61,7 +62,7 @@ function lancer(commande, args, env, journal) {
  * son état dans un fichier voisin du registre (docs/DAT.md §28.4), et peupler
  * après coup laisserait le processif servir un registre qu'il n'a pas relu.
  */
-export async function monterPile({ dns = null, notify = null, github = null } = {}) {
+export async function monterPile({ dns = null, notify = null, github = null, dnsPublic = null } = {}) {
   // SPK-106 · docs/DAT.md §29.8 : UNE seule pile lourde à la fois sur ce poste.
   //
   // Le verrou est pris ICI, avant la première allocation, parce que c'est le
@@ -72,6 +73,12 @@ export async function monterPile({ dns = null, notify = null, github = null } = 
   // Il LÈVE plutôt qu'il n'attend : deux campagnes lancées en parallèle sont
   // une erreur de conduite, pas une file d'attente. Le refus nomme qui tient.
   prendreLeVerrou();
+  // SPK-214 · §82.11 : dès qu'un fournisseur DNS est doublé, une route sur un
+  // domaine hors de ses zones se lit dans le DNS PUBLIC. Le doublon est donc
+  // monté avec lui, même si le parcours ne le demande pas : sans lui, la pile
+  // interrogerait les vrais serveurs du monde (§28.1).
+  const dnsPublicMonte = dns && !dnsPublic ? await monterDoublonDnsPublic() : null;
+  dnsPublic ??= dnsPublicMonte;
   const dossier = await mkdtemp(join(tmpdir(), 'spark-e2e-'));
   const registre = join(dossier, 'spark.db');
   const inventaire = join(dossier, 'servers.json');
@@ -345,6 +352,10 @@ export async function monterPile({ dns = null, notify = null, github = null } = 
     // jeton du poste ne doit pas non plus se réintroduire par l'héritage.
     SPARK_GITHUB_DEPLOY_TOKEN: '',
     SPARK_GITHUB_BASE_URL: github ? github.baseUrl : '',
+    // SPK-214 · §82.11 : le huitième doublon, les serveurs du DNS PUBLIC. Vide sans
+    // le parcours qui en a besoin — une valeur héritée du poste ne doit pas s'y
+    // réintroduire. Sans fournisseur DNS, aucune lecture publique ne part.
+    SPARK_DNS_RESOLVER: dnsPublic ? dnsPublic.serveur : '',
     // SPK-181 · §73.2 : le septième doublon. La pile n'a pas de SSH ; il rend
     // une sortie d'apt et l'issue 0, et nomme les paquets reçus en arguments.
     SPARK_UPGRADE_COMMAND:
@@ -572,6 +583,7 @@ export async function monterPile({ dns = null, notify = null, github = null } = 
       sparkd.kill('SIGTERM');
       consoleHost.kill('SIGTERM');
       for (const lanceur of consolesRelancables) lanceur.kill('SIGTERM');
+      await dnsPublicMonte?.fermer();
       await new Promise((r) => setTimeout(r, 150));
       await rm(dossier, { recursive: true, force: true });
       // Rendu DÈS le démontage, et pas seulement à la sortie du processus : un

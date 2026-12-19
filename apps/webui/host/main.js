@@ -3,6 +3,11 @@
  *
  * @spec docs/BACKLOG.md#SPK-16, docs/BACKLOG.md#SPK-70 · docs/DAT.md §6,
  *       §22.3 (une panne se signale), §37.4.4 (registre et cycle de session)
+ * @spec docs/BACKLOG.md#SPK-214 · docs/DAT.md §82.12 (les routes
+ *       `/api/dns/externe/*`, `etat-routes` étendu aux routes externes), §82.7
+ *       (l'ancre n'est écrite que si une route la déclare), §82.11 (le doublon
+ *       `SPARK_DNS_RESOLVER`) — `lireProprietaire`, `routesDeLaForge` et ces
+ *       routes
  *
  * Le navigateur ne sait rien de SSH. Il parle à ce processus, qui porte les
  * tunnels — parce qu'un navigateur ne peut pas et ne doit pas le faire.
@@ -59,6 +64,11 @@ import { inventorier, nomsARapprocher, refusDeSuppression, fqdn,
          confronter, etatDuNom }
   from './dns-inventaire.js';
 import { catalogue, composer, adressePublique, ValeurManquante } from './recettes.js';
+// SPK-214 · §82 : un domaine tenu ailleurs. Le côté propriétaire se lit dans le
+// DNS public ; le reste est calculé par un module PUR.
+import { releverProprietaire } from './dns-public.js';
+import { classer, ancreProposee, composerAncre, consigne, verdict, zoneDuCompte }
+  from './dns-externe.js';
 import { SessionManager, TerminalError,
          CHEMIN_SSH, CHEMIN_DEPANNAGE, CHEMIN_CONTENEUR,
          depannageOuvert, sonderSshd, compteValide } from './terminal.js';
@@ -400,6 +410,35 @@ export function createConsoleHost(options = {}) {
     }
     const { matches = {} } = await reponse.json();
     return matches;
+  }
+
+  /**
+   * Le côté propriétaire d'un domaine tenu ailleurs (SPK-214, §82.4).
+   *
+   * Le doublon `SPARK_DNS_RESOLVER` n'est lu que sous `SPARK_EPREUVE=1`
+   * (§82.11) ; absent, ce sont les résolveurs du poste puis les serveurs qui
+   * font autorité pour la zone.
+   */
+  async function lireProprietaire(domaine) {
+    const doublon = epreuve.commande('SPARK_DNS_RESOLVER');
+    return releverProprietaire(domaine, { serveurs: doublon ? [doublon] : null });
+  }
+
+  /**
+   * Les routes de la Forge, relues chez `sparkd` (SPK-214, §82.7).
+   *
+   * L'écriture d'une ancre ne croit pas l'écran : elle écrit l'ancre que la
+   * ROUTE déclare, et c'est le registre qui le dit.
+   */
+  async function routesDeLaForge(serveur) {
+    const tunnel = tunnels.require(serveur);
+    const reponse = await fetchFn(`http://127.0.0.1:${tunnel.localPort}/v1/ingress`,
+      { headers: { 'x-spark-actor': tunnel.actorHeader } });
+    if (!reponse.ok) {
+      throw new DnsError(`La Forge n'a pas rendu ses routes (HTTP ${reponse.status}).`);
+    }
+    const { routes = [] } = await reponse.json();
+    return routes;
   }
 
   /** Rend le fournisseur, ou `null` avec la raison. Un jeton absent n'est PAS une panne. */
@@ -1545,8 +1584,13 @@ export function createConsoleHost(options = {}) {
         return { status: 200,
                  body: { configured: false, reason: bilan.reason, states: [] } };
       }
-      const domains = Array.isArray(corps?.domains) ? corps.domains : [];
-      if (!domains.length) return { status: 200, body: { configured: true, states: [] } };
+      // SPK-214 · §82.12 : `routes` porte l'ancre de chaque route ; `domains`
+      // reste lu, pour un écran qui ne la connaît pas.
+      const routes = Array.isArray(corps?.routes)
+        ? corps.routes.map((r) => ({ domain: r?.domain, dns_anchor: r?.dns_anchor ?? null }))
+        : (Array.isArray(corps?.domains) ? corps.domains : [])
+          .map((d) => ({ domain: d, dns_anchor: null }));
+      if (!routes.length) return { status: 200, body: { configured: true, states: [] } };
       const forge = await forgeCourante();
       try {
         const zones = await bilan.provider.zones();
@@ -1554,10 +1598,160 @@ export function createConsoleHost(options = {}) {
         for (const z of zones) {
           releves.push({ zone: z.zone, records: await bilan.provider.records(z.zone) });
         }
-        return { status: 200,
-                 body: { configured: true, forge,
-                         states: domains.map((d) => etatDuNom(d, releves, forge.adresse)) } };
+        // SPK-214 · §82.5 : un nom hors du compte n'est plus « rien à en dire ».
+        // Son côté propriétaire se lit, son ancre se confronte, et le verdict
+        // les réunit. Les lectures publiques partent ensemble : un nom lent ne
+        // retient pas les autres.
+        const states = await Promise.all(routes.map(async (r) => {
+          const etat = etatDuNom(r.domain, releves, forge.adresse);
+          if (etat.etat !== 'hors-zone') return etat;
+          let proprietaire;
+          try {
+            proprietaire = await lireProprietaire(r.domain);
+          } catch (erreur) {
+            if (!(erreur instanceof DnsError)) throw erreur;
+            proprietaire = { etat: 'illisible', raison: erreur.message };
+          }
+          const ancreEtat = r.dns_anchor ? etatDuNom(r.dns_anchor, releves, forge.adresse) : null;
+          return { ...etat,
+                   externe: verdict({ domaine: r.domain, ancre: r.dns_anchor, proprietaire,
+                                      ancreEtat, adresseForge: forge.adresse }) };
+        }));
+        return { status: 200, body: { configured: true, forge, states } };
       } catch (erreur) {
+        return { status: 502, body: { error: 'dns_unavailable', message: erreur.message } };
+      }
+    },
+
+    /**
+     * Un domaine à déclarer : géré, externe ou indéterminé (SPK-214, §82.6).
+     *
+     * LECTURE seule. Un poste sans jeton ne peut rien affirmer : la route se
+     * déclare comme avant, et l'écran dit que l'ancre attendra le fournisseur.
+     */
+    'POST /api/dns/externe/releve': async (corps) => {
+      const bilan = await fournisseur();
+      if (!bilan.configured) {
+        return { status: 200, body: { mode: 'indetermine', reason: bilan.reason } };
+      }
+      const domaine = String(corps?.domain ?? '');
+      try {
+        const zones = await bilan.provider.zones();
+        const classe = classer(domaine, zones);
+        if (classe.mode === 'gere') return { status: 200, body: classe };
+        return { status: 200,
+                 body: { mode: 'externe',
+                         proprietaire: await lireProprietaire(domaine),
+                         zones: zones.map((z) => z.zone),
+                         proposition: ancreProposee(domaine, zones) } };
+      } catch (erreur) {
+        if (erreur instanceof DnsError) {
+          return { status: 422, body: { error: 'dns_refused', message: erreur.message } };
+        }
+        return { status: 502, body: { error: 'dns_unavailable', message: erreur.message } };
+      }
+    },
+
+    /**
+     * Ce que l'ancre écrirait, et la consigne du propriétaire, SANS rien écrire
+     * (SPK-214, §82.6, §38.5.2).
+     */
+    'POST /api/dns/externe/apercu': async (corps) => {
+      const bilan = await fournisseur();
+      if (!bilan.configured) {
+        return { status: 409, body: { error: 'dns_not_configured', message: bilan.reason } };
+      }
+      const domaine = String(corps?.domain ?? '');
+      const forge = await forgeCourante();
+      if (!forge.adresse) {
+        return { status: 409, body: { error: 'no_public_address',
+                                      message: "Cette Forge n'a pas d'adresse publique : "
+                                               + 'aucune ancre ne peut la désigner.' } };
+      }
+      try {
+        const zones = await bilan.provider.zones();
+        if (classer(domaine, zones).mode === 'gere') {
+          return { status: 422, body: { error: 'domain_managed',
+                                        message: `« ${domaine} » est dans une zone du compte : `
+                                                 + 'il se pointe directement, sans ancre.' } };
+        }
+        const ancre = composerAncre({ zone: corps?.zone, libelle: corps?.label }, zones);
+        const prepare = preparer({ domain: ancre, zone: corps?.zone, address: forge.adresse,
+                                   motif: bilan.motif });
+        const actuel = await bilan.provider.existant(prepare);
+        const proprietaire = await lireProprietaire(domaine);
+        return { status: 200,
+                 body: { anchor: ancre, record: prepare, current: actuel,
+                         effet: !actuel ? 'pose' : actuel.data === prepare.data ? 'inchange' : 'remplace',
+                         consigne: consigne({ domaine, ancre, apex: proprietaire.apex }),
+                         proprietaire } };
+      } catch (erreur) {
+        if (erreur instanceof DnsError) {
+          return { status: 422, body: { error: 'dns_refused', message: erreur.message } };
+        }
+        return { status: 502, body: { error: 'dns_unavailable', message: erreur.message } };
+      }
+    },
+
+    /**
+     * Écrit l'enregistrement de l'ancre QUE LA ROUTE DÉCLARE (SPK-214, §82.7).
+     *
+     * L'ancre n'est pas lue dans la requête : elle est relue chez `sparkd`.
+     * Écrire une ancre qu'aucune route ne déclare poserait un nom qui pointe
+     * vers la Forge sans rien qui le serve — le « perdu » du §38.8, fabriqué.
+     */
+    'POST /api/dns/externe/ancre': async (corps) => {
+      const bilan = await fournisseur();
+      if (!bilan.configured) {
+        return { status: 409, body: { error: 'dns_not_configured', message: bilan.reason } };
+      }
+      const domaine = String(corps?.domain ?? '').trim().toLowerCase();
+      const forge = await forgeCourante();
+      if (!forge.adresse) {
+        return { status: 409, body: { error: 'no_public_address',
+                                      message: "Cette Forge n'a pas d'adresse publique." } };
+      }
+      try {
+        const route = (await routesDeLaForge(forge.nom)).find((r) => r.domain === domaine);
+        if (!route) {
+          return { status: 404, body: { error: 'unknown_route',
+                                        message: `Aucune route pour « ${domaine} » sur cette Forge.` } };
+        }
+        if (!route.dns_anchor) {
+          return { status: 409, body: { error: 'no_anchor',
+                                        message: `La route « ${domaine} » ne déclare aucune ancre : `
+                                                 + 'rattachez-en une avant de la poser.' } };
+        }
+        const zones = await bilan.provider.zones();
+        if (classer(domaine, zones).mode === 'gere') {
+          return { status: 422, body: { error: 'domain_managed',
+                                        message: `« ${domaine} » est dans une zone du compte : `
+                                                 + 'son ancre ne servirait à rien.' } };
+        }
+        const zone = zoneDuCompte(route.dns_anchor, zones);
+        if (!zone) {
+          return { status: 422, body: { error: 'anchor_outside',
+                                        message: `L'ancre « ${route.dns_anchor} » n'est dans aucune `
+                                                 + 'zone du compte : le produit ne peut pas l’écrire.' } };
+        }
+        const libelle = route.dns_anchor === zone ? '' : route.dns_anchor.slice(0, -(zone.length + 1));
+        composerAncre({ zone, libelle }, zones);       // les mêmes gardes que l'aperçu
+        const prepare = preparer({ domain: route.dns_anchor, zone, address: forge.adresse,
+                                   motif: bilan.motif });
+        const ecrit = await bilan.provider.setRecord(prepare);
+        const proprietaire = await lireProprietaire(domaine);
+        return { status: 200,
+                 body: { ...ecrit, anchor: route.dns_anchor,
+                         consigne: consigne({ domaine, ancre: route.dns_anchor,
+                                              apex: proprietaire.apex }),
+                         proprietaire,
+                         propagation: `La résolution de l'ancre peut demander jusqu'à `
+                           + `${prepare.ttl} secondes ; celle du domaine dépend ensuite du `
+                           + `TTL que le propriétaire a posé.` } };
+      } catch (erreur) {
+        if (erreur instanceof DnsError) {
+          return { status: 422, body: { error: 'dns_refused', message: erreur.message } };
+        }
         return { status: 502, body: { error: 'dns_unavailable', message: erreur.message } };
       }
     },

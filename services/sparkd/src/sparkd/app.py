@@ -2843,6 +2843,8 @@ def create_app(config: Config) -> FastAPI:
                 route = ingress_service.declare(
                     connection, spark["id"], body.get("domain", ""),
                     int(body.get("port", 0)), bool(body.get("tls", True)),
+                    # SPK-214 · §82.2 : l'ancre DNS d'un domaine tenu ailleurs.
+                    dns_anchor=body.get("dns_anchor"),
                 )
                 _rattraper_briefing(connection, service.by_name(connection, spark["name"]))
             except service.NotFound as erreur:
@@ -2877,6 +2879,9 @@ def create_app(config: Config) -> FastAPI:
         Le port et le TLS, jamais le domaine ni le Spark : le domaine identifie
         la route, et la déplacer d'un Spark à un autre doit se voir dans le
         journal des deux — ce geste-là se fait en retirant et en déclarant.
+
+        SPK-214 · docs/DAT.md §82.7 : et l'ancre DNS (`dns_anchor`), qui se
+        pose, se change ou se retire (`null`) sans remettre `applied_at` à zéro.
         """
         with registry() as connection:
             try:
@@ -2886,6 +2891,9 @@ def create_app(config: Config) -> FastAPI:
                 route = ingress_service.update(
                     connection, domain, int(body.get("port", 0)),
                     bool(body.get("tls", True)),
+                    # SPK-214 · §82.7 : absente, l'ancre ne change pas ; `null`
+                    # la retire. Les deux ne se confondent pas.
+                    **({"dns_anchor": body["dns_anchor"]} if "dns_anchor" in body else {}),
                 )
             except (ingress_service.IngressError, ValueError, TypeError) as erreur:
                 raise HTTPException(status_code=409, detail={

@@ -2,6 +2,22 @@
 
 ## [Non publié]
 
+### Ajouté
+- **SPK-214 — Un domaine tenu par quelqu'un d'autre : la route porte son ancre DNS, et l'écran ne montre plus les noms
+  internes comme des routes.** Constat sur `app-lumissoly` : `app.lumissoly.com` (zone du client, `CNAME`) et sa cible
+  `app.lumissoly.customers.lelabs.tech` étaient deux routes, la seconde ne servant aucun trafic mais ajoutant une
+  origine publique et un certificat, et impossible à retirer sans que l'inventaire offre de supprimer son `A`. Désormais
+  l'**ancre** est un attribut de la route (`dns_anchor`, migration 034 ; une par route, jamais une route ni une origine) ;
+  `match` la tient pour servie (l'inventaire dit « Ancre de … » et la suppression la refuse). « Ajouter une route »
+  reconnaît un domaine hors du compte, lit ce qu'il porte **aux serveurs qui font autorité** (pas à un cache), propose
+  l'ancre, montre ce qui sera écrit dans notre zone et l'enregistrement à transmettre au propriétaire — un `CNAME`, un
+  `ALIAS` à l'apex, **jamais un `A` direct** (décision du responsable). Chaque route externe porte un verdict (« CNAME →
+  ancre », « Ancre absente », « A direct — à remplacer par un CNAME », « En attente du propriétaire », « Sans ancre »…)
+  et son geste (« Rattacher une ancre », « Reposer l'ancre »). L'ancre voyage dans la fiche de sauvegarde ; le briefing
+  dit qu'elle n'est pas une adresse du service. Huitième doublon d'épreuve `SPARK_DNS_RESOLVER`. L'écran **propose**
+  l'ancre sans l'exiger — aucune API ne peut tenir cette règle (DAT §82.2). DAT §82 ; manuel M7 ; runbook agent E ;
+  SPK-DS-64 ; OP-70, qui porte aussi la conversion de Lumissoly.
+
 ### Corrigé
 - **SPK-215 — Un agent ne savait pas qu'un Spark peut prendre des instantanés automatiques.** Sans SLA, la section « Instantanés » du
   briefing et du dossier se réduisait à « Aucun SLA : ce Spark n'est pas sauvegardé automatiquement », et un agent raisonnait sur

@@ -2157,7 +2157,7 @@
         ]
       },
       "patch": {
-        "description": "Corrige la CIBLE d'une route (SPK-85, docs/DAT.md §18.3 ter).\n\nLe port et le TLS, jamais le domaine ni le Spark : le domaine identifie\nla route, et la déplacer d'un Spark à un autre doit se voir dans le\njournal des deux — ce geste-là se fait en retirant et en déclarant.",
+        "description": "Corrige la CIBLE d'une route (SPK-85, docs/DAT.md §18.3 ter).\n\nLe port et le TLS, jamais le domaine ni le Spark : le domaine identifie\nla route, et la déplacer d'un Spark à un autre doit se voir dans le\njournal des deux — ce geste-là se fait en retirant et en déclarant.\n\nSPK-214 · docs/DAT.md §82.7 : et l'ancre DNS (`dns_anchor`), qui se\npose, se change ou se retire (`null`) sans remettre `applied_at` à zéro.",
         "operationId": "update_route_v1_ingress__domain__patch",
         "parameters": [
           {

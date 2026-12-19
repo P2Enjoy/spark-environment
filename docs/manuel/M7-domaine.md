@@ -458,8 +458,97 @@ fournisseur :
 * **DNS → une autre adresse** — ce nom part ailleurs, et l'adresse vous est
   donnée. Le trafic n'arrivera pas sur cette Forge ;
 * **Aucun enregistrement** — la zone existe chez vous, mais ce nom n'y est pas ;
-* **Zone hors du compte** — aucune de vos zones ne contient ce nom. Son DNS est
-  tenu ailleurs, et le produit n'a rien à en dire.
+
+Une route dont le domaine n'est dans **aucune** de vos zones porte à la place
+l'un des états de la section suivante.
+
+## Un domaine tenu par quelqu'un d'autre
+
+Votre client garde son domaine chez son propre fournisseur : vous ne pouvez pas y
+écrire. La route se sert alors par une **ancre** : un nom dans **une de vos
+zones**, qui désigne la Forge, et vers lequel le client pointe son domaine par un
+`CNAME`.
+
+```
+app.client.com.                    CNAME  app.client.ancres.votre-zone.tech.   (chez le client)
+app.client.ancres.votre-zone.tech. A      <adresse de la Forge>                 (chez vous)
+```
+
+**L'ancre n'est pas une adresse du service.** Les visiteurs arrivent sous
+`app.client.com`, et c'est sous ce nom que la Forge sert la route et obtient le
+certificat. L'ancre n'a ni certificat ni route à elle : ne la donnez à personne
+comme adresse, et ne la déclarez pas comme route — un nom est soit servi, soit
+ancre.
+
+**Pourquoi un `CNAME` et jamais une adresse.** Si le client pointait son domaine
+directement sur l'adresse de la Forge, il faudrait lui demander de la changer le
+jour où la Forge en change, ou si la route part vers une autre Forge. Avec
+l'ancre, c'est **votre** enregistrement que vous corrigez, et le client n'a rien
+à faire. Le produit ne vous proposera donc jamais de faire poser une adresse.
+
+![L'assistant de « Ajouter une route » sur un domaine tenu ailleurs : ce que le nom porte aujourd'hui, l'ancre à poser dans votre zone, et l'enregistrement à transmettre au propriétaire](images/m7-domaine-externe.jpg)
+
+### Déclarer la route
+
+Dans **Ajouter une route**, saisissez le domaine puis passez au champ suivant.
+La fenêtre reconnaît un domaine hors de vos zones et vous montre :
+
+1. **où il est tenu** — sa zone et ses serveurs — et **ce qu'il porte
+   aujourd'hui**, lu directement chez ces serveurs, sans cache ;
+2. **l'ancre** : choisissez la zone de votre compte, et corrigez si besoin le
+   libellé proposé ;
+3. **ce qui sera écrit** dans votre zone — « Posera », « Remplacera … par … » ou
+   « Aucun changement » —, et **l'enregistrement à transmettre au client**, prêt
+   à copier, avec trois précautions : retirer tout ce qui occupe déjà ce nom, ne
+   pas le faire passer par un mandataire CDN, autoriser `letsencrypt.org` si sa
+   zone porte des `CAA`.
+
+**Déclarer la route** pose la route d'abord, l'ancre ensuite, et vous rend
+l'enregistrement à transmettre. Si vous ne choisissez pas de zone, la route est
+déclarée **sans ancre**, et sa ligne le dira.
+
+**Le domaine nu du client.** Un `CNAME` y est interdit par la norme : le client
+pose un `ALIAS` (ou `ANAME`, ou l'« aplatissement » de son fournisseur) vers
+l'ancre. Si son fournisseur ne le propose pas, servez `www.` et laissez-le
+rediriger le domaine nu vers lui.
+
+### Ce que dit la ligne de la route
+
+| Badge | Ce que cela veut dire | Ce que vous faites |
+|---|---|---|
+| **CNAME → ancre** | le domaine pointe vers son ancre, qui désigne la Forge | rien |
+| **ALIAS → Forge** | domaine nu : il répond l'adresse de la Forge. Vu de l'extérieur, un `ALIAS` et une adresse posée à la main se ressemblent exactement | rien, si le client a posé un `ALIAS` |
+| **Ancre absente** / **Ancre → …** | **votre** côté : l'ancre manque dans votre zone, ou désigne autre chose | **Reposer l'ancre**, sur la ligne |
+| **CNAME → …** / **DNS → …** | le domaine part ailleurs : le trafic n'arrivera pas ici | transmettre l'enregistrement au client |
+| **A direct — à remplacer par un CNAME** | ça marche, mais cela cassera au premier changement d'adresse | transmettre l'enregistrement au client |
+| **En attente du propriétaire** | le client n'a encore rien posé | transmettre l'enregistrement, affiché sous la route |
+| **Lecture impossible** | les serveurs du client n'ont pas répondu ; la raison est dans l'info-bulle | **Revérifier** plus tard |
+| **Sans ancre** | la route n'a pas d'ancre | **Rattacher une ancre**, sur la ligne |
+
+Les états se relisent à chaque visite, et sur **Revérifier**. Comme partout, un
+état conforme ne garantit pas que tous les résolveurs du monde ont oublié
+l'ancienne réponse.
+
+### Rattacher, changer ou reposer une ancre
+
+**Rattacher une ancre**, **Reposer l'ancre** et **Ancre DNS** ouvrent la fenêtre
+**Modifier** de la route, au champ de l'ancre. Corriger la route repose
+l'enregistrement de l'ancre. Changer l'ancre ne fait pas repasser la route par
+« non appliquée » : le proxy ne la connaît pas.
+
+### Convertir un ancien montage
+
+Avant ce mode, une ancre se déclarait parfois comme une **seconde route**. Pour
+convertir :
+
+1. vérifiez que personne n'emploie l'adresse de l'ancre directement — une
+   adresse de retour d'authentification, la configuration de l'application ;
+2. **retirez** la route de l'ancre : le trafic du domaine du client n'en dépend
+   pas ;
+3. **Rattacher une ancre** sur la route du client, avec ce même nom ;
+4. **Revérifier** : « CNAME → ancre ».
+
+Déclarer l'ancre tant que sa route existe est refusé, et le refus nomme la route.
 
 ## Nettoyer ce qui s'est perdu
 
@@ -471,6 +560,8 @@ La section **Forge → DNS** vous montre, pour la Forge courante, **tout ce qui
 pointe vers elle**, avec pour chaque nom :
 
 * **Servi** — une route le sert, et le Spark est nommé ;
+* **Ancre de** — ce nom est l'ancre d'une route sur un domaine tenu ailleurs ; la
+  route et son Spark sont nommés. Il ne se retire pas tant que la route existe ;
 * **Aucune route ne le sert** — la Forge reçoit ce trafic sans savoir qu'en
   faire.
 

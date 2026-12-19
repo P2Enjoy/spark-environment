@@ -283,6 +283,10 @@ tbody tr:hover { background: var(--color-hover); }
 /* Le nom aussi : sans cette borne, un nom long élargit sa colonne et fait
    replier TOUTES les autres — observé en capture le 2026-08-19. */
 .cellule-nom { max-width: 26ch; }
+/* SPK-214 : un nom de domaine est un seul jeton — il se REPLIE dans sa cellule
+   (SPK-DS-15). Une ancre longue débordait sur la colonne « Type » de l'inventaire
+   DNS. Mesuré en capture le 2026-12-19. */
+.cellule-nom label { overflow-wrap: anywhere; }
 .cellule-nom .lien-spark {
   display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
@@ -806,6 +810,31 @@ textarea.controle { resize: vertical; }
 .liste-administrable > li > .surcharges,
 .liste-administrable > li > .refus { flex-basis: 100%; margin-top: var(--space-2); }
 
+/* SPK-214 · SPK-DS-64 : l'ancre DNS d'une route sur un domaine tenu ailleurs, en
+   ligne secondaire et en texte technique — jamais en lien (DAT §82.9). La consigne
+   du propriétaire est un texte à recopier : visible, replié, copiable (SPK-DS-42). */
+.liste-administrable > li > .route-ancre,
+.liste-administrable > li > .consigne { flex-basis: 100%; margin-top: var(--space-2); }
+.route-ancre { margin: 0; font-size: var(--text-compact); color: var(--color-text-2); }
+.route-ancre .technique { overflow-wrap: anywhere; }
+.consigne {
+  padding: var(--space-2) var(--space-3); border-left: 2px solid var(--color-border);
+  font-size: var(--text-compact); color: var(--color-text-2);
+}
+.consigne__titre { margin: 0 0 var(--space-1); }
+.consigne__ligne { margin: 0; display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.consigne__ligne .fragment { white-space: pre-wrap; overflow-wrap: anywhere; }
+.consigne__avertissements { margin-top: var(--space-2); }
+.consigne__avertissements li { min-height: auto; padding: var(--space-1) 0; }
+.externe {
+  border: 1px solid var(--color-border); border-radius: var(--radius-sm);
+  padding: var(--space-3); margin: 0; display: grid; gap: var(--space-3);
+}
+.externe legend { font-size: var(--text-compact); color: var(--color-text-2); padding: 0 var(--space-1); }
+.externe .technique { overflow-wrap: anywhere; }
+.apercu-ancre p { margin: 0 0 var(--space-2); }
+.apercu-ancre code { overflow-wrap: anywhere; }
+
 /* SPK-110 · SPK-DS-30 : sous un réseau privé, ses membres sur leur propre ligne ;
    sous une adhésion, l'interface que le produit n'a PAS pu configurer (§14.5).
    Pleine largeur : une ligne de plus dans la même rangée, pas un badge. */
@@ -1230,7 +1259,11 @@ textarea.controle { resize: vertical; }
 /* SPK-50 · §38.6.5 — un nom relatif à la zone : le libellé se saisit, la zone
    s'affiche en suffixe. Elle est déjà choisie ; la retaper serait la redire. */
 .champ-suffixe { display: flex; align-items: stretch; gap: 0; }
-.champ-suffixe .controle { border-top-right-radius: 0; border-bottom-right-radius: 0; min-width: 0; }
+.champ-suffixe .controle { border-top-right-radius: 0; border-bottom-right-radius: 0; min-width: 0;
+  /* SPK-214 : une base NULLE. Avec la base de 100 % du contrôle, c'est le suffixe
+     qui cédait la place, et « .exemple.test » se lisait « .exemple.te » à 1440 px.
+     Mesuré en capture. Le contrôle prend ce qui reste ; le suffixe, sa largeur. */
+  flex: 1 1 0; }
 .champ-suffixe__zone { display: flex; align-items: center; padding: 0 var(--space-3);
   border: 1px solid var(--color-border); border-left: none;
   border-radius: 0 var(--radius-md) var(--radius-md) 0;

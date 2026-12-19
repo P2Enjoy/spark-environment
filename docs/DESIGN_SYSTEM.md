@@ -1919,6 +1919,23 @@ qu’en frappant réellement. Toute restauration de focus sur un champ textuel
 restaure donc aussi sa **sélection** — début, fin et direction —, et une preuve
 tape au moins deux caractères pour l’établir.
 
+Un champ **numérique** n’expose pas sa sélection : on ne peut ni la lire ni la
+rendre. Son curseur revient alors **en fin de valeur**, là où l’on frappe un
+nombre — sans quoi la frappe suivante s’insère devant.
+
+### Une repeinture pendant la saisie n’est pas une ouverture
+
+Une modale pose le focus sur son premier contrôle **à son ouverture**. Une
+repeinture qui survient pendant qu’on y saisit — une lecture qui aboutit, un
+aperçu qui se relit — ne la rouvre pas : le focus reste au contrôle où l’on
+saisissait. Une partie de la modale qui change pendant la saisie se met de
+préférence à jour **sur place**, sans reconstruire ce qu’on est en train de
+remplir.
+
+Une lecture déclenchée par la sortie d’un champ se repeint **après** que le
+focus a fini de se déplacer : repeindre pendant le déplacement rend le focus au
+champ quitté, et la frappe suivante s’y verse.
+
 ## 14.4 Contrôle sans objet
 
 Une barre de filtres, un bouton ou une option qui ne peut rien affecter crée du bruit.

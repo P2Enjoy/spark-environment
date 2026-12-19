@@ -546,7 +546,7 @@ vigilance de l'exploitant.
 | `SPARK_DNS_ALLOW_PATTERN` | expression régulière bornant les domaines écrivables depuis ce poste | regex | non | `^test\.[a-z0-9-]+\.exemple\.tech$` |
 | `SPARK_DNS_BASE_URL` | racine de l'API DNS, pour pointer un doublon local | URL | non | `http://127.0.0.1:8099` |
 | `SPARK_GITHUB_DEPLOY_TOKEN` | jeton GitHub qui pose, vérifie et retire la clé d'un Spark en *deploy key* sur son dépôt (SPK-178, `docs/DAT.md` §71). Jeton *fine-grained* (un seul propriétaire : votre compte **ou** une organisation) limité aux dépôts visés, permission « Administration : Read and write » ; ou jeton *classic* au seul scope `repo` pour mêler dépôts personnels et d'organisation, avec une expiration courte et le SSO autorisé si l'organisation l'impose. Le compte du jeton doit être administrateur de chaque dépôt visé (`.env.example` détaille les deux). **Son absence désactive la fonction, ce n'est pas une panne** ; la clé se copie alors à la main. Lu par la console, jamais par la Forge | jeton | non | *(jamais dans le dépôt)* |
-| `SPARK_EPREUVE` | **interrupteur de la pile d'épreuve** : `1` — et cette valeur seule — autorise les sept doublons ci-dessous. Sans lui elles sont **ignorées**, et le refus est écrit au démarrage ; avec lui, la console affiche un avertissement permanent qui nomme ce qui est remplacé (`docs/DAT.md` §53.3) | `1` | non | *(absent en exploitation)* |
+| `SPARK_EPREUVE` | **interrupteur de la pile d'épreuve** : `1` — et cette valeur seule — autorise les huit doublons ci-dessous. Sans lui elles sont **ignorées**, et le refus est écrit au démarrage ; avec lui, la console affiche un avertissement permanent qui nomme ce qui est remplacé (`docs/DAT.md` §53.3) | `1` | non | *(absent en exploitation)* |
 | `SPARK_SIGN_COMMAND` | remplace la **commande** de signature d'un geste, pour éprouver la chaîne sans agent (`docs/DAT.md` §36.10.9) | commande shell | non | *(lue sous `SPARK_EPREUVE=1` seulement)* |
 | `SPARK_CONSOLE_IDENTITY` | **doublon d'épreuve** — remplace la clé qu'OpenSSH emploie pour joindre la Forge (`docs/DAT.md` §53.3 bis). Remplace un fait, pas une commande. Ignoré sans `SPARK_EPREUVE=1` | chemin d'un fichier `.pub` | non | vide |
 | `SPARK_TERMINAL_COMMAND` | remplace la **commande** du terminal — `ssh` vers un Spark (`docs/DAT.md` §37.4.2 bis) | commande shell ou table JSON | non | *(lue sous `SPARK_EPREUVE=1` seulement)* |
@@ -554,6 +554,7 @@ vigilance de l'exploitant.
 | `SPARK_REBOOT_COMMAND` | remplace la **commande** de redémarrage de la Forge (`docs/DAT.md` §51.1) | commande shell | non | *(lue sous `SPARK_EPREUVE=1` seulement)* |
 | `SPARK_GITHUB_BASE_URL` | **doublon d'épreuve** — remplace l'adresse de l'API GitHub où se posent les clés de déploiement (`docs/DAT.md` §71.6) ; sans lui la pile d'épreuve toucherait un vrai dépôt. Ignoré sans `SPARK_EPREUVE=1` | URL | non | `http://127.0.0.1:8098` |
 | `SPARK_UPGRADE_COMMAND` | **doublon d'épreuve** — remplace la commande qui applique les mises à jour du système de la Forge (`docs/DAT.md` §73.2) ; reçoit le script sur stdin et les paquets en arguments, finit par `marqueur=code:<n>`. Ignoré sans `SPARK_EPREUVE=1` | commande shell | non | *(lue sous `SPARK_EPREUVE=1` seulement)* |
+| `SPARK_DNS_RESOLVER` | **doublon d'épreuve** — remplace les serveurs DNS publics que la console interroge pour lire le côté propriétaire d'un domaine tenu hors du compte (`docs/DAT.md` §82.4, §82.11). Absent, la console lit aux serveurs qui font autorité pour la zone. Ignoré sans `SPARK_EPREUVE=1` | `<IPv4>:<port>` | non | `127.0.0.1:5353` |
 
 ### Harnais de preuves (`e2e/`)
 
@@ -686,6 +687,9 @@ Une intégration continue serait plus forte ; elle n'a jamais tourné sur ce dé
 et le responsable a tranché le 2026-09-14 de s'en passer plutôt que de laisser
 une garde qui n'existe que dans un fichier de workflow.
 
+- Un domaine tenu hors du compte DNS (`docs/DAT.md` §82) : un `ALIAS` posé à l'apex par le propriétaire est
+  **indiscernable** d'un `A` direct vu de l'extérieur, et l'écran le dit ; l'ancre est **proposée**, pas exigée — une
+  route déclarée par l'API, ou sans zone choisie, naît « sans ancre » et l'écran la montre non conforme.
 - Un seul serveur. Aucun ordonnancement inter-machines. Le transfert d'un Spark d'une
   Forge à une autre est exploré, non planifié : [docs/EXPLORATION_TRANSFERT.md](docs/EXPLORATION_TRANSFERT.md).
 - **La console n'obéit qu'à sa propre page, pas au poste entier** (`docs/DAT.md`

@@ -194,6 +194,9 @@ def test_le_retour_arriere_de_la_033_ne_defait_rien(tmp_path):
     connection = connect(tmp_path / "m.db")
     migrations.upgrade(connection)
     connection.execute(INSERTION, ("S1", "crm", GIO, GIO))
+    # Les migrations postérieures se défont d'abord : c'est la 033 que l'on éprouve.
+    while migrations.applied(connection) and max(migrations.applied(connection)) > 33:
+        migrations.downgrade(connection)
     assert migrations.downgrade(connection) == [33]
     assert connection.execute("SELECT egress_filtered FROM spark").fetchone()[0] == 1
 

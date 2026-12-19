@@ -1071,6 +1071,9 @@ export interface paths {
          *     Le port et le TLS, jamais le domaine ni le Spark : le domaine identifie
          *     la route, et la déplacer d'un Spark à un autre doit se voir dans le
          *     journal des deux — ce geste-là se fait en retirant et en déclarant.
+         *
+         *     SPK-214 · docs/DAT.md §82.7 : et l'ancre DNS (`dns_anchor`), qui se
+         *     pose, se change ou se retire (`null`) sans remettre `applied_at` à zéro.
          */
         patch: operations["update_route_v1_ingress__domain__patch"];
         trace?: never;

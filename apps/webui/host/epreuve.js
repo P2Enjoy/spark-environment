@@ -6,7 +6,8 @@
  *       §37.4.2 bis (le doublon du transport), §37.6 ter (celui de Docker),
  *       §51.1 (celui du redémarrage), §36.10.9 (celui de la signature),
  *       §71.6 (celui de l’API GitHub, SPK-178), §73.2 (celui de l’application
- *       des mises à jour, SPK-181)
+ *       des mises à jour, SPK-181), §82.11 (celui de la lecture DNS
+ *       publique, SPK-214)
  *
  * Le harnais lance la console comme un **processus séparé** : l'environnement
  * est son seul canal, et aucun tour de passe-passe ne l'en dispense. Ce qui est
@@ -17,7 +18,7 @@
  *
  * Deux propriétés, et la seconde compte autant que la première :
  *
- * 1. hors de `SPARK_EPREUVE=1`, les sept variables sont **ignorées** ;
+ * 1. hors de `SPARK_EPREUVE=1`, les huit variables sont **ignorées** ;
  * 2. ce qui est ignoré est **dit**, et ce qui est actif se **voit à l'écran**.
  *    Ignorer en silence aurait remplacé une option cachée par un comportement
  *    caché, et un interrupteur qui ne se lirait que dans l'environnement du
@@ -30,7 +31,7 @@ export const INTERRUPTEUR = 'SPARK_EPREUVE';
 export const ACTIF = '1';
 
 /**
- * Les sept doublons du produit, et ce que chacun remplace.
+ * Les huit doublons du produit, et ce que chacun remplace.
  *
  * `remplace` est écrit pour être lu **à l'écran** par quelqu'un qui découvre le
  * bandeau : il nomme la commande réelle, pas le module qui la lance.
@@ -59,6 +60,11 @@ export const DOUBLONS = [
   // pile d'épreuve — une Forge locale, sans SSH — ne pourrait pas éprouver le geste.
   { variable: 'SPARK_UPGRADE_COMMAND',
     remplace: 'la commande qui applique les mises à jour du système de la Forge' },
+  // SPK-214 · §82.11 : le huitième remplace des SERVEURS, ceux du DNS public que
+  // lit le côté propriétaire d'un domaine tenu ailleurs. Sans lui, la pile
+  // d'épreuve interrogerait les vrais serveurs du monde.
+  { variable: 'SPARK_DNS_RESOLVER',
+    remplace: 'les serveurs DNS publics interrogés pour lire un domaine tenu hors du compte' },
 ];
 
 const posee = (env, variable) => String(env?.[variable] ?? '') !== '';

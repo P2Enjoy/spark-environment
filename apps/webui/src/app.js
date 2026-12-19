@@ -43,7 +43,8 @@ import { INVENTAIRE_VIDE, renderSessionRegistry } from './components/session-reg
 import { renderSparkCreate, renderAvertissement, formatQuota, validateShape, DEFAUTS, imagePreselectionnee }
   from './components/spark-create.js';
 import { ADMIN_VIDE, apercu, refusZones, renderEffet, renderRecetteApercu, zonePour,
-         renderVerification, refusEcritureRecette, cleApercuRecette, apercuAJour }
+         renderVerification, refusEcritureRecette, cleApercuRecette, apercuAJour,
+         texteConsigne, renderExterne }
   from './components/spark-admin.js';
 import { renderForgeView, UPDATE_VIDE, REBOOT_VIDE, ISOLATION_VIDE, RESEAUX_VIDE } from './components/forge-view.js';
 import { INSTALLER_VIDE, observedValues, refusInvalidantLePlan } from './components/forge-installer.js';
@@ -326,6 +327,17 @@ function positionCurseur(element) {
 }
 
 function restaurerCurseur(element, curseur) {
+  // SPK-214 · §14.3 : un champ NUMÉRIQUE n'expose pas son curseur, et le focus
+  // rendu le pose au début — « 30 », une repeinture, puis « 00 » donnaient
+  // « 0030 ». Mesuré en E2E. Faute de position lisible, le curseur revient en
+  // FIN de valeur, là où l'on frappe un nombre : réaffecter la même valeur l'y
+  // place, sans émettre d'événement ni rien changer à ce qui sera envoyé.
+  if (element?.type === 'number') {
+    const valeur = element.value;
+    element.value = '';
+    element.value = valeur;
+    return;
+  }
   if (!element || !curseur) return;
   try {
     element.setSelectionRange(curseur.debut, curseur.fin, curseur.direction);
@@ -461,6 +473,16 @@ function peindre() {
     const rendu = racine.querySelector(avantPeinture);
     rendu?.focus();
     restaurerCurseur(rendu, curseurAvant);
+  } else if (avantPeinture && avantDansModale) {
+    // SPK-214 · §14.3 : une repeinture PENDANT la saisie dans une modale — un
+    // classement, un aperçu, un relevé qui aboutit — n'est pas une ouverture. Le
+    // focus revient au contrôle où l'on saisissait, pas au premier de la modale :
+    // sans cela, la frappe du port partait dans le domaine. Mesuré en E2E.
+    const rendu = racine.querySelector(avantPeinture);
+    if (rendu?.closest('dialog.modale[open]') && rendu !== document.activeElement) {
+      rendu.focus();
+      restaurerCurseur(rendu, curseurAvant);
+    }
   }
 }
 
@@ -1948,6 +1970,12 @@ function brancherPanneaux() {
       admin.open = bouton.dataset.ouvre;
       admin.refusal = null;
       admin.confirming = null;
+      // SPK-214 · §82.6 : un domaine se classe à sa saisie ; une modale qui
+      // s'ouvre ne garde ni le classement ni le compte rendu d'un autre.
+      if (admin.open === 'route') {
+        admin.externe = { ...ADMIN_VIDE.externe };
+        admin.ancreEcrite = null;
+      }
       peindre();
       // SPK-50 : le catalogue et les zones se lisent à l'OUVERTURE, pas au
       // chargement de l'écran — interroger un fournisseur extérieur à chaque
@@ -1975,16 +2003,52 @@ function brancherPanneaux() {
       admin.refusal = null;
       admin.values.route_port = route.target_port;
       admin.values.route_tls = Boolean(route.tls);
+      admin.externe = { ...ADMIN_VIDE.externe };
+      admin.ancreEcrite = null;
       peindre();
+      // SPK-214 · §82.7 : une route sur un domaine tenu ailleurs porte son ancre
+      // dans cette même modale. Le classement se relit : il ne se suppose pas.
+      if (admin.dnsRoutes?.etats?.[domaine]?.externe) {
+        releverExterne(domaine, { ancreActuelle: route.dns_anchor ?? null });
+      }
     });
+  }
+  // SPK-214 · §82.7 : le geste d'ancre d'une ligne — « Rattacher une ancre »,
+  // « Reposer l'ancre », « Ancre DNS » — ouvre la même modale, l'ancre au focus.
+  for (const bouton of racine.querySelectorAll('[data-ancre-route]')) {
+    bouton.addEventListener('click', async () => {
+      const domaine = bouton.dataset.ancreRoute;
+      const route = (etat.detail?.routes ?? []).find((r) => r.domain === domaine);
+      if (!route) return;
+      admin.editing = domaine;
+      admin.open = null;
+      admin.refusal = null;
+      admin.values.route_port = route.target_port;
+      admin.values.route_tls = Boolean(route.tls);
+      admin.externe = { ...ADMIN_VIDE.externe };
+      admin.ancreEcrite = null;
+      peindre();
+      await releverExterne(domaine, { ancreActuelle: route.dns_anchor ?? null });
+      racine.querySelector('#ancre-libelle')?.focus();
+    });
+  }
+  // SPK-214 · §82.3 : la consigne se copie, et « copiée » ne s'écrit qu'après
+  // l'accord du presse-papier (SPK-DS-42).
+  for (const bouton of racine.querySelectorAll('[data-copie-consigne]')) {
+    bouton.addEventListener('click', () => copierConsigne(bouton.dataset.copieConsigne));
   }
   const formulaireEdition = racine.querySelector('[data-modale="route-edition"]');
   if (formulaireEdition) {
-    for (const controle of formulaireEdition.querySelectorAll('input')) {
+    for (const controle of formulaireEdition.querySelectorAll('input, select')) {
+      if (controle.readOnly) continue;
       controle.addEventListener('input', () => {
-        admin.values[controle.name] = controle.type === 'checkbox'
-          ? controle.checked : Number(controle.value);
+        // SPK-214 : l'ancre est du TEXTE ; seul le port est un nombre.
+        admin.values[controle.name] = controle.type === 'checkbox' ? controle.checked
+          : controle.type === 'number' ? Number(controle.value) : controle.value;
       });
+      if (['ancre_zone', 'ancre_libelle'].includes(controle.name)) {
+        controle.addEventListener('change', () => lireApercuAncre());
+      }
     }
     formulaireEdition.addEventListener('submit', (evenement) => {
       evenement.preventDefault();
@@ -2127,6 +2191,15 @@ function brancherPanneaux() {
       }
       if (controle.name === 'dns_address') {
         controle.addEventListener('change', () => lireEffetDns());
+      }
+      // SPK-214 · §82.6 : le domaine se CLASSE à son changement — géré, externe
+      // ou indéterminé —, et l'ancre relit son aperçu. `change`, pas `input` :
+      // une requête par caractère ne dirait rien de plus.
+      if (formulaire.dataset.modale === 'route' && controle.name === 'domain') {
+        controle.addEventListener('change', () => releverExterne(admin.values.domain));
+      }
+      if (['ancre_zone', 'ancre_libelle'].includes(controle.name)) {
+        controle.addEventListener('change', () => lireApercuAncre());
       }
       // SPK-50 : changer de recette, de zone ou d'un paramètre relit l'aperçu.
       if (['recette', 'recette_zone'].includes(controle.name)) {
@@ -2827,13 +2900,222 @@ async function basculerProtection() {
   return resultat;
 }
 
+/**
+ * Un domaine tenu ailleurs (SPK-214) : classement, aperçu de l'ancre, et pose.
+ *
+ * @spec docs/BACKLOG.md#SPK-214 · docs/DAT.md §82.6 (l'assistant : classer,
+ *       demander l'ancre, montrer ce qui sera écrit ; la route d'abord, l'ancre
+ *       ensuite ; ce qui n'a pas été montré n'est pas écrit), §82.7 (rattacher,
+ *       changer, reposer l'ancre) · docs/DESIGN_SYSTEM.md §6.27, §14.3 ·
+ *       docs/DESIGN_SYSTEM_APP.md SPK-DS-64, SPK-DS-38
+ */
+let releveExterneEnCours = null;
+
+/**
+ * Laisse le geste en cours se terminer avant de repeindre.
+ *
+ * Le classement et l'aperçu partent d'un `change`, que le navigateur émet
+ * PENDANT que le focus quitte le champ. Repeindre à cet instant rendait le focus
+ * au champ quitté, et la frappe suivante s'y versait : la campagne déclarait
+ * « 8080boutique.exemple.test » (DESIGN_SYSTEM §14.3). Ce n'est pas une attente
+ * minutée : la tâche suivante, et rien de plus.
+ */
+const apresLeGeste = () => new Promise((resolve) => { setTimeout(resolve, 0); });
+
+/**
+ * Repeint le SEUL bloc « Tenu hors du compte » de la modale ouverte, sur place.
+ *
+ * Le classement et l'aperçu arrivent pendant qu'on saisit ailleurs — le port,
+ * typiquement. Repeindre toute la modale rendait le focus au bon champ, mais pas
+ * son curseur : un champ numérique n'en expose pas, et « 30 » puis « 00 »
+ * donnaient « 0030 ». Mesuré en E2E. Même motif que l'aperçu DNS, mis à jour
+ * sur place (§14.3). Sans bloc à l'écran, la repeinture ordinaire.
+ */
+function peindreExterne() {
+  const bloc = racine.querySelector('dialog.modale[open] #bloc-externe');
+  if (!bloc) { peindre(); return; }
+  const actif = document.activeElement;
+  const dedans = bloc.contains(actif) ? identiteFocus(actif) : null;
+  const curseur = dedans ? positionCurseur(actif) : null;
+  bloc.innerHTML = renderExterne(etat.admin);
+  for (const controle of bloc.querySelectorAll('input, select')) {
+    controle.addEventListener('input', () => { etat.admin.values[controle.name] = controle.value; });
+    controle.addEventListener('change', () => {
+      etat.admin.values[controle.name] = controle.value;
+      lireApercuAncre();
+    });
+  }
+  if (dedans) {
+    const rendu = racine.querySelector(dedans);
+    rendu?.focus();
+    restaurerCurseur(rendu, curseur);
+  }
+}
+
+const cleAncre = (values) => `${values.ancre_zone ?? ''}|${String(values.ancre_libelle ?? '').trim().toLowerCase()}`;
+
+/** La zone la plus spécifique de `zones` qui contienne `nom`, et son libellé. */
+function decouperAncre(nom, zones = []) {
+  const n = String(nom ?? '').toLowerCase();
+  const zone = zones.filter((z) => n === z || n.endsWith(`.${z}`))
+    .sort((a, b) => b.length - a.length)[0] ?? '';
+  return { zone, libelle: zone && n !== zone ? n.slice(0, -(zone.length + 1)) : '' };
+}
+
+function releverExterne(domaine, { ancreActuelle = null } = {}) {
+  const admin = etat.admin;
+  const d = String(domaine ?? '').trim().toLowerCase().replace(/\.$/, '');
+  if (!d) {
+    admin.externe = { ...ADMIN_VIDE.externe };
+    peindreExterne();
+    return Promise.resolve();
+  }
+  admin.externe = { ...ADMIN_VIDE.externe, domaine: d, chargement: true };
+  const promesse = (async () => {
+    await apresLeGeste();
+    if (admin.externe.domaine !== d) return;
+    peindreExterne();
+    let corps;
+    try {
+      const reponse = await fetch('/api/dns/externe/releve', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ domain: d }) });
+      corps = await reponse.json();
+      // Un domaine mal formé (422) n'a pas de DNS à lire : c'est la déclaration
+      // qui le refusera, en nommant la borne. Rien n'est dit ici.
+      if (reponse.status === 422) corps = null;
+      else if (!reponse.ok) throw new Error(corps?.message ?? `HTTP ${reponse.status}`);
+    } catch (erreur) {
+      if (admin.externe.domaine !== d) return;
+      admin.externe = { ...ADMIN_VIDE.externe, domaine: d,
+                        erreur: `Le DNS de ce domaine n'a pas pu être lu : ${erreur.message}` };
+      peindreExterne();
+      return;
+    }
+    // Une réponse pour un AUTRE domaine que celui saisi depuis n'écrase rien.
+    if (admin.externe.domaine !== d) return;
+    admin.externe = { ...ADMIN_VIDE.externe, domaine: d, releve: corps };
+    if (corps?.mode === 'externe') {
+      const choix = ancreActuelle ? decouperAncre(ancreActuelle, corps.zones)
+                                  : (corps.proposition ?? { zone: '', libelle: '' });
+      admin.values.ancre_zone = choix.zone;
+      admin.values.ancre_libelle = choix.libelle;
+    }
+    peindreExterne();
+    if (corps?.mode === 'externe' && admin.values.ancre_zone) await lireApercuAncre();
+  })();
+  releveExterneEnCours = promesse;
+  return promesse;
+}
+
+async function lireApercuAncre() {
+  const admin = etat.admin;
+  const x = admin.externe;
+  if (x.releve?.mode !== 'externe') return;
+  const cle = cleAncre(admin.values);
+  const domaine = x.domaine;
+  admin.externe = { ...x, apercu: null, apercuPour: null, apercuErreur: null, apercuEnCours: true };
+  await apresLeGeste();
+  if (admin.externe.domaine !== domaine || cleAncre(admin.values) !== cle) return;
+  peindreExterne();
+  let corps = null;
+  let erreur = null;
+  try {
+    const reponse = await fetch('/api/dns/externe/apercu', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ domain: domaine, zone: admin.values.ancre_zone,
+                             label: admin.values.ancre_libelle }) });
+    corps = await reponse.json();
+    if (!reponse.ok) erreur = corps?.message ?? `HTTP ${reponse.status}`;
+  } catch (e) {
+    erreur = `Aperçu impossible : ${e.message}`;
+  }
+  // La saisie a changé pendant la lecture : cette réponse ne la décrit plus.
+  if (admin.externe.domaine !== domaine || cleAncre(admin.values) !== cle) return;
+  admin.externe = { ...admin.externe, apercuEnCours: false,
+                    apercu: erreur ? null : corps, apercuPour: erreur ? null : cle,
+                    apercuErreur: erreur };
+  peindreExterne();
+}
+
+/**
+ * L'ancre à envoyer, ou le refus qui empêche d'écrire (§82.6 : ce qui n'a pas été
+ * montré n'est pas écrit). `undefined` : l'ancre n'entre pas dans la requête —
+ * le domaine n'est pas externe, ou aucune zone n'a été choisie. La route se
+ * déclare alors sans ancre et l'écran la dit « sans ancre » : l'écran PROPOSE
+ * l'ancre, il ne l'exige pas, faute de règle qu'une API puisse tenir (§82.2).
+ */
+async function ancreAEnvoyer(domaine, panneau) {
+  const admin = etat.admin;
+  const d = String(domaine ?? '').trim().toLowerCase().replace(/\.$/, '');
+  if (admin.externe.domaine !== d) await releverExterne(d);
+  else if (admin.externe.chargement && releveExterneEnCours) await releveExterneEnCours;
+  const x = admin.externe;
+  if (x.releve?.mode !== 'externe') return { ancre: undefined };
+  if (!admin.values.ancre_zone) return { ancre: undefined };
+  if (!x.apercu || x.apercuPour !== cleAncre(admin.values)) {
+    return { refus: "Rien n'a été écrit : l'aperçu de l'ancre ne montrait pas encore votre "
+                    + 'dernière saisie. Vérifiez-le, puis recommencez.' };
+  }
+  return { ancre: x.apercu.anchor };
+}
+
+/** Pose l'enregistrement de l'ancre que la route déclare, et en garde le sort. */
+async function poserAncre(domaine) {
+  let corps = null;
+  try {
+    const reponse = await fetch('/api/dns/externe/ancre', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ domain: domaine }) });
+    corps = await reponse.json();
+    etat.admin.ancreEcrite = reponse.ok
+      ? { domain: domaine, anchor: corps.anchor, ecrite: true, consigne: corps.consigne }
+      : { domain: domaine, ecrite: false, erreur: corps?.message ?? `HTTP ${reponse.status}` };
+  } catch (erreur) {
+    etat.admin.ancreEcrite = { domain: domaine, ecrite: false, erreur: erreur.message };
+  }
+  etat.admin.externe = { ...ADMIN_VIDE.externe };
+  await chargerEtatDnsRoutes(etat.detail?.routes ?? []);
+}
+
+async function copierConsigne(domaine) {
+  const admin = etat.admin;
+  const consigne = admin.ancreEcrite?.domain === domaine ? admin.ancreEcrite.consigne
+    : admin.dnsRoutes?.etats?.[domaine]?.externe?.consigne;
+  if (!consigne) return;
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error('presse-papier indisponible');
+    await navigator.clipboard.writeText(texteConsigne(consigne));
+    admin.copieConsigne = { domain: domaine, ok: true,
+                            message: 'Enregistrement copié dans le presse-papier.' };
+  } catch {
+    admin.copieConsigne = { domain: domaine, ok: false, message: 'Copie refusée par le navigateur : '
+                            + 'sélectionnez la ligne ci-dessus pour la copier.' };
+  }
+  peindre();
+}
+
 async function declarerRoute() {
   const v = etat.admin.values;
+  // SPK-214 · §82.6 : un domaine tenu ailleurs part AVEC son ancre, telle que
+  // l'aperçu l'a montrée — ou ne part pas.
+  const { ancre, refus } = await ancreAEnvoyer(v.domain, 'route');
+  if (refus) {
+    etat.admin.refusal = { panel: 'route', message: refus };
+    peindre();
+    racine.querySelector('[data-engage="route"]')?.focus();
+    return;
+  }
   // §26.3 : aucun contrôle d'unicité ici. Le domaine est UNIQUE en base.
   const resultat = await agir('route', () => appel('POST', '/v1/ingress', {
     spark: etat.spark.name, domain: v.domain, port: Number(v.port), tls: Boolean(v.tls),
+    ...(ancre ? { dns_anchor: ancre } : {}),
   }));
   if (resultat?.ok) {
+    // LA ROUTE D'ABORD, l'ancre ensuite (§38.6.4 bis) : une ancre sans route
+    // pointerait vers une Forge qui ne sert pas ce nom.
+    if (ancre) await poserAncre(resultat.corps?.domain ?? v.domain);
+    else etat.admin.externe = { ...ADMIN_VIDE.externe };
     etat.admin.values = { ...ADMIN_VIDE.values };
     // SPK-48 · §18.3 bis : la déclaration a réussi ET elle a détourné une
     // adresse. Le serveur le dit ; l'écran doit le répéter, sinon personne ne
@@ -3108,11 +3390,31 @@ async function corrigerRoute() {
   const admin = etat.admin;
   const domaine = admin.editing;
   if (!domaine) return;
+  // SPK-214 · §82.7 : pour une route externe, l'ancre voyage avec la correction —
+  // un nom la pose ou la change, une zone vidée la retire.
+  let ancre;
+  if (admin.externe.domaine === domaine) {
+    const lu = await ancreAEnvoyer(domaine, 'route-edition');
+    if (lu.refus) {
+      admin.refusal = { panel: 'route-edition', message: lu.refus };
+      peindre();
+      racine.querySelector('[data-engage="route-edition"]')?.focus();
+      return;
+    }
+    ancre = lu.ancre;
+  }
   const resultat = await agir('route-edition', () => appel(
     'PATCH', `/v1/ingress/${encodeURIComponent(domaine)}`,
-    { port: Number(admin.values.route_port), tls: Boolean(admin.values.route_tls) },
+    { port: Number(admin.values.route_port), tls: Boolean(admin.values.route_tls),
+      ...(ancre !== undefined ? { dns_anchor: ancre } : {}) },
   ), { ferme: false });
-  if (resultat?.ok) admin.editing = null;
+  if (resultat?.ok) {
+    admin.editing = null;
+    // L'ancre se (re)pose à chaque correction qui en porte une : c'est ce qui
+    // fait de « Reposer l'ancre » un geste qui répare (§82.5).
+    if (ancre) await poserAncre(domaine);
+    else admin.externe = { ...ADMIN_VIDE.externe };
+  }
   peindre();
 }
 
@@ -3292,6 +3594,10 @@ async function verifierRecette() {
  */
 async function chargerEtatDnsRoutes(routes = []) {
   const domaines = routes.map((r) => r.domain).filter(Boolean);
+  // SPK-214 · §82.12 : chaque route porte son ancre, pour que le verdict d'un
+  // domaine tenu ailleurs confronte les deux côtés.
+  const lignes = routes.filter((r) => r.domain)
+    .map((r) => ({ domain: r.domain, dns_anchor: r.dns_anchor ?? null }));
   if (!domaines.length) {
     etat.admin.dnsRoutes = { ...ADMIN_VIDE.dnsRoutes };
     return;
@@ -3301,7 +3607,7 @@ async function chargerEtatDnsRoutes(routes = []) {
   try {
     const reponse = await fetch('/api/dns/etat-routes', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ domains: domaines }),
+      body: JSON.stringify({ routes: lignes }),
     });
     corps = await reponse.json();
   } catch (erreur) {

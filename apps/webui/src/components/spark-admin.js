@@ -2,6 +2,12 @@
  * Les trois panneaux d'administration d'un Spark : routes publiques, clés
  * autorisées, instantanés.
  *
+ * @spec docs/BACKLOG.md#SPK-214 · docs/DAT.md §82.5 (le verdict d'une route externe),
+ *       §82.6 (l'assistant de « Ajouter une route »), §82.7 (l'ancre dans « Modifier », le
+ *       geste de la ligne), §82.9 (l'ancre n'est jamais un lien) · docs/DESIGN_SYSTEM.md
+ *       §6.8, §6.27, §14.7 · docs/DESIGN_SYSTEM_APP.md SPK-DS-64 — `renderVerdictExterne`,
+ *       `renderAncre`, `renderConsigne`, `renderExterne`, `renderAncreEcrite` et leur
+ *       emploi par `renderRoutesPanel`
  * @spec docs/BACKLOG.md#SPK-21 · docs/DAT.md §26 (les trois surfaces),
  *       §26.2 (un formulaire s'ouvre, il n'occupe pas), §26.3 (routes),
  *       §26.4 (clés), §26.5 (instantanés) · §17, §18, §19 ·
@@ -85,7 +91,20 @@ export const ADMIN_VIDE = {
             // SPK-110 · §58.5 : le réseau privé choisi dans la modale d'attachement.
             reseau: '',
             // SPK-47 · §38.3 : ce qui sera écrit dans la zone.
-            dns_zone: '', dns_address: '' },
+            dns_zone: '', dns_address: '',
+            // SPK-214 · §82.6 : l'ancre d'un domaine tenu ailleurs — une zone du
+            // compte et un libellé relatif.
+            ancre_zone: '', ancre_libelle: '' },
+  // SPK-214 · §82.6 : le domaine en cours de déclaration ou de correction, classé
+  // (géré, externe, indéterminé), et l'aperçu de son ancre. Une seule modale est
+  // ouverte à la fois (§6.27) : un seul état suffit aux deux.
+  externe: { domaine: null, chargement: false, releve: null, erreur: null,
+             apercu: null, apercuPour: null, apercuEnCours: false, apercuErreur: null },
+  // SPK-214 · §82.6, point 4 : le sort de l'ancre après une déclaration ou une
+  // correction, et la consigne à transmettre.
+  ancreEcrite: null,
+  // SPK-214 · §82.3 : la consigne copiée, et elle seule (SPK-DS-42).
+  copieConsigne: null,
   // SPK-48 · §18.3 bis : la route qu'une déclaration vient de dépasser, et le
   // Spark qui la servait. Nul tant qu'aucune déclaration n'a pris le pas.
   supersedes: null,
@@ -268,6 +287,18 @@ function refusDeLigne(ui, domaine) {
 
 /* ------------------------------------------------------------------ routes */
 
+/** Le verdict externe relevé pour cette route, ou `null` (SPK-214, §82.5). */
+function externeDe(ui, route) {
+  return ui.dnsRoutes?.etats?.[String(route?.domain ?? '').toLowerCase()]?.externe ?? null;
+}
+
+/** La consigne sous une route qui l'attend — jamais sous une route conforme. */
+function consigneDeLaLigne(ui, route) {
+  const v = externeDe(ui, route);
+  if (!v?.consigne || !['en-attente', 'a-direct', 'ailleurs'].includes(v.etat)) return '';
+  return renderConsigne(v.consigne, { copie: route.domain, copieEtat: ui.copieConsigne });
+}
+
 /**
  * Routes publiques.
  *
@@ -317,12 +348,20 @@ export function renderRoutesPanel(spark, routes = [], ui = ADMIN_VIDE) {
             `aria-label="Activer le TLS pour ${echapper(r.domain)}">Activer le TLS</button>`) +
           // SPK-47 · §38 : pointer le DNS est un geste de CETTE route, pas de la
           // section — deux routes du même Spark ont deux domaines distincts.
-          `<button type="button" class="bouton bouton--compact" data-dns-route="${echapper(r.domain)}">DNS</button>` +
+          // SPK-214 · §82.7 : le DNS d'un domaine tenu ailleurs n'est pas le
+          // nôtre. Le geste de la ligne porte sur son ANCRE, nommé par son effet.
+          (externeDe(ui, r)
+            ? `<button type="button" class="bouton bouton--compact" data-ancre-route="${echapper(r.domain)}">${
+                libelleGesteAncre(externeDe(ui, r))}</button>`
+            : `<button type="button" class="bouton bouton--compact" data-dns-route="${echapper(r.domain)}">DNS</button>`) +
           // SPK-89 · §18.3 ter : un port se CORRIGE. Retirer puis redéclarer
           // couperait le service entre les deux et perdrait l'identité de la
           // route, sa place au journal et ce qu'elle a dépassé.
           `<button type="button" class="bouton bouton--compact" data-modifie-route="${echapper(r.domain)}">Modifier</button>` +
           `<button type="button" class="bouton bouton--compact" data-retire-route="${echapper(r.domain)}">Retirer</button></span>` +
+          // SPK-214 · §82.9 : l'ancre, en texte ; la consigne, si le propriétaire
+          // n'a pas encore posé ce qu'il faut.
+          `${renderAncre(r)}${consigneDeLaLigne(ui, r)}` +
           // SPK-156 · §18.9 : pourquoi le certificat ne vient pas, sous la ligne.
           `${renderSurcharges(r)}${renderEmission(ui.diagRoutes, r)}${confirme}` +
           `${refusDeLigne(ui, r.domain)}</li>`;
@@ -359,6 +398,7 @@ export function renderRoutesPanel(spark, routes = [], ui = ADMIN_VIDE) {
              Certificat TLS automatique
            </label>
          </div>
+         <div id="bloc-externe">${ui.editing ? renderExterne(ui) : ''}</div>
          <p class="champ__aide">La route redevient « non appliquée » le temps que
          le proxy reprenne la configuration : c’est un état réel, et l’écran le
          dit plutôt que d’annoncer un succès qu’il n’a pas constaté.</p>`,
@@ -374,6 +414,7 @@ export function renderRoutesPanel(spark, routes = [], ui = ADMIN_VIDE) {
            <input class="controle" id="route-domaine" name="domain" type="text"
                   autocomplete="off" value="${echapper(ui.values.domain)}">
          </div>
+         <div id="bloc-externe">${ui.open === 'route' ? renderExterne(ui) : ''}</div>
          <div class="champ">
            <label for="route-port">Port du Spark</label>
            <input class="controle" id="route-port" name="port" type="number" min="1" max="65535"
@@ -401,6 +442,7 @@ export function renderRoutesPanel(spark, routes = [], ui = ADMIN_VIDE) {
   ${refus(ui, 'route-tls')}
   ${renderPriseDePas(ui)}
   ${renderDnsEcrit(ui)}
+  ${renderAncreEcrite(ui)}
   ${renderRecetteResultat(ui)}
   <p class="formulaire__actions">
     ${routes.length ? '<button type="button" class="bouton" data-reverifie-routes="1">Revérifier</button>' : ''}
@@ -1063,6 +1105,8 @@ export function renderEtatCertificat(diag, route) {
 export function renderEtatDns(dnsRoutes, domaine) {
   const etat = dnsRoutes?.etats?.[String(domaine ?? '').toLowerCase()];
   if (!etat) return '';
+  // SPK-214 · §82.5 : un nom tenu hors du compte a désormais quelque chose à dire.
+  if (etat.externe) return renderVerdictExterne(etat.externe);
   const badge = (classe, texte, titre) =>
     ` <span class="badge ${classe}" title="${echapper(titre)}">${echapper(texte)}</span>`;
   if (etat.etat === 'ici') {
@@ -1081,6 +1125,174 @@ export function renderEtatDns(dnsRoutes, domaine) {
   return badge('badge--neutral', 'Zone hors du compte',
     "Aucune zone de ce compte ne contient ce nom : son DNS est tenu ailleurs, "
     + "et le produit n'a rien à en dire.");
+}
+
+/**
+ * Le verdict d'une route sur un domaine tenu ailleurs (SPK-214, §82.5).
+ *
+ * Le texte nomme l'état, le titre porte le détail (§1.5 bis). Un état que le
+ * contrat ne connaît pas retombe au neutre (§14.7).
+ */
+export function renderVerdictExterne(v) {
+  const badge = (classe, texte, titre) =>
+    ` <span class="badge ${classe}" title="${echapper(titre)}">${echapper(texte)}</span>`;
+  switch (v?.etat) {
+    case 'conforme':
+      return v.via === 'alias'
+        ? badge('badge--success', 'ALIAS → Forge', v.detail ?? '')
+        : badge('badge--success', 'CNAME → ancre',
+                `Le domaine pointe vers son ancre ${v.ancre ?? ''}, qui désigne cette Forge.`);
+    case 'ancre-absente':
+      return badge('badge--danger', 'Ancre absente',
+                   'La zone du compte ne porte pas l’enregistrement de l’ancre : « Reposer l’ancre ».');
+    case 'ancre-ailleurs':
+      return badge('badge--danger', `Ancre → ${v.valeur}`,
+                   'L’ancre désigne une autre adresse que cette Forge : « Reposer l’ancre ».');
+    case 'ailleurs':
+      return v.proprietaire?.etat === 'cname'
+        ? badge('badge--danger', `CNAME → ${v.valeur}`,
+                'Le domaine pointe vers un autre nom que son ancre : le trafic n’arrivera pas ici.')
+        : badge('badge--danger', `DNS → ${v.valeur}`,
+                'Le domaine désigne une autre adresse que cette Forge : le trafic n’arrivera pas ici.');
+    case 'a-direct':
+      return badge('badge--accent', 'A direct — à remplacer par un CNAME',
+                   'Le domaine désigne cette Forge par son adresse : il cessera de répondre si '
+                   + 'l’adresse change. Le propriétaire doit poser un CNAME vers l’ancre.');
+    case 'en-attente':
+      return badge('badge--accent', 'En attente du propriétaire',
+                   'Le domaine ne porte encore ni CNAME ni adresse : la consigne est sous la route.');
+    case 'illisible':
+      return badge('badge--neutral', 'Lecture impossible', v.detail ?? '');
+    case 'sans-ancre':
+      return badge('badge--accent', 'Sans ancre',
+                   'Ce domaine est tenu hors du compte et sa route n’a pas d’ancre DNS.');
+    default:
+      return badge('badge--neutral', 'état inconnu', String(v?.etat ?? ''));
+  }
+}
+
+/** Le libellé du geste d'ancre d'une ligne, qui NOMME son effet (§6.8). */
+function libelleGesteAncre(v) {
+  if (v?.etat === 'sans-ancre') return 'Rattacher une ancre';
+  if (['ancre-absente', 'ancre-ailleurs'].includes(v?.etat)) return 'Reposer l’ancre';
+  return 'Ancre DNS';
+}
+
+/** La ligne secondaire « Ancre DNS : … » — du texte, jamais un lien (§82.9). */
+function renderAncre(route) {
+  if (!route?.dns_anchor) return '';
+  return `<p class="route-ancre">Ancre DNS : <span class="technique">`
+    + `${echapper(route.dns_anchor)}</span></p>`;
+}
+
+/** Une consigne en une ligne, telle qu'elle se pose chez le fournisseur du propriétaire. */
+export function texteConsigne(c) {
+  return c ? `${c.type} ${c.nom} ${c.valeur}` : '';
+}
+
+/**
+ * Ce que le propriétaire doit poser (SPK-214, §82.3) : un texte fait pour être
+ * recopié, visible et copiable (SPK-DS-42), suivi de ses avertissements.
+ */
+function renderConsigne(c, { copie = null, copieEtat = null } = {}) {
+  if (!c) return '';
+  const message = copie && copieEtat?.domain === copie
+    ? `<p class="${copieEtat.ok ? 'succes' : 'avertissement'}" role="status">${echapper(copieEtat.message)}</p>`
+    : '';
+  return `<div class="consigne">
+    <p class="consigne__titre">À poser chez le propriétaire du domaine :</p>
+    <p class="consigne__ligne"><code class="fragment technique">${echapper(texteConsigne(c))}</code>${
+      copie ? ` <button type="button" class="bouton bouton--compact" data-copie-consigne="${echapper(copie)}"
+        aria-label="Copier l’enregistrement à poser pour ${echapper(copie)}">Copier</button>` : ''}</p>
+    ${message}
+    ${c.note ? `<p class="champ__aide">${echapper(c.note)}</p>` : ''}
+    <ul class="liste-simple consigne__avertissements">${(c.avertissements ?? [])
+      .map((a) => `<li>${echapper(a)}</li>`).join('')}</ul>
+  </div>`;
+}
+
+/** Ce que le nom porte MAINTENANT chez le propriétaire, en une phrase (§82.4). */
+function decrireProprietaire(p) {
+  switch (p?.etat) {
+    case 'cname': return `CNAME → ${p.cible}`;
+    case 'adresse': return `A → ${(p.adresses ?? []).join(', ')}`;
+    case 'absent': return 'aucun A, AAAA ni CNAME';
+    case 'inexistant': return 'ce nom n’existe pas encore';
+    case 'illisible': return `lecture impossible : ${p.raison ?? ''}`;
+    default: return 'état inconnu';
+  }
+}
+
+/**
+ * Le bloc « domaine tenu ailleurs » d'une modale de route (SPK-214, §82.6, §82.7).
+ *
+ * Rien pour un domaine géré : le flux d'aujourd'hui vaut. Sans fournisseur, une
+ * phrase. Externe : où la zone est tenue, ce que le nom porte, l'ancre à
+ * choisir, et l'aperçu — ce que NOTRE zone recevra, et la consigne.
+ */
+export function renderExterne(ui) {
+  const x = ui.externe ?? ADMIN_VIDE.externe;
+  if (x.chargement) return '<p class="absence" role="status">Lecture du DNS de ce domaine…</p>';
+  // Une lecture impossible n'est pas un refus du geste : elle se dit une fois,
+  // et le bloc `.refus` reste au serveur (§6.13).
+  if (x.erreur) return `<p class="avertissement" role="status">${echapper(x.erreur)}</p>`;
+  const r = x.releve;
+  if (!r || r.mode === 'gere') return '';
+  if (r.mode === 'indetermine') {
+    return `<p class="champ__aide" role="status">${echapper(r.reason ?? '')} La route se déclare sans
+      ancre ; elle se rattache ensuite depuis sa ligne.</p>`;
+  }
+  const p = r.proprietaire ?? {};
+  const zones = r.zones ?? [];
+  const zoneChoisie = ui.values.ancre_zone ?? '';
+  const a = x.apercu;
+  const effet = !a ? '' : a.effet === 'pose' ? 'Posera'
+    : a.effet === 'inchange' ? 'Aucun changement :'
+    : `Remplacera ${echapper(a.current?.data ?? '')} par`;
+  const apercu = x.apercuEnCours
+    ? '<p class="absence" role="status">Lecture de ce que la zone porte déjà…</p>'
+    : x.apercuErreur ? `<p class="refus" role="alert">${echapper(x.apercuErreur)}</p>`
+    : a ? `<div class="apercu-ancre" role="status">
+        <p>${effet} <code class="technique">${echapper(`${a.record.type} ${a.record.name} → ${a.record.data}`)}</code>
+          dans la zone ${echapper(zoneChoisie)}.</p>
+        ${renderConsigne(a.consigne)}
+      </div>` : '';
+  return `<fieldset class="champ externe">
+    <legend>Tenu hors du compte</legend>
+    <p class="champ__aide">Zone ${echapper(p.zone ?? 'introuvable')}${
+      p.serveurs?.length ? ` (serveurs : <span class="technique">${echapper(p.serveurs.join(', '))}</span>)` : ''}
+      · aujourd’hui : <span class="technique">${echapper(decrireProprietaire(p))}</span>.</p>
+    <div class="champ">
+      <label for="ancre-zone">Zone de l’ancre</label>
+      <select class="controle" id="ancre-zone" name="ancre_zone">
+        <option value="">— choisir une zone du compte —</option>
+        ${zones.map((z) => `<option value="${echapper(z)}"${z === zoneChoisie ? ' selected' : ''}>${echapper(z)}</option>`).join('')}
+      </select>
+    </div>
+    <div class="champ">
+      <label for="ancre-libelle">Ancre DNS</label>
+      <div class="champ-suffixe"><input class="controle technique" id="ancre-libelle" name="ancre_libelle"
+        type="text" autocomplete="off" value="${echapper(ui.values.ancre_libelle ?? '')}">${
+        zoneChoisie ? `<span class="champ-suffixe__zone" title="${echapper(zoneChoisie)}">.${echapper(zoneChoisie)}</span>` : ''}</div>
+      <p class="champ__aide">Le nom vers lequel le propriétaire pointera son CNAME. Il n’est
+      pas une adresse du service.</p>
+    </div>
+    <div id="ancre-apercu">${zoneChoisie ? apercu
+      : '<p class="champ__aide">Sans zone choisie, aucune ancre n’est posée : la route sera « sans ancre ».</p>'}</div>
+    <p class="champ__aide"><a href="#/manuel/M7">Manuel M7 — Un domaine tenu par quelqu’un d’autre</a></p>
+  </fieldset>`;
+}
+
+/** Le sort de l'ancre après le geste, et la consigne à transmettre (§82.6, point 4). */
+function renderAncreEcrite(ui) {
+  const e = ui.ancreEcrite;
+  if (!e) return '';
+  if (!e.ecrite) {
+    return `<div class="avertissement" role="alert"><p><strong>Route déclarée, ancre non posée :</strong>
+      ${echapper(e.erreur ?? '')}</p><p>« Reposer l’ancre », sur sa ligne, la pose de nouveau.</p></div>`;
+  }
+  return `<div class="succes" role="status"><p>Ancre ${echapper(e.anchor)} posée pour
+    ${echapper(e.domain)}.</p>${renderConsigne(e.consigne, { copie: e.domain, copieEtat: ui.copieConsigne })}</div>`;
 }
 
 /**

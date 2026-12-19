@@ -117,6 +117,8 @@ def test_le_briefing_est_reecrit_apres_route_variable_port_et_protection(tmp_pat
     assert model["ingress"] == [{
         "domain": "app.example.test", "target_port": 8080,
         "tls": True, "enabled": True, "blocked_by_rootless": False,
+        # SPK-214 · §82.9 : QUE la route a une ancre, jamais son nom.
+        "dns_anchored": False,
     }]
     assert model["published_ports"] == [{
         "public_port": 2525, "target_port": 2525,

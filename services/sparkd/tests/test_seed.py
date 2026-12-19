@@ -129,6 +129,21 @@ def test_la_route_declaree_pendant_une_panne_de_caddy_est_appliquee_au_demarrage
     assert echecs, "la panne de Caddy du seed doit rester au journal"
 
 
+def test_une_route_externe_avec_son_ancre_et_une_sans(seede):
+    """SPK-214 · §82.5 : sans ces deux fixtures, ni le verdict « CNAME → ancre » ni
+    « Rattacher une ancre » ne se démontrent.
+
+    @verifies docs/BACKLOG.md#SPK-214 · docs/DAT.md §82.2, §82.5 · CLAUDE.md §8
+    """
+    routes = {r["domain"]: r for r in seede.get("/v1/ingress").json()["routes"]}
+    assert routes["portail.client.test"]["dns_anchor"] == "portail.client.ancres.exemple.test"
+    assert routes["ancien.client.test"]["dns_anchor"] is None
+    assert routes["portail.client.test"]["applied_at"], "une route externe SERVIE"
+    servi = seede.post("/v1/ingress/match",
+                       json={"domains": ["portail.client.ancres.exemple.test"]}).json()["matches"]
+    assert servi["portail.client.ancres.exemple.test"]["via"] == "ancre"
+
+
 def test_une_route_EN_CLAIR_et_une_proposition_qui_en_demande_une(seede):
     """SPK-112 · §18.3 quater, §55.9.2 : sans ces deux fixtures, ni « Activer le
     TLS » hors d'un refus, ni la case TLS d'une proposition ne se démontrent.

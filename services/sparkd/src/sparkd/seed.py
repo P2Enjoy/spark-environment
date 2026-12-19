@@ -10,6 +10,8 @@
       plafonné », en marche),
       docs/BACKLOG.md#SPK-193 · docs/DAT.md §78.5 bis (des Sparks nés filtrés, deux
       sorties propres à « crm-production »),
+      docs/BACKLOG.md#SPK-214 · docs/DAT.md §82.2, §82.5 (une route sur un domaine
+      tenu ailleurs, avec son ancre, et une sans ancre),
       docs/BACKLOG.md#SPK-196 · docs/DAT.md §78.16 (le socle porte une sortie de plus que ses quatre
       d'origine, posée par la route du produit ; l'ouvrir de nouveau est ensuite refusé, « analytics »
       étant protégé et filtré),
@@ -318,6 +320,22 @@ def populate(client: TestClient, incus, caddy, sondes) -> dict[str, int]:
     _attendu(client.post("/v1/ingress", json={
         "spark": "ubuntu-24", "domain": "intranet.example.com",
         "port": 8080, "tls": False}), 201, quoi="route en clair « intranet.example.com »")
+    compte["routes"] += 1
+
+    # --- SPK-214 · §82.2, §82.5 : deux routes sur un domaine tenu HORS du compte
+    # (`client.test`, que le doublon DNS public du harnais fait autorité). L'une
+    # porte son ancre dans la zone du doublon du fournisseur (`exemple.test`) :
+    # c'est le montage conforme. L'autre n'en a pas : c'est l'état d'une route
+    # d'avant SPK-214, que l'écran dit « sans ancre » et offre de rattacher.
+    # Posées avant « caddy.fail », pour la même raison que le joker.
+    _attendu(client.post("/v1/ingress", json={
+        "spark": "crm-production", "domain": "portail.client.test", "port": 8080,
+        "tls": True, "dns_anchor": "portail.client.ancres.exemple.test"}), 201,
+        quoi="route externe avec ancre « portail.client.test »")
+    compte["routes"] += 1
+    _attendu(client.post("/v1/ingress", json={
+        "spark": "crm-production", "domain": "ancien.client.test", "port": 8080,
+        "tls": True}), 201, quoi="route externe sans ancre « ancien.client.test »")
     compte["routes"] += 1
 
     # Le mécanisme réel d'une route non appliquée est un CADDY INJOIGNABLE au

@@ -11852,7 +11852,7 @@ identité » alors que la clé de `root` est déjà la clé de déploiement du d
   - **Pas éprouvé** : la campagne E2E complète d'un trait (elle dépasse la durée d'une commande au premier plan) ; une
     Forge réelle (OP-68).
 
-### [ ] SPK-214 · Un domaine tenu ailleurs : la route porte son ancre DNS, l'assistant compose la consigne du propriétaire
+### [~] SPK-214 · Un domaine tenu ailleurs : la route porte son ancre DNS, l'assistant compose la consigne du propriétaire
 
 **Demandé le 2026-12-19** par le responsable, sur `#/sparks/app-lumissoly/routes` : premier domaine dont la zone est tenue
 par le client, en `CNAME` vers un nom de `lelabs.tech`. Le montage marche, mais l'écran montre comme des routes les noms
@@ -11878,6 +11878,32 @@ internes qui ne servent qu'à recevoir le `CNAME`. Décision : « go ahead, one 
   console à redéployer, migration 034, puis la conversion de Lumissoly du §82.10).
 - DoD : celle du `CLAUDE.md` §17, avec les preuves du DAT §82.14. Reste `[~]` tant que le déploiement et la conversion de
   Lumissoly n'ont pas été faits et vérifiés sur la Forge réelle.
+- **Codé le 2026-12-19.** Révision en codant, portée au DAT §82.2 : l'écran **propose** l'ancre sans l'exiger — aucune
+  API ne peut tenir cette règle (`sparkd` ignore les zones du compte), et un refus tenu par le seul navigateur n'en est
+  pas un (CLAUDE.md §10). Ajouts en codant : une ancre à l'apex d'une zone est refusée (§82.7) ; la pile E2E monte le
+  doublon du DNS public dès qu'elle double le fournisseur, faute de quoi la campagne interrogerait les vrais serveurs.
+  - Preuves sparkd `test_ingress_ancre.py` (31) : migration 034 aller et retour, bornes nommées, `update` sans toucher
+    `applied_at`, `match` et `via`, fiche et récupération (ancre prise : nommée, route rétablie sans elle), briefing ;
+    **25 rouges sur le code d'avant**. Seed : une route externe avec ancre, une sans (`test_seed.py`). Contrat OpenAPI et
+    `types.d.ts` régénérés.
+  - Preuves console : `dns-public.test.js` (11, le vrai résolveur de Node contre un serveur UDP), `dns-externe.test.js`
+    (20, une par ligne du tableau des verdicts), `dns-externe-routes.test.js` (11, par l'API de l'hôte : l'ancre relue
+    chez `sparkd`, refus 404/409/422, l'inventaire et la suppression refusée), `spark-routes-externe.test.js` (14),
+    `forge-dns.test.js`, `epreuve.test.js` (le huitième doublon). Lecture réelle, en lecture seule, de `lumissoly.com` :
+    `CNAME` des deux sous-domaines, apex en `A`, nom absent en `inexistant`.
+  - E2E `e2e/domaine-externe.test.mjs` (pile à part, ajouté à `make e2e`) : 4 sur 4 — le seed lu, l'assistant au clavier
+    (refus de l'apex, aperçu, pose), « Rattacher une ancre » puis le CNAME posé et relu, l'inventaire et le refus de
+    suppression par requête directe. Captures `spk214-*` observées à 1440 px et 390 px ; deux défauts vus en capture et
+    corrigés (le suffixe de zone rogné, une ancre longue qui débordait dans l'inventaire). Illustration `m7-domaine-externe`.
+  - Défauts trouvés par la campagne et corrigés avant le commit (DESIGN_SYSTEM §14.3, SPK-DS-64) : le classement
+    repeignait pendant le `change` du domaine et la frappe du port s'y versait (« 8080boutique.exemple.test ») ; toute
+    repeinture rendait le focus au premier contrôle de la modale ; le curseur d'un champ numérique revenait au début.
+    Preuve E2E rouge d'abord (« 3000app.client.test », puis « 0030 »), verte ensuite. Sous-campagne
+    `parcours.test.mjs` filtrée sur routes, DNS, jokers et refus : 25 sur 26 ; l'échec restant (« redemander l'autre
+    mode est REFUSÉ ») dépend d'un amorçage fait par un parcours que le filtre écarte.
+  - Un échec intermittent de « Rattacher une ancre » (1 sur 7 exécutions, avant ces correctifs, délai sans erreur) ;
+    non reproduit depuis. Une capture d'échec reste armée dans la preuve.
+  - **Pas éprouvé** : la campagne E2E complète d'un trait ; une Forge réelle et la conversion de Lumissoly (OP-70).
 
 ### [~] SPK-215 · Le briefing dit qu'un SLA peut être programmé, et ce qu'un instantané capture
 

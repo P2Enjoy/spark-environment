@@ -149,6 +149,37 @@ du parc joignaient hors 22, 80, 443 et ICMP (OP-63 : la coupure est acceptée, D
 
 ## 3. Opérations en attente
 
+### OP-70 · Un domaine tenu ailleurs : la route porte son ancre DNS — `sparkd` (migration 034) et la console (SPK-214)
+
+```
+État          : EN ATTENTE — à jouer sur instruction du responsable. Indépendante des autres opérations.
+Quoi          : la colonne ingress_route.dns_anchor (migration 034) ; POST/PATCH /v1/ingress acceptent dns_anchor,
+                /v1/ingress/match rend `via` ; la console lit le côté propriétaire d'un domaine hors du compte aux
+                serveurs qui font autorité, propose l'ancre dans « Ajouter une route », dit un verdict par route
+                externe, et l'inventaire DNS tient une ancre pour servie (DAT §82).
+Migration     : 034_ancre_dns — ajoute une colonne NULL et un index unique ; aucune donnée transformée.
+                Retour arrière : le `down` retire la colonne ; les enregistrements d'ancre restent dans les zones, et
+                l'inventaire les range alors parmi les noms qu'aucune route ne sert (ne pas les retirer : ils font
+                marcher le domaine du client).
+À redéployer  : sparkd (« Mettre à jour sparkd », la sauvegarde du registre est la première phase), PUIS la console
+                du poste. Une console à jour face à un sparkd d'avant : POST /v1/ingress ignore dns_anchor — la route
+                naît « sans ancre », sans casse.
+Variables     : AUCUNE en exploitation. SPARK_DNS_RESOLVER est un doublon d'épreuve, ignoré sans SPARK_EPREUVE=1.
+Réseau        : le poste de la console interroge désormais le DNS public (UDP/TCP 53) pour les routes externes :
+                ses résolveurs, puis les serveurs qui font autorité pour la zone du client.
+Après le déploiement — la conversion de Lumissoly (DAT §82.10), pour app puis oauth :
+                1. ACTION HUMAINE : vérifier que rien n'emploie *.lumissoly.customers.lelabs.tech directement —
+                   adresses de retour déclarées chez le fournisseur OAuth, configuration de l'application ;
+                2. retirer la route app.lumissoly.customers.lelabs.tech (le trafic de app.lumissoly.com n'en dépend pas) ;
+                3. « Rattacher une ancre » sur app.lumissoly.com : zone lelabs.tech, libellé app.lumissoly.customers ;
+                4. « Revérifier ».
+Vérifier      : onglet Routes de app-lumissoly : deux lignes, app.lumissoly.com et oauth.lumissoly.com, chacune
+                « CNAME → ancre » avec « Ancre DNS : … » en texte (aucun lien) ; Forge → DNS : les deux A de
+                lelabs.tech en « Ancre de … », sans case ; https://app.lumissoly.com répond comme avant.
+Risques       : étape 2 si une adresse de retour OAuth vise encore le nom interne — d'où l'étape 1. Le certificat
+                déjà émis pour le nom interne reste dans le stockage de Caddy jusqu'à expiration, sans effet.
+```
+
 ### OP-69 · Le briefing dit qu'un SLA peut être programmé, et ce qu'un instantané capture : `sparkd` (SPK-215)
 
 ```

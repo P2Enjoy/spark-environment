@@ -2648,6 +2648,56 @@ la section.
 **Preuves observées** : `e2e/captures/spk196-vm-socle-avant.jpg`, `-modale`, `-ouvert`, `-confirmation`, `-protege`, `-refus`,
 `-retrait-protege`, `-mobile`.
 
+### SPK-DS-64 · Un domaine tenu ailleurs : un verdict qui porte sa sortie, une ancre qui n'est jamais un lien, une consigne à recopier
+
+**Date** : 2026-12-19 · SPK-214 · `DAT.md` §82.5 à §82.9 · `DESIGN_SYSTEM.md` §1.5 bis, §3.1, §6.8, §6.13, §6.27,
+§9.7, §14.7 · SPK-DS-15, SPK-DS-34, SPK-DS-38, SPK-DS-42, SPK-DS-49
+
+**Sur la ligne d'une route externe**, le badge DNS est remplacé par le **verdict** du §82.5, à la même place : couche
+réseau, puis proxy, puis certificat (SPK-DS-34). Le texte nomme l'état, le titre porte le détail (§1.5 bis) ; un verdict
+inconnu retombe au neutre « état inconnu » (§14.7).
+
+| Verdict | Texte | Couleur |
+|---|---|---|
+| conforme, `CNAME` | « CNAME → ancre » | `success` |
+| conforme, apex | « ALIAS → Forge » — le titre dit qu'un `ALIAS` et un `A` sont indiscernables de l'extérieur | `success` |
+| notre côté manque | « Ancre absente », « Ancre → <valeur> » | `danger` |
+| le domaine part ailleurs | « CNAME → <cible> », « DNS → <valeur> » | `danger` |
+| `A` direct | « A direct — à remplacer par un CNAME » : marche, mais refusé par le produit | `accent` |
+| rien de posé | « En attente du propriétaire » | `accent` |
+| lecture impossible | « Lecture impossible » | `neutral` |
+| route sans ancre | « Sans ancre » | `accent` |
+
+- **La pastille porte sa sortie** (§6.8) : le bouton « DNS » d'une route externe devient le geste de son **ancre**,
+  nommé par son effet — « Rattacher une ancre », « Reposer l'ancre », « Ancre DNS ». Le DNS du propriétaire n'est pas
+  le nôtre : aucun bouton n'offre d'y écrire.
+- **L'ancre est une ligne secondaire**, « Ancre DNS : <nom> », en texte technique compact, **jamais un lien** (contre-
+  exemple du SPK-DS-49) : c'est un fait de diagnostic, pas une adresse à ouvrir.
+- **La consigne du propriétaire** — un enregistrement d'une ligne — se rend sous la route qui l'attend (en attente,
+  `A` direct, ailleurs), et dans le compte rendu de la pose : visible, repliée et non défilante (SPK-DS-15), un bouton
+  « Copier » dont le nom accessible nomme le domaine, « copié » sous cette ligne seulement, après l'accord du
+  presse-papier (SPK-DS-42). Ses trois précautions suivent en liste.
+- **Dans la modale** « Routes publiques » et dans « Corriger la cible de la route », un `fieldset` « Tenu hors du
+  compte » : la zone et les serveurs du propriétaire, ce que le nom porte, la zone de l'ancre (sélecteur), son libellé
+  avec la zone en suffixe, puis l'aperçu en `role="status"`. L'aperçu se relit au `change` ; un engagement sur un aperçu
+  périmé n'écrit rien et le dit près du bouton (SPK-DS-38). Sans zone choisie, une phrase dit que la route sera « sans
+  ancre » — l'écran propose l'ancre, il ne l'exige pas (`DAT.md` §82.2). Un lien vers **M7** remplace l'explication.
+- **Le suffixe de zone garde sa largeur** : le contrôle prend une base nulle et le reste de la ligne. Vu en capture le
+  2026-12-19 : avec la base de 100 % du contrôle, « .exemple.test » se lisait « .exemple.te » à 1440 px. Le correctif
+  vaut aussi pour la modale des recettes, qui emploie le même composant.
+- **Le classement et l'aperçu repeignent le seul bloc « Tenu hors du compte », sur place, après que le focus a fini
+  de se déplacer** (`DESIGN_SYSTEM.md` §14.3). Vu en E2E, trois défauts successifs : repeindre pendant le `change` du
+  domaine rendait le focus au domaine, et le port tapé ensuite s'y versait (« 8080boutique.exemple.test » dans la
+  campagne) ; une repeinture d'arrière-plan rendait le focus au premier contrôle de la modale ; puis le curseur d'un
+  champ numérique revenait au début (« 30 », repeinture, « 00 » → « 0030 »). Les deux derniers valent pour toute
+  modale de la console : `peindre()` rend désormais le focus au contrôle de la modale où l'on saisissait, et le curseur
+  d'un champ numérique en fin de valeur.
+- **L'inventaire de la Forge** dit « Ancre de <route> → <Spark> » en `success`, sans case de désignation ; un nom de
+  domaine long s'y replie dans sa cellule (SPK-DS-15) — vu en capture : une ancre débordait sur la colonne « Type ».
+
+Preuves observées le 2026-12-19 : `e2e/captures/spk214-routes-externes`, `-mobile`, `spk214-assistant`, `-mobile`,
+`spk214-compte-rendu`, `spk214-rattacher`, `spk214-a-direct`, `-mobile`, `spk214-inventaire` ; manuel `m7-domaine-externe`.
+
 ### SPK-DS-E01 · Pas de Tailwind
 
 **Date** : 2026-08-19

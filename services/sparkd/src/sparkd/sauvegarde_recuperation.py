@@ -7,6 +7,8 @@
 @spec docs/BACKLOG.md#SPK-193 · docs/DAT.md §78.15 (l'`eth0` importé nomme l'ACL de l'ORIGINAL : posée avant l'import, remise au registre après ;
       une fiche d'avant la sortie rend un Spark NON filtré ; les règles du Spark rétablies, F10b) — pour `_creer_la_ligne`, l'étape « import »
       et `_rattacher_la_fiche`
+@spec docs/BACKLOG.md#SPK-214 · docs/DAT.md §82.9 (l'ancre d'une route rétablie avec elle ; une ancre déjà prise est NOMMÉE
+      et non rétablie, la route l'est sans elle) — pour le contrôle des routes et l'étape F12
 
 **Livraison A** : les contrôles, un Spark de CETTE Forge, la ligne `spark`, les instantanés et ce que le registre porte SEUL (clés SSH, environnement et ses secrets
 rechiffrés avec le coffre de cette Forge, sélections, notes, projets, sondes, SLA). **Livraison B** : ce qui touche à l'extérieur — réseaux privés, routes, ports publiés,
@@ -905,6 +907,13 @@ def _conflits(connection: sqlite3.Connection, la_fiche: dict, reserves: tuple[in
         tenu = connection.execute("SELECT s.name FROM ingress_route r JOIN spark s ON s.id = r.spark_id WHERE r.domain = ?", (r["domain"].strip().lower(),)).fetchone()
         if tenu:
             routes.append(f"le domaine « {r['domain']} » est déjà routé vers le Spark « {tenu['name']} »")
+        elif r.get("dns_anchor"):
+            # SPK-214 · §82.9 : dit AVANT le geste, comme un domaine pris. La route sera rétablie, sans son ancre.
+            prise = connection.execute("SELECT domain FROM ingress_route WHERE dns_anchor = ? OR domain = ?",
+                                       (r["dns_anchor"], r["dns_anchor"])).fetchone()
+            if prise:
+                routes.append(f"l'ancre DNS « {r['dns_anchor']} » de « {r['domain']} » est déjà prise par « {prise['domain']} » : "
+                              "la route sera rétablie sans ancre")
     liens = []
     for p in la_fiche.get("ports", []):
         reseau = p.get("network")
@@ -1001,10 +1010,22 @@ def _rattacher_l_exterieur(connection: sqlite3.Connection, incus, caddy, reserve
     ecrites, desactivees, conflits = 0, 0, []
     for route in la_fiche.get("routes", []):
         try:
-            ingress.declare(connection, spark["id"], route["domain"], int(route["target_port"]), bool(route["tls"]), acteur)
+            # SPK-214 · §82.9 : l'ancre revient avec la route. Une fiche d'avant SPK-214 n'en porte pas.
+            ingress.declare(connection, spark["id"], route["domain"], int(route["target_port"]), bool(route["tls"]), acteur,
+                            dns_anchor=route.get("dns_anchor"))
         except ingress.IngressError as erreur:
-            conflits.append(str(erreur))
-            continue
+            if not route.get("dns_anchor") or connection.execute(
+                    "SELECT 1 FROM ingress_route WHERE domain = ?", (route["domain"].strip().lower(),)).fetchone():
+                conflits.append(str(erreur))
+                continue
+            # L'ancre est prise, le domaine ne l'est pas : la route est rétablie SANS ancre, et le conflit est nommé —
+            # l'écran la dira « sans ancre » (§82.5), jamais correcte.
+            try:
+                ingress.declare(connection, spark["id"], route["domain"], int(route["target_port"]), bool(route["tls"]), acteur)
+            except ingress.IngressError as seconde:
+                conflits.append(str(seconde))
+                continue
+            conflits.append(f"« {route['domain']} » rétablie sans son ancre DNS : {erreur}")
         ecrites += 1
         if not route["enabled"]:
             connection.execute("UPDATE ingress_route SET enabled = 0 WHERE domain = ?", (route["domain"].strip().lower(),))

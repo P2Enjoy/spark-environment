@@ -14594,7 +14594,7 @@ qui » n'a pas à exister.
 
 ### 53.3 L'interrupteur d'épreuve, et le bandeau qui le dit
 
-**Sept** doublons sont nécessaires : le harnais lance la console comme un
+**Huit** doublons sont nécessaires : le harnais lance la console comme un
 processus séparé, et l'environnement est son seul canal.
 
 | Variable | Ce qu'elle remplace | Contrat |
@@ -14606,9 +14606,10 @@ processus séparé, et l'environnement est son seul canal.
 | `SPARK_CONSOLE_IDENTITY` | **la clé qu'OpenSSH emploie pour joindre la Forge** | §53.3 bis |
 | `SPARK_GITHUB_BASE_URL` | l'adresse de l'API GitHub où se posent les clés de déploiement | §71.6 |
 | `SPARK_UPGRADE_COMMAND` | la commande qui applique les mises à jour du système de la Forge | §73.2 |
+| `SPARK_DNS_RESOLVER` | les serveurs DNS publics interrogés pour lire un domaine tenu hors du compte | §82.11 |
 
 **`SPARK_EPREUVE=1` les autorise, et rien d'autre ne le fait.** Hors de cet
-interrupteur, les six sont **ignorées** : la console lance les vraies
+interrupteur, elles sont **ignorées** : la console lance les vraies
 commandes. Ce n'est pas un durcissement théorique — `SPARK_DOCKER_COMMAND`
 exporté dans un shell remplaçait jusqu'ici la commande `docker` que la console
 exécute réellement, sans que rien ne le dise nulle part.
@@ -20965,7 +20966,10 @@ Forge elle appartient.
 ## 82. Un domaine tenu ailleurs : la route, son ancre, et ce que le propriétaire pose : contrat (SPK-214)
 
 *Contrat écrit le 2026-12-19, avant le code, sur décision du responsable : « go ahead, one anchor per route, refuse direct
-A ». Il révise le §38.8.2, le §38.8.3 et le §38.9.2, qui le citent.*
+A ». Il révise le §38.8.2, le §38.8.3 et le §38.9.2, qui le citent. **Codé le 2026-12-19** : migration 034 et
+`ingress.declare` / `update` / `match` dans sparkd ; `apps/webui/host/dns-public.js` (la lecture), `dns-externe.js` (le
+classement, la consigne, les verdicts) et les routes `/api/dns/externe/*` dans la console ; l'assistant dans
+`spark-admin.js`. Une révision en codant : l'écran propose l'ancre sans l'exiger (§82.2). **Pas encore déployé** (OP-70).*
 
 ### 82.1 Le constat, mesuré
 
@@ -21025,11 +21029,15 @@ plus par route, dans une zone que le produit tient déjà.
 |---|---|---|
 | **géré** | le domaine est dans une zone du compte (la plus spécifique, §38.5) | le flux d'aujourd'hui (§38.3) ; une ancre y est **refusée** par la console : elle ne servirait à rien |
 | **externe** | aucune zone du compte ne contient le domaine, et la route a une ancre | ce chapitre |
-| **externe sans ancre** | aucune zone du compte ne contient le domaine, et la route n'a pas d'ancre | **non conforme** : routes d'avant SPK-214, ou déclarées par l'API. L'écran le dit et offre « Rattacher une ancre » |
+| **externe sans ancre** | aucune zone du compte ne contient le domaine, et la route n'a pas d'ancre | **non conforme** : routes d'avant SPK-214, déclarées par l'API, ou déclarées sans choisir de zone d'ancre. L'écran le dit et offre « Rattacher une ancre » sur la ligne |
 
-**Le compromis connu.** La règle « un domaine externe exige une ancre » vit dans l'hôte console, pas dans `sparkd`, qui
-ne sait pas quelles zones le compte possède et ne doit pas le savoir. Une route déclarée directement à l'API de `sparkd`
-peut donc naître sans ancre ; elle est alors **montrée non conforme**, jamais présentée comme correcte.
+**L'écran propose l'ancre, il ne l'exige pas — révisé en codant, le 2026-12-19.** La première rédaction disait que la
+console exigerait l'ancre d'un domaine externe. Aucune API ne peut tenir cette règle : `sparkd` ne sait pas quelles zones
+le compte possède et ne doit pas le savoir (§38.1), et la déclaration ne passe pas par l'hôte console. Un refus tenu par
+le seul navigateur serait le contrôle d'interface que les conventions interdisent de présenter comme une règle
+(CLAUDE.md §10). L'assistant **propose** donc l'ancre et la pré-remplit ; une route déclarée sans elle naît « sans
+ancre », **montrée non conforme** avec son geste de sortie, jamais présentée comme correcte. Le refus du `A` direct, lui,
+est entier : le produit ne le propose ni ne le compose jamais (§82.3).
 
 ### 82.3 Ce que le propriétaire pose, et ce que le produit refuse
 
@@ -21099,7 +21107,8 @@ domaine est **externe** :
 2. externe : la modale dit **où la zone est tenue** (ses serveurs) et **ce que le nom porte maintenant** (§82.4), puis
    demande l'**ancre** : une zone du compte (choisie dans la liste, pré-choisie s'il n'y en a qu'une) et un libellé relatif,
    pré-rempli du domaine sans son dernier niveau (`app.lumissoly`), la zone affichée en suffixe (§38.6.6). Rien n'est
-   deviné d'une convention : le libellé se corrige ;
+   deviné d'une convention : le libellé se corrige. Sans zone choisie, aucune ancre n'est posée et la modale le dit : la
+   route sera « sans ancre » (§82.2) ;
 3. **l'aperçu**, relu à chaque changement, montre ce qui sera écrit dans **notre** zone — « posera », « remplacera
    `<valeur>` », « aucun changement » (§38.5.2) — et **la consigne pour le propriétaire** (§82.3) ;
 4. « Déclarer la route » : **la route d'abord, avec son ancre, l'enregistrement de l'ancre ensuite** (§38.6.4 bis : l'échec
@@ -21114,7 +21123,8 @@ domaine est **externe** :
 - À l'écran, « Modifier » porte un champ « Ancre DNS » pour une route externe, et le bouton « DNS » d'une route externe
   ouvre la pose de **l'ancre** — jamais celle du domaine du propriétaire.
 - L'hôte console **n'écrit une ancre que si une route la déclare** : il relit la route chez `sparkd` avant d'écrire
-  (§38.6.4 bis, la règle vit derrière l'API). Il refuse une ancre hors des zones du compte.
+  (§38.6.4 bis, la règle vit derrière l'API). Il refuse une ancre hors des zones du compte, et une ancre à l'**apex**
+  d'une zone : l'écriture remplacerait le `A` du domaine lui-même — une ancre est toujours un sous-nom.
 - Retirer une route laisse l'enregistrement de son ancre dans la zone, comme pour tout enregistrement (§38.2) : l'inventaire
   le range alors parmi ceux qu'aucune route ne sert, où il se retire par le chemin ordinaire (§38.8.3).
 
@@ -21176,10 +21186,12 @@ direct, un absent, et l'apex. Ce qu'il ne prouve pas : la conduite des serveurs 
 
 - `POST /api/dns/externe/releve` `{domain}` : le classement (§82.6), la zone du propriétaire et ses serveurs, l'apex, l'état
   du côté propriétaire (§82.4). Lecture seule ;
-- `POST /api/dns/externe/apercu` `{domain, zone, anchor}` : l'effet de l'écriture de l'ancre (§38.5.2) et la consigne
+- `POST /api/dns/externe/apercu` `{domain, zone, label}` : l'effet de l'écriture de l'ancre (§38.5.2) et la consigne
   (§82.3). Lecture seule ;
-- `POST /api/dns/externe/ancre` `{spark, domain}` : écrit l'enregistrement de l'ancre **que la route déclare**, relue chez
-  `sparkd` ; refusée si la route n'a pas d'ancre, si l'ancre n'est dans aucune zone du compte, si le domaine est géré ;
+- `POST /api/dns/externe/ancre` `{domain}` : écrit l'enregistrement de l'ancre **que la route déclare**, relue chez
+  `sparkd` — une ancre portée par la requête n'est pas lue ; refusée si la route est inconnue (`404`), si elle n'a pas
+  d'ancre (`409 no_anchor`), si le domaine est géré (`422 domain_managed`), si l'ancre n'est dans aucune zone du compte
+  (`422 anchor_outside`) ou à l'apex d'une zone ;
 - `POST /api/dns/etat-routes` accepte `routes: [{domain, dns_anchor}]` (`domains` reste lu) et rend, pour une route
   externe, le verdict du §82.5.
 

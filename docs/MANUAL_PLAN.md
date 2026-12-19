@@ -91,7 +91,9 @@ que dit sa pastille, et le bouton qui l'active. Une recette DNS : ce qu'elle
 pose, et le `www` qu'elle ne pose que si on coche la case. Un certificat qui ne
 vient pas : ce que la ligne dit des tentatives du proxy — l'adresse que
 l'autorité a jointe, la limite de débit —, et pourquoi *Réappliquer* n'y peut
-rien.
+rien. Un domaine tenu par quelqu'un d'autre : l'ancre dans votre zone, le
+`CNAME` du client, les états de la ligne, et la conversion d'un ancien montage
+(SPK-214).
 
 Unités : SPK-12, SPK-112, SPK-153, SPK-156.
 

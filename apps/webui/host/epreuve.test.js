@@ -79,7 +79,7 @@ test('seule la valeur « 1 » arme l’interrupteur', () => {
   }
 });
 
-test('les sept doublons du produit sont couverts, et nommés pour l’écran', () => {
+test('les huit doublons du produit sont couverts, et nommés pour l’écran', () => {
   // Un doublon ajouté sans entrer dans cette table serait à nouveau invisible :
   // la table EST le contrat du §53.3. Elle a d'ailleurs fait son travail le
   // 2026-09-14 — le cinquième a été refusé ici avant d'exister ailleurs.
@@ -88,7 +88,9 @@ test('les sept doublons du produit sont couverts, et nommés pour l’écran', (
     'SPARK_REBOOT_COMMAND', 'SPARK_SIGN_COMMAND', 'SPARK_TERMINAL_COMMAND',
     // SPK-181 · §73.2 : la commande qui applique les mises à jour du système.
     'SPARK_UPGRADE_COMMAND',
-  ]);
+    // SPK-214 · §82.11 : les serveurs DNS publics que lit le côté propriétaire.
+    'SPARK_DNS_RESOLVER',
+  ].sort());
   for (const { remplace } of DOUBLONS) {
     assert.ok(remplace.length > 10, 'chaque doublon dit ce qu’il remplace');
   }

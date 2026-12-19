@@ -1,4 +1,6 @@
 /**
+ * @verifies docs/BACKLOG.md#SPK-214 · docs/DAT.md §82.8 (une ancre servie : « Ancre de », sans case) ·
+ *           docs/DESIGN_SYSTEM_APP.md SPK-DS-64
  * @verifies docs/BACKLOG.md#SPK-83 · docs/DAT.md §38.8.5 bis (affecter plutot que
  *           retirer ; affecter n'ecrit RIEN dans la zone) · §18.3 bis (la
  *           preseance nommee), §35 (la protection) ·
@@ -224,4 +226,19 @@ test('un refus du serveur s’affiche DANS la modale, sans effacer la saisie', (
     refusAffectation: 'Le domaine « ancien.exemple.tech » est déjà routé vers crm.' }));
   assert.ok(rendu.includes('déjà routé'));
   assert.ok(rendu.includes('value="9000"'), 'la saisie survit au refus');
+});
+
+
+// --- SPK-214 · §82.8 : UNE ANCRE EST SERVIE PAR SA ROUTE ------------------------
+
+test('une ancre dit « Ancre de » sa route et son Spark, et ne se désigne pas', () => {
+  const ANCRE = { zone: 'exemple.tech', name: 'app.client.ancres', fqdn: 'app.client.ancres.exemple.tech',
+                  type: 'A', data: '203.0.113.10', apex: false, served: true,
+                  route: 'app.client.com', spark: 'client', via: 'ancre' };
+  const rendu = renderForgeDns(vue({ entries: [ANCRE] }));
+  assert.ok(rendu.includes('Ancre de</span>'));
+  assert.ok(rendu.includes('app.client.com'));
+  assert.ok(rendu.includes('#/sparks/client'));
+  assert.ok(!rendu.includes('data-dns-entree='), 'une ancre servie n’est pas désignable');
+  assert.ok(!rendu.includes('>Servi<'), 'ce n’est pas « Servi » tout court');
 });

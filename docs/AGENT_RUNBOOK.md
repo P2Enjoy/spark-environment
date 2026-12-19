@@ -472,6 +472,14 @@ curl -sS -o /dev/null -w '%{http_code} -> %{redirect_url}\n' http://app.exemple.
 # attendu sur une route TLS : 308 -> https://app.exemple.tld/chemin?x=1
 ```
 
+**Un domaine tenu par un tiers** (`docs/DAT.md` §82). Quand la zone du domaine n'est pas dans le compte DNS, la route
+porte une **ancre** : un nom d'une zone du compte, dont le `A` désigne la Forge, et vers lequel le propriétaire pointe son
+domaine par un `CNAME` (un `ALIAS` à l'apex). L'ancre **n'est pas une route** et **n'est pas une adresse du service** :
+ne la déclarez jamais comme route (c'est refusé, `409`), ne la citez jamais comme origine, adresse de retour ou URL. Ne
+proposez jamais au propriétaire un `A` direct vers la Forge : le produit le refuse. La console pose l'ancre
+(`POST /v1/ingress` avec `dns_anchor`, puis `POST /api/dns/externe/ancre`) et donne l'enregistrement à transmettre ;
+`GET /v1/ingress` rend `dns_anchor` sur chaque route.
+
 ---
 
 ## F. Éprouver sans faire tomber la machine

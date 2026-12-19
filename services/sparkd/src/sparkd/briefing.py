@@ -23,6 +23,8 @@
       (le vide est une DEMANDE, et l'étiquette l'explique) · docs/SCHEMA.md §10 quinquies
 @spec docs/BACKLOG.md#SPK-112 · docs/DAT.md §44.2 bis (la pile sert « en HTTP
       simple »), §55.3.1 (le dernier mot d'une route règle son côté PUBLIC)
+@spec docs/BACKLOG.md#SPK-214 · docs/DAT.md §82.9 (une ancre DNS n'est jamais une origine : la
+      ligne de définition de `_lignes_ingress`, le drapeau `dns_anchored` du modèle)
 @spec docs/BACKLOG.md#SPK-150 · docs/DAT.md §44.11 (les trois règles en tête du
       dossier et du briefing, la liste finale), §44.5 (le piège de la
       redéclaration sous `environment:`), §44.9.7 (révisé), §54.7 (révisé) ·
@@ -394,7 +396,10 @@ def modele(spark: dict[str, Any], *, forge_public_address: str,
             {"domain": route["domain"], "target_port": route["target_port"],
              "tls": bool(route["tls"]), "enabled": bool(route["enabled"]),
              # §44.2 ter : le fait qui décide que cette route n'aboutira PAS.
-             "blocked_by_rootless": _inservable(route["target_port"], docker_releve)}
+             "blocked_by_rootless": _inservable(route["target_port"], docker_releve),
+             # SPK-214 · §82.9 : QUE la route a une ancre, jamais son nom — une
+             # ancre n'est pas une origine, et ce que l'agent lit, il le cite.
+             "dns_anchored": bool(route.get("dns_anchor"))}
             for route in routes if route["spark_id"] == spark["id"]
         ],
         "published_ports": [
@@ -499,10 +504,18 @@ def _lignes_ingress(model: dict[str, Any]) -> list[str]:
     configuration réellement posée. Le jour où l'ingress gagnera un handler qui
     ajoute des en-têtes, ces lignes le diront sans qu'on y revienne.
     """
+    lignes = []
+    # SPK-214 · §82.9 : une DÉFINITION, posée seulement quand une route de ce
+    # Spark en a l'usage. L'ancre elle-même n'est jamais nommée.
+    if any(r.get("dns_anchored") for r in model.get("ingress", [])):
+        lignes.append(
+            "- Une route sur un domaine tenu chez un tiers est servie sous son nom "
+            "public, et lui seul : l'ancre DNS vers laquelle pointe son `CNAME` "
+            "n'est pas une adresse du service — ne la citez jamais comme origine, "
+            "ni dans une configuration, ni dans une adresse de retour.")
     vu = model.get("ingress_behaviour")
     if not vu:
-        return []
-    lignes = []
+        return lignes
     if vu.get("forwarded_headers"):
         lignes.append(
             "- Ce que la pile reçoit du proxy : "

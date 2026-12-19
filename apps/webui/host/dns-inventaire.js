@@ -1,6 +1,8 @@
 /**
  * L'inventaire DNS d'une Forge : ce qui pointe vers elle, et ce qui s'est perdu.
  *
+ * @spec docs/BACKLOG.md#SPK-214 · docs/DAT.md §82.8 (une ancre est servie par sa
+ *       route : `via` voyage jusqu'à l'écran, qui nomme la route dont elle l'est)
  * @spec docs/BACKLOG.md#SPK-77 · docs/DAT.md §38.8 (l'inventaire),
  *       §38.8.1 (le périmètre étroit), §38.8.2 (les deux verdicts),
  *       §38.8.3 (les quatre conditions d'une suppression) · §38.2 révisé ·
@@ -68,6 +70,9 @@ export function inventorier({ zones = [], adresse, matches = {} }) {
         served: Boolean(servie),
         route: servie?.domain ?? null,
         spark: servie?.spark_name ?? null,
+        // SPK-214 · §82.8 : « servi — ancre de <route> », et non « servi » tout
+        // court : ce nom n'est pas une adresse du service.
+        via: servie?.via ?? null,
       });
     }
   }

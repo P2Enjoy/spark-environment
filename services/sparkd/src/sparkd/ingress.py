@@ -18,6 +18,11 @@
       la configuration déclare), §18.2
 @spec docs/BACKLOG.md#SPK-113 · docs/DAT.md §18.2 (une route TLS est précédée de sa
       redirection), §18.3 (`http://` renvoie vers `https://`, mesuré le 2026-11-25)
+@spec docs/BACKLOG.md#SPK-214 · docs/DAT.md §82.2 (l'ancre DNS portée par la route,
+      ses bornes), §82.7 (la changer ne remet pas `applied_at` à zéro), §82.8 (une
+      ancre est servie par sa route) · docs/SCHEMA.md §6 (`dns_anchor`) —
+      `ancre_normalisee`, `_borner_ancre`, et leur emploi par `declare`, `update`
+      et `match`
 
 On régénère la configuration entière, on ne la rapièce pas. Une configuration
 rapiécée diverge ; une configuration régénérée ne le peut pas.
@@ -154,20 +159,83 @@ def match(connection: sqlite3.Connection, domains: list[str]) -> dict:
     """
     routes = [
         dict(r) for r in connection.execute(
-            "SELECT r.domain, s.name AS spark_name FROM ingress_route r"
+            "SELECT r.domain, r.dns_anchor, s.name AS spark_name FROM ingress_route r"
             " JOIN spark s ON s.id = r.spark_id WHERE r.enabled = 1"
         )
     ]
+    # SPK-214 · §82.8 : l'ancre d'une route ACTIVE est servie par elle. Sans
+    # cela, l'inventaire rangeait parmi les noms perdus le `A` qui fait marcher le
+    # domaine du client, et offrait de le supprimer. La correspondance est
+    # exacte, et passe donc avant tout joker, comme un nom exact.
+    ancres = {r["dns_anchor"]: r for r in routes if r["dns_anchor"]}
     resultat: dict = {}
     for brut in domains:
         nom = str(brut).strip().lower().rstrip(".")
+        if nom in ancres:
+            porteuse = ancres[nom]
+            resultat[brut] = {"domain": porteuse["domain"],
+                              "spark_name": porteuse["spark_name"], "via": "ancre"}
+            continue
         servantes = [r for r in routes if covers(r["domain"], nom)]
         servantes.sort(key=lambda r: specificity(r["domain"]))
         resultat[brut] = (
-            {"domain": servantes[0]["domain"], "spark_name": servantes[0]["spark_name"]}
+            {"domain": servantes[0]["domain"], "spark_name": servantes[0]["spark_name"],
+             "via": "route"}
             if servantes else None
         )
     return resultat
+
+
+def ancre_normalisee(ancre: str | None) -> str | None:
+    """L'ancre telle que le registre la garde : minuscules, sans point final.
+
+    `None` et la chaîne vide disent « aucune ancre » : un champ vidé à l'écran
+    retire l'ancre, il n'en pose pas une vide.
+    """
+    if ancre is None:
+        return None
+    nom = str(ancre).strip().lower().rstrip(".")
+    return nom or None
+
+
+def _borner_ancre(connection: sqlite3.Connection, domaine: str, ancre: str,
+                  route_id: str | None = None) -> None:
+    """Les bornes du §82.2, chacune refusée en la NOMMANT.
+
+    `route_id` est la route qu'on modifie : son ancre actuelle n'est pas un
+    conflit avec elle-même.
+    """
+    if is_wildcard(ancre):
+        raise IngressError(
+            f"Ancre « {ancre} » refusée : une ancre est un nom exact, jamais un joker.")
+    if not STRICT.match(ancre):
+        raise IngressError(
+            f"Ancre « {ancre} » invalide. Attendu un nom d'hôte complet d'une zone "
+            "du compte, par exemple « app.client.ancres.exemple.tech ».")
+    if is_wildcard(domaine):
+        raise IngressError(
+            f"« {domaine} » est un joker : une route joker ne reçoit pas d'ancre.")
+    if ancre == domaine:
+        raise IngressError(
+            f"L'ancre « {ancre} » ne peut pas être le domaine de sa propre route : "
+            "elle est le nom vers lequel pointe le CNAME de ce domaine.")
+    route = connection.execute(
+        "SELECT r.domain, s.name FROM ingress_route r JOIN spark s ON s.id = r.spark_id"
+        " WHERE r.domain = ?", (ancre,)).fetchone()
+    if route:
+        # §82.10 : c'est le refus que rencontre la conversion d'un montage d'avant
+        # SPK-214, et il dit le geste — sans faire croire qu'il coupera le client.
+        raise IngressError(
+            f"« {ancre} » est une route (Spark « {route['name']} ») : un nom est soit "
+            "servi, soit ancre. Retirez d'abord cette route — le trafic du domaine "
+            "public n'en dépend pas : Caddy le sert sous son propre nom.")
+    prise = connection.execute(
+        "SELECT domain FROM ingress_route WHERE dns_anchor = ? AND id IS NOT ?",
+        (ancre, route_id)).fetchone()
+    if prise:
+        raise IngressError(
+            f"« {ancre} » est déjà l'ancre de « {prise['domain']} » : une ancre ne "
+            "sert qu'une route.")
 
 
 class IngressError(RuntimeError):
@@ -237,10 +305,16 @@ def _audit(connection, actor, action, target, payload, result, message) -> None:
 
 def declare(
     connection: sqlite3.Connection, spark_id: str, domain: str, port: int,
-    tls: bool = True, actor: str | None = None,
+    tls: bool = True, actor: str | None = None, dns_anchor: str | None = None,
 ) -> dict:
-    """Déclare une route. L'unicité du domaine est portée par la base."""
+    """Déclare une route. L'unicité du domaine est portée par la base.
+
+    `dns_anchor` (SPK-214, §82.2) : l'ancre DNS d'un domaine tenu hors du
+    compte. Facultative ici : `sparkd` ne sait pas quelles zones le compte
+    possède, et c'est la console qui exige l'ancre d'un domaine externe.
+    """
     nom = domain.strip().lower()
+    ancre = ancre_normalisee(dns_anchor)
     if not DOMAIN.match(nom):
         # §18.3 bis : le refus NOMME la borne enfreinte. « invalide » seul
         # laisserait chercher entre une faute de frappe et une règle du produit.
@@ -268,20 +342,32 @@ def declare(
                 f"Le domaine « {nom} » est déjà routé vers le Spark "
                 f"« {existante['name']} »."
             )
+        # §82.2 : un nom est soit servi, soit ancre — dans les deux sens.
+        ancre_de = connection.execute(
+            "SELECT domain FROM ingress_route WHERE dns_anchor = ?", (nom,)).fetchone()
+        if ancre_de:
+            raise IngressError(
+                f"« {nom} » est l'ancre DNS de « {ancre_de['domain']} » : elle reçoit "
+                "le CNAME de ce domaine, elle n'est pas servie elle-même.")
+        if ancre:
+            _borner_ancre(connection, nom, ancre)
         # §18.3 bis : relevé AVANT l'insertion, sinon la route qu'on ajoute
         # figurerait parmi les candidates et se couvrirait elle-même.
         prise = covering(connection, nom, exclude_spark=spark_id)
         connection.execute(
-            "INSERT INTO ingress_route (id, domain, spark_id, target_port, tls, enabled)"
-            " VALUES (?, ?, ?, ?, ?, 1)",
-            (identifiant, nom, spark_id, port, 1 if tls else 0),
+            "INSERT INTO ingress_route"
+            " (id, domain, spark_id, target_port, tls, enabled, dns_anchor)"
+            " VALUES (?, ?, ?, ?, ?, 1, ?)",
+            (identifiant, nom, spark_id, port, 1 if tls else 0, ancre),
         )
         _audit(connection, actor, "ingress.declare", identifiant,
                {"domain": nom, "spark_id": spark_id, "port": port, "tls": tls,
+                **({"dns_anchor": ancre} if ancre else {}),
                 **({"supersedes": prise["domain"],
                     "supersedes_spark": prise["spark_name"]} if prise else {})},
                "ok",
                f"{nom} → port {port}."
+               + (f" Ancre DNS « {ancre} »." if ancre else "")
                + (f" Prend le pas sur « {prise['domain']} », servi par le Spark "
                   f"« {prise['spark_name']} »." if prise else ""))
     route = get(connection, identifiant)
@@ -291,9 +377,13 @@ def declare(
     return route
 
 
+#: SPK-214 · §82.7 : « absent » ne veut pas dire « retirer ». `None` retire.
+INCHANGEE = object()
+
+
 def update(
     connection: sqlite3.Connection, domain: str, port: int, tls: bool,
-    actor: str | None = None,
+    actor: str | None = None, dns_anchor: str | None | object = INCHANGEE,
 ) -> dict:
     """Corrige la CIBLE d'une route : son port et son TLS (§18.3 ter).
 
@@ -306,6 +396,10 @@ def update(
     la route est enregistrée mais NON APPLIQUÉE, et l'écran doit pouvoir le dire
     (§18.5). Un succès annoncé avant la reprise ferait chercher la panne du
     mauvais côté.
+
+    SPK-214 · §82.7 : l'ancre DNS se pose, se change (un nom) ou se retire
+    (`None`) ; absente, elle ne change pas. Changer l'ancre seule ne remet PAS
+    `applied_at` à zéro : Caddy ne la porte pas, il n'a rien à reprendre.
     """
     nom = domain.strip().lower()
     if not 1 <= port <= 65535:
@@ -316,27 +410,43 @@ def update(
         ).fetchone()
         if avant is None:
             raise IngressError(f"Aucune route pour « {nom} ».")
-        if avant["target_port"] == port and bool(avant["tls"]) == bool(tls):
+        ancre = (avant["dns_anchor"] if dns_anchor is INCHANGEE
+                 else ancre_normalisee(dns_anchor))
+        cible_changee = (avant["target_port"] != port
+                         or bool(avant["tls"]) != bool(tls))
+        ancre_changee = ancre != avant["dns_anchor"]
+        if not cible_changee and not ancre_changee:
             # Rien à corriger : ne pas réécrire, ne pas remettre `applied_at` à
             # zéro, ne pas inscrire au journal une correction qui n'a rien
             # changé. Un journal qui compte des non-événements se lit moins bien.
             return dict(avant)
+        if ancre_changee and ancre:
+            _borner_ancre(connection, nom, ancre, route_id=avant["id"])
         connection.execute(
-            "UPDATE ingress_route SET target_port = ?, tls = ?, applied_at = NULL"
-            " WHERE id = ?",
-            (port, 1 if tls else 0, avant["id"]),
+            "UPDATE ingress_route SET target_port = ?, tls = ?, dns_anchor = ?"
+            + (", applied_at = NULL" if cible_changee else "")
+            + " WHERE id = ?",
+            (port, 1 if tls else 0, ancre, avant["id"]),
         )
+        morceaux = []
+        if avant["target_port"] != port:
+            morceaux.append(f"port {avant['target_port']} → {port}")
+        if bool(avant["tls"]) != bool(tls):
+            morceaux.append(f"TLS {'oui' if avant['tls'] else 'non'}"
+                            f" → {'oui' if tls else 'non'}")
+        if ancre_changee:
+            morceaux.append(f"ancre {avant['dns_anchor'] or 'aucune'}"
+                            f" → {ancre or 'aucune'}")
         _audit(connection, actor, "ingress.update", avant["id"],
                {"domain": nom,
                 "port_avant": avant["target_port"], "port": port,
-                "tls_avant": bool(avant["tls"]), "tls": bool(tls)},
+                "tls_avant": bool(avant["tls"]), "tls": bool(tls),
+                **({"dns_anchor_avant": avant["dns_anchor"], "dns_anchor": ancre}
+                   if ancre_changee else {})},
                "ok",
                # L'AVANT et l'APRÈS : une entrée qui ne dirait que la nouvelle
                # valeur ne permettrait pas de savoir ce qu'on a corrigé.
-               f"{nom} : port {avant['target_port']} → {port}"
-               + ("" if bool(avant["tls"]) == bool(tls)
-                  else f", TLS {'oui' if avant['tls'] else 'non'}"
-                       f" → {'oui' if tls else 'non'}") + ".")
+               f"{nom} : " + ", ".join(morceaux) + ".")
     return by_domain(connection, nom)
 
 
