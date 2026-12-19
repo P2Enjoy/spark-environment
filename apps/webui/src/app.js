@@ -385,6 +385,9 @@ function peindre() {
   // page (DESIGN_SYSTEM.md §14.3).
   const avantPeinture = identiteFocus(document.activeElement);
   const curseurAvant = positionCurseur(document.activeElement);
+  // SPK-214 · §14.3 : le focus était-il DANS une modale ouverte ? La repeinture la
+  // recrée, et sa branche d'ouverture pose le focus sur son premier contrôle.
+  const avantDansModale = Boolean(document.activeElement?.closest?.('dialog.modale[open]'));
   racine.querySelector('.principal').innerHTML =
     etat.route === 'manuel'
       ? renderManuel(manuel)
