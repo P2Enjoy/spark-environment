@@ -425,6 +425,16 @@ ssh -o HostKeyAlias=spark-<id> -J <compte>@<forge> root@10.77.0.x \
 Le port publié dans le Spark (`8080` ci-dessous) reste **privé** : rien ne
 l'atteint depuis Internet tant qu'une route d'ingress ne le désigne pas.
 
+**Cloner un dépôt privé depuis la cellule** passe par l'**identité SSH du Spark**, sa
+clé de déploiement (DAT §17.5 à §17.7). Elle appartient au compte qui fait tourner la
+pile : `/home/spark-docker/.ssh/id_ed25519` sur un Spark rootless — clonez **sous
+`spark-docker`** —, `/root/.ssh/id_ed25519` sur un Spark enraciné. Le briefing et le
+dossier le disent pour le Spark visé. Une identité créée avant le premier amorçage naît
+sous `/root` ; l'amorçage rootless la **remet** au compte, même clé. Si le compte n'en a
+pas alors que `root` en a une (Spark amorcé avant ce correctif), ne copiez rien à la
+main : proposez à la personne de rejouer **Amorcer ce Spark** ou **Créer l'identité**
+depuis la console. Créer ou remplacer une identité est son geste, pas le vôtre.
+
 ---
 
 ## E. Exposer publiquement : DNS puis ingress

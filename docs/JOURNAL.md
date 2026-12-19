@@ -16921,3 +16921,13 @@ créer l'identité avant l'amorçage — ordre naturel interdit ; (3) **l'amorç
 répare en rejouant l'amorçage une fois `sparkd` mis à jour (OP-68) ; la limite de SPK-167 « aucune clé migrée
 d'office » est retirée. *Constat connexe, hors de l'unité* : l'amorçage n'installe pas `git` ; dans ce Spark il venait
 de l'image Ubuntu 26.04.
+
+**SPK-213, codé (2026-12-19).** La remise est jouée comme `motd` et `confinement` : une action de plus, décidée sur le
+relevé FINAL de l'amorçage, et dont le sort se lit dans un relevé qui suit, pas dans le code de sortie. *Observations en
+cours de route* : (1) la console perdait en silence un sort qu'elle ne connaissait pas — la ligne de la remise aurait paru
+sans son « repris » ; (2) le doublon de pilote relit son état sur disque à chaque appel, si bien qu'une preuve qui modifie
+la cellule factice doit l'écrire (`_persist`) ; (3) j'avais d'abord mis dans le doublon un interrupteur d'échec ; retiré
+au profit d'un `monkeypatch` dans la preuve, pour ne pas laisser de réglage d'épreuve dans le code. *Ajout décidé en
+codant* : le briefing et le dossier de l'agent nomment l'identité et le compte sous lequel cloner — c'est faute de cette
+ligne que l'agent du constat a cherché la clé sous `root` et `spark-docker` à tâtons (CLAUDE.md §5). *Vérifications* :
+voir le backlog ; un parcours de la campagne rouge hors campagne, à l'identique sur le code d'avant.

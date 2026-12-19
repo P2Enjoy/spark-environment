@@ -99,8 +99,7 @@ jamais sur la Forge.
 **Pour quel compte la clé est-elle faite ?** La ligne **Dans la cellule** du panneau
 vous le dit.
 
-- Sur un Spark **enraciné** (ou jamais amorcé), la clé est celle de `root` :
-  `/root/.ssh/id_ed25519`.
+- Sur un Spark **enraciné**, la clé est celle de `root` : `/root/.ssh/id_ed25519`.
 - Sur un Spark amorcé en **rootless**, la clé est celle du compte `spark-docker`,
   celui qui fait tourner votre pile et qui clone vos dépôts :
   `/home/spark-docker/.ssh/id_ed25519`. Une clé gardée sous `/root` lui serait
@@ -109,11 +108,27 @@ vous le dit.
 Dans ce second cas, le compte **lit** sa clé mais ne peut ni la supprimer ni la
 remplacer : seul le bouton de la console le fait.
 
-**Un Spark rootless qui avait déjà une identité** (créée avant cette correction, donc
-sous `/root`) affiche d'abord *Aucune identité* : le compte `spark-docker`, lui, n'en
-avait pas. Cliquez **Créer l'identité** : la clé existante est **reprise** par le compte,
-sans être changée. C'est la même clé, la même empreinte — vous n'avez rien à modifier
-chez GitHub. L'exemplaire de `root` reste en place.
+**Avant le premier amorçage, le compte n'est pas encore fixé.** C'est l'amorçage qui
+décide du mode — enraciné, ou rootless si vous cochez la case —, et la console ne peut
+pas le savoir d'avance. Vous pouvez quand même créer l'identité tout de suite, et la
+poser chez GitHub pendant que la cellule s'installe : la clé naît sous `/root`, et le
+panneau l'indique par une ligne **Compte** qui vaut *root, jusqu'à l'amorçage* (c'est
+l'état que montre l'illustration en tête de cette section).
+
+Si vous amorcez ensuite en **rootless**, l'amorçage **remet cette clé au compte
+`spark-docker`**, sans la changer : même clé, même empreinte, rien à modifier chez
+GitHub. Le compte rendu de l'amorçage le dit par une ligne *identité SSH du compte
+rootless*, marquée **repris**, avec l'empreinte. L'exemplaire de `root` reste en place.
+Si vous amorcez en enraciné, la clé reste celle de `root`, qui est alors le bon compte.
+
+L'amorçage ne fabrique jamais de clé, et ne remplace jamais celle que le compte
+`spark-docker` porte déjà — par exemple après un **Remplacer…**.
+
+**Un Spark rootless amorcé avant cette correction, dont l'identité est restée sous
+`/root`**, affiche *Aucune identité* : le compte `spark-docker`, lui, n'en a pas.
+Cliquez **Amorcer ce Spark** (en rootless) : rien n'est réinstallé, et la clé est
+remise au compte. **Créer l'identité** donne le même résultat. Dans les deux cas, c'est
+la même clé, la même empreinte, et vous n'avez rien à modifier chez GitHub.
 
 **Un Spark arrêté ne montre pas son identité.** L'écran dit alors *illisible*, et
 non *aucune identité* — ce n'est pas la même chose, et le geste attendu est de

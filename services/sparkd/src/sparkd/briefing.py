@@ -1030,6 +1030,35 @@ def json_file(model: dict[str, Any]) -> str:
     return json.dumps(model, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
 
 
+def _ligne_identite(model: dict[str, Any], *, code: bool) -> str:
+    """Où vit l'identité SSH du Spark, et sous quel compte cloner (SPK-213).
+
+    @spec docs/BACKLOG.md#SPK-213 · docs/DAT.md §17.7, §17.6 · CLAUDE.md §5
+          (« Fonctions exposées aux agents »)
+
+    Une DÉFINITION, jamais un état : la ligne ne dit pas si la clé existe — cela
+    se lit dans la cellule ou à la console —, elle dit où la chercher et pour qui
+    elle est faite. Sans elle, un agent trouvait la clé de déploiement sous
+    `/root` et clonait en root sur un Spark rootless, à côté de la pile.
+    Le compte suit la même règle que la console (§17.6) : le mode relevé à
+    l'amorçage ; sans amorçage, il n'est pas encore fixé.
+    """
+    c = (lambda v: f"`{v}`") if code else (lambda v: v)
+    if model["docker"].get("mode") == "rootless":
+        return (f"- Identité SSH du Spark (clé de déploiement d'un dépôt privé) : "
+                f"{c('/home/spark-docker/.ssh/id_ed25519')}, celle du compte "
+                f"{c(COMPTE_ROOTLESS)} — clonez sous ce compte. Elle se crée et se lit "
+                "depuis la console (onglet Clés) ; une identité créée sous root avant "
+                "l'amorçage lui est remise par l'amorçage.")
+    if model["bootstrap"] is not None:
+        return (f"- Identité SSH du Spark (clé de déploiement d'un dépôt privé) : "
+                f"{c('/root/.ssh/id_ed25519')}, celle de {c('root')}. Elle se crée et "
+                "se lit depuis la console (onglet Clés).")
+    return ("- Identité SSH du Spark (clé de déploiement d'un dépôt privé) : son compte "
+            f"est fixé par l'amorçage — {c('root')}, ou {c(COMPTE_ROOTLESS)} en "
+            "rootless, à qui l'amorçage remet celle créée avant lui.")
+
+
 def markdown(model: dict[str, Any]) -> str:
     """Présente TOUS les faits du modèle, sans en rajouter ni en retirer."""
     spark = model["spark"]
@@ -1139,6 +1168,7 @@ def markdown(model: dict[str, Any]) -> str:
             f"- Compte : {docker['user']}",
             f"- Socket : {docker['socket']}",
         ])
+    lines.append(_ligne_identite(model, code=False))
     lines.extend([
         "",
         "## Amorçage relevé",
@@ -1448,6 +1478,7 @@ def dossier(model: dict[str, Any], *, ssh_config: str | None = None,
         if docker["mode"] == "rootless":
             lignes.append("- En rootless, **aucun port sous 1024** ne se publie "
                           "dans la cellule.")
+    lignes.append(_ligne_identite(model, code=True))
     if bootstrap:
         lignes.extend([
             f"- Versions relevées le {bootstrap['observed_at']} : "

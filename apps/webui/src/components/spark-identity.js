@@ -2,7 +2,10 @@
  * L'identité SSH que le Spark PRÉSENTE, et sa clé publique copiable.
  *
  * @spec docs/BACKLOG.md#SPK-74 · docs/DAT.md §17.5 (l'identité présentée),
- *       §17.2 (aucune clé privée) · docs/DESIGN_SYSTEM.md §3.1 (données
+ *       §17.2 (aucune clé privée) · docs/BACKLOG.md#SPK-213 · docs/DAT.md §17.7
+ *       (le compte non fixé avant l'amorçage : `compteProvisoire`) ·
+ *       docs/DESIGN_SYSTEM.md §1.5 bis (l'écran nomme, le manuel explique),
+ *       §14.7 (donnée inconnue) · docs/DESIGN_SYSTEM.md §3.1 (données
  *       techniques en monospace), §14.6 (zéro, en cours et indisponible sont
  *       trois états), §6.23 « Frapper le nom », §9.9 (état désactivé),
  *       §1.3 (pas de succès simulé), §1.5 (jamais la couleur seule)
@@ -37,6 +40,18 @@ function bloc(cle) {
   return `<pre class="fragment technique bloc-cle" tabindex="0"
   aria-label="Clé publique du Spark">${echapper(cle)}</pre>`;
 }
+
+/**
+ * Le compte est-il encore à fixer ? (SPK-213, DAT §17.7)
+ *
+ * `false` STRICT : un runtime d'avant SPK-213 ne rend pas le champ, et son
+ * absence n'est pas « non fixé » mais « inconnu » — l'écran se tait alors
+ * (§14.7) plutôt que d'affirmer.
+ */
+const compteProvisoire = (releve) => releve?.account_settled === false;
+
+/** Le renvoi au manuel : l'écran nomme, M6 explique (§1.5 bis). */
+const RENVOI_M6 = '<a href="#/manuel/M6">Manuel M6 — Cloner un dépôt privé</a>';
 
 /**
  * La section « Identité », dans la facette des clés.
@@ -80,6 +95,10 @@ export function renderIdentityPanel(spark, ui = IDENTITE_VIDE) {
     return `<section class="carte bloc identite">${entete}
       <p class="absence">Aucune identité : ce Spark ne peut pas s’authentifier
       auprès d’un dépôt privé.</p>
+      ${compteProvisoire(releve)
+        ? `<p class="note">Le compte qui la portera est fixé par l’amorçage : <span class="technique">root</span>, ou
+      <span class="technique">spark-docker</span> en rootless. ${RENVOI_M6}</p>`
+        : ''}
       <p class="formulaire__actions"><button type="button" class="bouton bouton--primaire"
         data-identite-creer ${ui.busy ? 'disabled' : ''}>${
         ui.busy ? 'Création…' : 'Créer l’identité'}</button></p>
@@ -121,7 +140,15 @@ export function renderIdentityPanel(spark, ui = IDENTITE_VIDE) {
         <dd class="technique">${echapper(releve.fingerprint)}</dd></div>
       <div class="def"><dt>Dans la cellule</dt>
         <dd class="technique">${echapper(releve.path)}</dd></div>
+      ${compteProvisoire(releve)
+        ? `<div class="def"><dt>Compte</dt>
+        <dd><span class="technique">root</span>, jusqu’à l’amorçage</dd></div>`
+        : ''}
     </dl>
+    ${compteProvisoire(releve)
+      ? `<p class="note">Un amorçage rootless remet cette clé, inchangée, au compte
+    <span class="technique">spark-docker</span>. ${RENVOI_M6}</p>`
+      : ''}
     <p class="formulaire__actions">
       <button type="button" class="bouton bouton--primaire" data-identite-copie>Copier la clé publique</button>
       <button type="button" class="bouton" data-identite-remplacer>Remplacer…</button>

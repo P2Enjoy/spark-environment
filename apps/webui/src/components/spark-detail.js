@@ -19,6 +19,8 @@
  *       docs/DESIGN_SYSTEM_APP.md SPK-DS-41 (le mode partagé plafonné : deux
  *       champs, et un plafond qui attend le démarrage) — pour `ligneCpu`,
  *       `renderPlafondEnAttente` et les réglages du mode dans la modale.
+ * @spec docs/BACKLOG.md#SPK-213 · docs/DAT.md §17.7, §42.7 (le sort « repris »
+ *       de la remise d'identité) — pour `SORTS_AMORCAGE`.
  *
  * Les commandes affichées viennent de `allowed_commands`, publié par le runtime.
  * Cet écran ne connaît pas la machine à états et ne doit pas la connaître.
@@ -701,6 +703,10 @@ const SORTS_AMORCAGE = {
   'inchangé': { libelle: 'inchangé', token: 'neutral' },
   'installé': { libelle: 'installé', token: 'success' },
   'échoué': { libelle: 'échoué', token: 'danger' },
+  // SPK-213 · DAT §17.7, §42.7 : une identité existante remise au compte qui
+  // travaille. Ni installé, ni inchangé — et un sort inconnu de cette table
+  // disparaissait de l'écran sans rien dire.
+  'repris': { libelle: 'repris', token: 'success' },
 };
 
 function ligneAmorcage(ligne) {

@@ -8,7 +8,8 @@
       §37.3 (le chemin `incus exec`) · §21.2 (ce qui ne traverse pas le journal) ·
       docs/BACKLOG.md#SPK-60 · docs/DAT.md §44.3 (versions du relevé) ·
       docs/BACKLOG.md#SPK-85 · docs/DAT.md §44.9.2 (l'architecture, que seul le
-      relevé peut lire)
+      relevé peut lire) · docs/BACKLOG.md#SPK-213 · docs/DAT.md §17.7 (la ligne
+      `identite` du compte rendu, le sort `repris`)
 
 Le point qui décide de ce module : **détecter Docker présent ne suffit pas**. Un
 `docker.io` de distribution est présent *et* inutilisable — son profil AppArmor
@@ -247,7 +248,15 @@ LIBELLES = {
     # SPK-96 · §42.4.1 : même statut que `motd` — une action rendue au compte
     # rendu, pas un sixième élément de la détection.
     "confinement": "réseau de la pile rootless",
+    # SPK-213 · §17.7 : même statut encore — rendue seulement quand l'amorçage
+    # rootless a remis au compte l'identité que `root` portait.
+    "identite": "identité SSH du compte rootless",
 }
+
+#: SPK-213 · §42.7 : le quatrième sort d'une ligne. Ni « installé » (rien n'a été
+#: installé), ni « inchangé » (un fichier a été écrit) : une paire existante a été
+#: remise au compte qui travaille.
+REPRIS = "repris"
 
 
 def _shell(script: str) -> list[str]:
@@ -1343,7 +1352,8 @@ def empreinte(contenu: str) -> str:
 
 def compte_rendu(avant: list[dict[str, Any]], apres: list[dict[str, Any]],
                  agis: list[str],
-                 motd_present: bool | None = None) -> list[dict[str, Any]]:
+                 motd_present: bool | None = None,
+                 identite: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     """Le sort de CHAQUE ligne, jamais un verdict global (§42.7).
 
     Une ligne qu'on n'a pas touchée le dit — « inchangé » —, et une ligne qu'on a
@@ -1408,6 +1418,17 @@ def compte_rendu(avant: list[dict[str, Any]], apres: list[dict[str, Any]],
                       ("des scripts d'/etc/update-motd.d s'affichent encore "
                        "avant lui et l'enterrent"),
             "action": "amorcé", "outcome": "installé" if tu else "échoué",
+        })
+    if "identite" in agis and identite:
+        # SPK-213 · §17.7 : `identite` est le relevé du COMPTE qui a suivi la
+        # remise — jamais le code de sortie du script — et son empreinte est celle
+        # que le tiers connaît déjà.
+        lignes.append({
+            "key": "identite", "label": LIBELLES["identite"],
+            "state": PRESENT,
+            "detail": (f"clé de root remise à {COMPTE_ROOTLESS} "
+                       f"({identite['fingerprint']})"),
+            "action": "amorcé", "outcome": REPRIS,
         })
     return lignes
 

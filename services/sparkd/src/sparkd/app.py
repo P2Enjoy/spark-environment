@@ -3956,7 +3956,8 @@ def create_app(config: Config) -> FastAPI:
     def run_bootstrap(name: str, body: dict = Body(default={})) -> dict:
         """Amorce ce qui MANQUE, et rien d'autre (docs/DAT.md §42.1, §42.7).
 
-        @spec docs/BACKLOG.md#SPK-54 · docs/DAT.md §41.2, §42.1, §42.3, §42.8
+        @spec docs/BACKLOG.md#SPK-54 · docs/DAT.md §41.2, §42.1, §42.3, §42.8 ·
+              docs/BACKLOG.md#SPK-213 · docs/DAT.md §17.7 (la remise de l'identité)
 
         Un second amorçage ne fait rien et le dit. Un geste qui réinstallerait
         « au cas où » redémarrerait le démon Docker du locataire, donc sa
@@ -4097,6 +4098,22 @@ def create_app(config: Config) -> FastAPI:
                     actions.append("confinement")
                     # Le relevé qui vient d'être lu est périmé de deux fichiers.
                     brut_final, apres = _lire_amorcage(connection, spark)
+                # SPK-213 · §17.7 : une identité créée AVANT l'amorçage a été posée
+                # sous `/root` — aucun relevé ne disait encore le mode. Sur une
+                # cellule dont le relevé FINAL dit rootless, la paire de root est
+                # remise au compte qui clone. À CHAQUE amorçage, y compris celui qui
+                # n'installe rien : c'est ce qui répare un Spark déjà dans cet état,
+                # et la remise est idempotente. Elle ne génère ni ne remplace rien.
+                remise = None
+                if next((v.get("mode") for v in apres if v["key"] == "docker"),
+                        None) == bootstrap_service.ROOTLESS:
+                    try:
+                        remise = identity_service.remettre(
+                            app.state.incus, spark["incus_name"])
+                    except identity_service.IdentityError as erreur:
+                        raise bootstrap_service.BootstrapFailed(str(erreur)) from erreur
+                    if remise:
+                        actions.append("identite")
                 if reprise_rootless:
                     bootstrap_service.verifier_reprise_rootless(apres)
             except InstanceAbsente as erreur:
@@ -4112,7 +4129,8 @@ def create_app(config: Config) -> FastAPI:
             # la pose, jamais dans le fait d'avoir lancé la commande.
             lignes = bootstrap_service.compte_rendu(
                 avant, apres, actions,
-                motd_present=bootstrap_service.motd_a_taire(brut_final))
+                motd_present=bootstrap_service.motd_a_taire(brut_final),
+                identite=remise)
             briefing_service.enregistrer_observation(
                 connection, spark["id"], brut_final, actions)
             # §42.2 ter : l'amorçage vient peut-être de créer le compte dont
@@ -4148,6 +4166,21 @@ def create_app(config: Config) -> FastAPI:
                 payload={"path": "incus_exec", "changed": bool(actions),
                          "mode": mode, "items": actions},
             )
+            if remise:
+                # SPK-213 · §17.7 : l'histoire d'une identité se lit sous UNE
+                # action. Une remise absente de `spark.identity.create` serait
+                # invisible le jour où un clone échoue. §21.2 : l'empreinte,
+                # jamais le corps de la clé.
+                audit_service.record(
+                    connection, None, "spark.identity.create", "ok",
+                    ("Identité SSH de root remise au compte rootless de "
+                     f"« {name} » par l'amorçage ({remise['fingerprint']}) : même "
+                     "clé, rien à changer chez le tiers."),
+                    target_type="spark", target_id=spark["id"],
+                    payload={"fingerprint": remise["fingerprint"],
+                             "replaced": False, "adopted": True,
+                             "path": remise["path"], "by": "bootstrap"},
+                )
             spark = _accorder_capacite_docker(connection, spark, brut_final)
             return {"spark": name, "path": "incus_exec", "mode": mode,
                     "changed": bool(actions), "items": lignes,
@@ -4160,7 +4193,8 @@ def create_app(config: Config) -> FastAPI:
         """La clé PUBLIQUE que le Spark présente. N'écrit rien (§17.5).
 
         @spec docs/BACKLOG.md#SPK-74 · docs/BACKLOG.md#SPK-167 · docs/DAT.md §17.5,
-              §17.6, §14.6
+              §17.6, §14.6 · docs/BACKLOG.md#SPK-213 · docs/DAT.md §17.7
+              (`account_settled`)
 
         Lire ne refuse PAS sur un Spark arrêté, contrairement à créer : on doit
         pouvoir regarder l'écran des clés d'un Spark éteint sans tomber sur une
@@ -4177,17 +4211,23 @@ def create_app(config: Config) -> FastAPI:
             # SPK-167 · §17.6 : le COMPTE qui présente l'identité, lu au relevé
             # d'amorçage. Même un Spark arrêté dit où sa clé vit.
             rootless = _identite_au_compte_rootless(connection, spark)
+            # SPK-213 · §17.7 : le compte n'est FIXÉ qu'une fois un relevé
+            # d'amorçage écrit. Avant, la clé vit chez root « jusqu'à
+            # l'amorçage », et la console le nomme.
+            fixe = briefing_service.observation(connection, spark["id"]) is not None
             indisponible = {
                 "spark": name, "state": identity_service.INDISPONIBLE,
                 "public_key": None, "fingerprint": None, "comment": None,
                 "key_type": None,
                 "path": identity_service.emplacement(rootless).privee,
+                "account_settled": fixe,
             }
             if not spark.get("incus_name") or spark.get("state") != "running":
                 return indisponible
             try:
                 return {"spark": name, **identity_service.relever(
-                    app.state.incus, spark["incus_name"], rootless=rootless)}
+                    app.state.incus, spark["incus_name"], rootless=rootless),
+                    "account_settled": fixe}
             except (IncusError, InstanceAbsente):
                 # Une cellule qui ne répond pas n'est pas une identité absente.
                 return indisponible

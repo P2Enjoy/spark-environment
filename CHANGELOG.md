@@ -3,6 +3,16 @@
 ## [Non publié]
 
 ### Corrigé
+- **SPK-213 — Sur un Spark neuf, l'identité SSH créée avant l'amorçage rootless restait sous `/root`.** Le compte `spark-docker`, qui
+  fait tourner la pile et clone, ne pouvait pas s'en servir, et la console disait « Aucune identité » alors que la clé était déjà la clé de
+  déploiement du dépôt. Avant le premier amorçage, le mode n'est pas connu et la clé naît sous `/root` ; désormais **chaque amorçage
+  rootless remet cette paire au compte** — même clé, même empreinte, rien à changer chez GitHub —, sans jamais en générer ni en remplacer
+  une, et la copie de `root` reste. Le compte rendu porte une ligne « identité SSH du compte rootless » au sort **repris** (nouveau), le
+  journal une ligne `spark.identity.create` (`by: bootstrap`). Avant l'amorçage, la section « Identité du Spark » nomme le compte non fixé
+  (« root, jusqu'à l'amorçage ») ; `GET /v1/sparks/{name}/identity` rend `account_settled`. Le briefing et le dossier de l'agent disent où
+  vit l'identité et sous quel compte cloner. Un Spark déjà dans cet état se répare en rejouant l'amorçage. Prouvé au vrai `sh`, dans un
+  conteneur Debian 13 (le tiers refuse le compte avant, l'accepte après, même empreinte), par l'API et par un parcours E2E. Aucune
+  migration, aucune variable. DAT §17.7 ; manuel M6 ; runbook agent D ; OP-68.
 - **SPK-212 — « REMOTE HOST IDENTIFICATION HAS CHANGED » en entrant dans un Spark qui n'avait pas changé.** Toutes les Forges ont le
   même réseau privé, et OpenSSH retenait la clé d'hôte d'un Spark sous son adresse : `redaction-devis` (spark-experiment) et
   `magiline-dev-demo` (spark-010), tous deux en `10.77.0.17`, s'écrasaient dans le `known_hosts` du poste. Toute connexion vers un Spark

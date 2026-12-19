@@ -1,10 +1,12 @@
 """L'identité SSH que le Spark PRÉSENTE — le sens inverse de `sshkeys`.
 
-@spec docs/BACKLOG.md#SPK-74 · docs/BACKLOG.md#SPK-167 · docs/DAT.md §17.5
+@spec docs/BACKLOG.md#SPK-74 · docs/BACKLOG.md#SPK-167 · docs/BACKLOG.md#SPK-213 ·
+      docs/DAT.md §17.5
       (l'identité présentée), §17.6 (pour QUEL compte), §17.2 (ce qui n'est
       jamais stocké), §42.2 bis (le mode est une observation), §42.2 quater (le
       dossier du compte reste à root), §42.5 (exec_capture), §14.6 du design
-      system (zéro, en cours et indisponible sont trois états)
+      system (zéro, en cours et indisponible sont trois états), §17.7 (la remise
+      par l'amorçage : `REMISE`, `remettre`)
 
 `sshkeys` décrit qui ENTRE dans un Spark : ses clés finissent dans
 `authorized_keys`. Ce module décrit ce que le Spark présente quand il SORT — à
@@ -166,6 +168,51 @@ exit "$code"
 """
 
 
+#: Code de sortie de la remise quand il n'y a RIEN à remettre (§17.7) : `root` n'a
+#: pas de paire complète, ou le compte en porte déjà une partie. Distinct de 1 —
+#: n'importe quel échec de shell — pour la même raison que `DEJA`.
+RIEN = 6
+
+#: Marque de la remise. Elle ne sert qu'au doublon de pilote, qui reconnaît les
+#: scripts à leur texte : sans elle, celui-ci — qui nomme `id_ed25519.pub` — serait
+#: pris pour le relevé.
+MARQUE_REMISE = "# spark:remise-identite"
+
+#: Remise de la paire de `root` au compte rootless, jouée EN ROOT par l'amorçage
+#: (SPK-213, §17.7).
+#:
+#: @spec docs/BACKLOG.md#SPK-213 · docs/DAT.md §17.7, §17.6
+#:
+#: `$1` dossier SSH du compte · `$2` compte · `$3` dossier SSH de root.
+#:
+#: Ce script ne GÉNÈRE jamais de clé — `ssh-keygen` n'y figure pas, et c'est la
+#: garantie qu'un Spark sans identité le reste. Il ne remplace jamais une partie
+#: de paire déjà posée chez le compte, et ne touche pas à la copie de `root`.
+#: Mêmes droits que la reprise de `CREATION` : un dossier déjà là n'est pas
+#: retouché (la seconde porte l'entretient).
+REMISE = f"""{MARQUE_REMISE}
+set -eu
+umask 077
+dossier=$1; compte=$2; reprise=$3
+privee=$dossier/{NOM_CLE}
+publique=$privee.pub
+id "$compte" >/dev/null
+if [ ! -f "$reprise/{NOM_CLE}" ] || [ ! -f "$reprise/{NOM_CLE}.pub" ]; then exit {RIEN}; fi
+if [ -e "$privee" ] || [ -e "$publique" ]; then exit {RIEN}; fi
+if [ ! -d "$dossier" ]; then
+  mkdir -p "$dossier"
+  chown "root:$(id -gn "$compte")" "$dossier"
+  chmod 750 "$dossier"
+fi
+cp "$reprise/{NOM_CLE}" "$privee"
+cp "$reprise/{NOM_CLE}.pub" "$publique"
+chmod 600 "$privee"
+chmod 644 "$publique"
+chown "$compte:" "$privee" "$publique"
+cat "$publique"
+"""
+
+
 class IdentityError(RuntimeError):
     """Refus actionnable. Le message est destiné à l'exploitant."""
 
@@ -260,3 +307,38 @@ def creer(driver, incus_name: str, spark_name: str, *,
             + (f" : {detail[-1]}" if detail else " et n'a rien dit.")
         )
     return {**_publique(sortie, lieu), "adopted": code == REPRISE}
+
+
+def remettre(driver, incus_name: str) -> dict[str, Any] | None:
+    """Remet au compte rootless la paire que `root` porte (SPK-213, §17.7).
+
+    @spec docs/BACKLOG.md#SPK-213 · docs/DAT.md §17.7, §17.6, §42.9.7
+
+    Rend `None` quand il n'y avait rien à remettre, et la clé publique du COMPTE
+    — relue après coup, jamais déduite du code de sortie — quand la remise a eu
+    lieu. Le relevé doit rendre la même empreinte que celle de `root` : sinon la
+    remise n'a pas produit ce qu'elle annonce, et c'est une erreur dite.
+
+    L'appelant ne la joue que sur un Spark dont le relevé d'amorçage dit
+    rootless : sur un Spark enraciné, `root` EST le compte qui travaille.
+    """
+    lieu = EMPLACEMENT_ROOTLESS
+    code, sortie, erreur = driver.exec_capture(
+        incus_name,
+        ["sh", "-c", REMISE, "sh", lieu.dossier, lieu.compte,
+         EMPLACEMENT_ROOT.dossier],
+    )
+    if code == RIEN:
+        return None
+    if code != 0:
+        detail = (erreur or sortie or "").strip().splitlines()
+        raise IdentityError(
+            f"La remise de l'identité de root au compte {lieu.compte} a échoué "
+            f"(code {code})" + (f" : {detail[-1]}" if detail else "."))
+    remise = _publique(sortie, lieu)
+    relu = relever(driver, incus_name, rootless=True)
+    if relu["state"] != PRESENTE or relu["fingerprint"] != remise["fingerprint"]:
+        raise IdentityError(
+            f"La remise de l'identité au compte {lieu.compte} n'est pas confirmée "
+            f"par le relevé (état « {relu['state']} »).")
+    return relu

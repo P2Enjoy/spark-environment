@@ -619,12 +619,61 @@ export interface paths {
         };
         /**
          * Get Forge Egress
-         * @description Le socle de sortie de la Forge (§78.5). Lecture du registre seule.
+         * @description Le socle de sortie de la Forge et ce qu'il gouverne (§78.5, §78.16.1). Lecture du registre seule.
          */
         get: operations["get_forge_egress_v1_forge_egress_get"];
         put?: never;
-        post?: never;
+        /**
+         * Post Forge Egress
+         * @description Ouvre une sortie AU SOCLE (§78.16) : elle vaut pour chaque Spark filtré.
+         *
+         *     201 posée ; 200 quand le socle l'ouvrait déjà (rien n'est écrit) ; 422 grammaire ;
+         *     **423 tant qu'un Spark filtré est protégé** (le serveur seul décide, CLAUDE.md §10) ;
+         *     502 si Incus refuse l'ACL, le registre étant alors inchangé. Seule l'ACL du socle est reposée.
+         */
+        post: operations["post_forge_egress_v1_forge_egress_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/forge/egress/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Validate Forge Egress
+         * @description Valide une règle du socle SANS l'écrire (§78.16.1). Ouvert même avec un Spark protégé : ce n'est pas une écriture.
+         */
+        post: operations["validate_forge_egress_v1_forge_egress_validate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/forge/egress/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Forge Egress
+         * @description Referme une sortie du socle (§78.16.2). **Jamais refusé pour un Spark protégé** : le geste RÉDUIT ce que
+         *     chaque Spark filtré peut joindre. L'audit nomme les protégés ; l'écran les confirme.
+         */
+        delete: operations["delete_forge_egress_v1_forge_egress__rule_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1460,7 +1509,8 @@ export interface paths {
          * Run Bootstrap
          * @description Amorce ce qui MANQUE, et rien d'autre (docs/DAT.md §42.1, §42.7).
          *
-         *     @spec docs/BACKLOG.md#SPK-54 · docs/DAT.md §41.2, §42.1, §42.3, §42.8
+         *     @spec docs/BACKLOG.md#SPK-54 · docs/DAT.md §41.2, §42.1, §42.3, §42.8 ·
+         *           docs/BACKLOG.md#SPK-213 · docs/DAT.md §17.7 (la remise de l'identité)
          *
          *     Un second amorçage ne fait rien et le dit. Un geste qui réinstallerait
          *     « au cas où » redémarrerait le démon Docker du locataire, donc sa
@@ -1487,6 +1537,7 @@ export interface paths {
          *     @spec docs/BACKLOG.md#SPK-85 · docs/DAT.md §44.9 (le dossier), §44.9.4
          *           (la surface d'API), §44.8 (le modèle unique) ·
          *           docs/BACKLOG.md#SPK-154 · docs/DAT.md §44.9.8 (`ssh_commands`)
+         *           · docs/BACKLOG.md#SPK-212 · docs/DAT.md §81.2 (l'alias de clé d'hôte)
          *
          *     Elle **n'entre pas dans la cellule** : tout vient du registre et du relevé
          *     d'amorçage déjà conservé. Elle répond donc sur un Spark **arrêté**, ce qui
@@ -1598,7 +1649,7 @@ export interface paths {
         post?: never;
         /**
          * Delete Egress
-         * @description Referme une sortie du Spark (§78.8). Le socle ne se retire pas d'ici (SPK-196).
+         * @description Referme une sortie du Spark (§78.8). Le socle ne se retire pas d'ici : `DELETE /v1/forge/egress/{id}` (§78.16).
          *
          *     **Ouvert sur un Spark protégé** (§78.8, `DESIGN_SYSTEM.md` §6.23) : refermer une sortie
          *     RÉDUIT ce que le Spark peut joindre, et une protection ne retient jamais un geste qui
@@ -1842,7 +1893,8 @@ export interface paths {
          * @description La clé PUBLIQUE que le Spark présente. N'écrit rien (§17.5).
          *
          *     @spec docs/BACKLOG.md#SPK-74 · docs/BACKLOG.md#SPK-167 · docs/DAT.md §17.5,
-         *           §17.6, §14.6
+         *           §17.6, §14.6 · docs/BACKLOG.md#SPK-213 · docs/DAT.md §17.7
+         *           (`account_settled`)
          *
          *     Lire ne refuse PAS sur un Spark arrêté, contrairement à créer : on doit
          *     pouvoir regarder l'écran des clés d'un Spark éteint sans tomber sur une
@@ -3420,6 +3472,113 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+        };
+    };
+    post_forge_egress_v1_forge_egress_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    validate_forge_egress_v1_forge_egress_validate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_forge_egress_v1_forge_egress__rule_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

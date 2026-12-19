@@ -1,4 +1,4 @@
-"""@verifies docs/BACKLOG.md#SPK-167 · docs/DAT.md §17.6 (pour QUEL compte le
+"""@verifies docs/BACKLOG.md#SPK-167 · docs/BACKLOG.md#SPK-213 · docs/DAT.md §17.6 (pour QUEL compte le
             Spark présente son identité), §17.5 (la clé privée naît dans la
             cellule), §42.2 bis (le mode est une observation), §42.2 quater (le
             dossier du compte reste à root) · docs/manuel/M6-acces.md (Identité
@@ -427,14 +427,29 @@ def test_API_le_remplacement_rootless_change_la_cle_DU_COMPTE(tmp_path):
     assert list(_identites_cellule(client, nom)) == [PRIVEE_COMPTE]
 
 
-def test_API_une_identite_deja_posee_sous_root_est_REPRISE_par_le_compte(tmp_path):
-    """L'état que le défaut a laissé : l'identité a été créée AVANT l'amorçage
-    rootless (cellule vierge de Docker, donc amorçable), sous `/root`."""
-    client = _client(tmp_path)
-    nom = _creer_spark(client)
+def _etat_d_avant_spk213(client, nom) -> dict:
+    """L'état qu'un amorçage rootless d'AVANT SPK-213 a laissé : l'identité créée
+    avant l'amorçage, sous `/root`, et rien chez le compte.
+
+    Depuis SPK-213 (DAT §17.7), l'amorçage remet lui-même la paire au compte : on
+    rejoue donc le geste, puis on retire la copie du compte dans le doublon — qui
+    relit son état sur disque à chaque appel, d'où l'écriture explicite.
+    """
     ancienne = client.post(f"/v1/sparks/{nom}/identity", json={}).json()
     assert ancienne["path"] == PRIVEE_ROOT
     _amorcer(client, nom, rootless=True)
+    pilote = client.app.state.incus
+    pilote.created[nom]["runtime"]["identity_files"].pop(PRIVEE_COMPTE)
+    pilote._persist()
+    return ancienne
+
+
+def test_API_une_identite_deja_posee_sous_root_est_REPRISE_par_le_compte(tmp_path):
+    """L'état que le défaut a laissé sur un Spark amorcé avant SPK-213 : identité
+    sous `/root`, rien chez le compte. « Créer » la reprend toujours (§17.6)."""
+    client = _client(tmp_path)
+    nom = _creer_spark(client)
+    ancienne = _etat_d_avant_spk213(client, nom)
 
     # Lire n'écrit rien : pour le compte qui travaille, il n'y a pas d'identité.
     lue = client.get(f"/v1/sparks/{nom}/identity").json()
@@ -468,13 +483,15 @@ def test_API_une_identite_deja_posee_sous_root_est_REPRISE_par_le_compte(tmp_pat
 def test_API_le_journal_dit_la_reprise_et_ne_porte_que_l_empreinte(tmp_path):
     client = _client(tmp_path)
     nom = _creer_spark(client)
-    ancienne = client.post(f"/v1/sparks/{nom}/identity", json={}).json()
-    _amorcer(client, nom, rootless=True)
+    ancienne = _etat_d_avant_spk213(client, nom)
     client.post(f"/v1/sparks/{nom}/identity", json={})
 
     journal = client.get("/v1/audit?action=spark.identity.create&limit=10").json()
     entrees = journal["entries"]
-    reprise = [e for e in entrees if json.loads(e["payload"]).get("adopted") is True]
+    # La remise de l'amorçage (SPK-213) a sa propre ligne, `by: bootstrap` : c'est
+    # la reprise par la CONSOLE qu'on lit ici.
+    reprise = [e for e in entrees if json.loads(e["payload"]).get("adopted") is True
+               and "by" not in json.loads(e["payload"])]
     assert reprise, [e["payload"] for e in entrees]
     assert "reprise" in reprise[0]["message"].lower()
     assert ancienne["fingerprint"] in reprise[0]["message"]

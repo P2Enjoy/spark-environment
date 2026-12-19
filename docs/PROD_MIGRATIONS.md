@@ -149,6 +149,29 @@ du parc joignaient hors 22, 80, 443 et ICMP (OP-63 : la coupure est acceptée, D
 
 ## 3. Opérations en attente
 
+### OP-68 · L'amorçage rootless remet au compte l'identité créée avant lui : `sparkd` et la console (SPK-213)
+
+```
+État          : EN ATTENTE — à jouer sur instruction du responsable. Indépendante des autres opérations.
+Quoi          : à chaque amorçage dont le relevé final dit rootless, sparkd remet au compte spark-docker la paire que root porte
+                (même clé, même empreinte), si et seulement si le compte n'en a aucune ; jamais de génération ni de remplacement
+                (DAT §17.7). Compte rendu : ligne « identité SSH du compte rootless », sort « repris » ; journal : spark.bootstrap
+                (items `identite`) et spark.identity.create (`by: bootstrap`). GET /v1/sparks/{name}/identity rend `account_settled`.
+                Le briefing et le dossier de l'agent nomment l'identité et le compte sous lequel cloner.
+Migration     : AUCUNE. Retour arrière : le code seul. Une clé déjà remise reste chez le compte (copie, celle de root intacte).
+À redéployer  : sparkd ET la console. La console d'avant n'affiche pas le sort « repris » (la ligne apparaît sans son badge) ;
+                la console de maintenant face à un sparkd d'avant ne dit rien du compte non fixé (champ absent : elle se tait).
+Variables     : AUCUNE.
+Après le déploiement : tout Spark rootless dont l'identité est restée sous /root (constaté le 2026-12-19 sur un Spark neuf de
+                production) se répare en rejouant « Amorcer ce Spark » en rootless depuis la console : rien n'est réinstallé, la clé
+                est remise. « Créer l'identité » donne le même résultat. Rien à changer chez GitHub.
+Vérifier      : sur ce Spark, le compte rendu porte « identité SSH du compte rootless — repris » avec l'empreinte déjà posée chez
+                GitHub ; l'onglet Clés montre /home/spark-docker/.ssh/id_ed25519 et la même empreinte ; sous spark-docker,
+                `ssh -T git@github.com` répond « successfully authenticated ».
+Risques       : aucun sur les données. La copie de root reste valide chez le tiers : la retirer de GitHub n'est utile qu'après
+                un « Remplacer… ».
+```
+
 ### OP-67 · La clé d'hôte d'un Spark retenue sous son identifiant : `sparkd` et la console (SPK-212)
 
 ```

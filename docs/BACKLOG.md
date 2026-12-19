@@ -11788,7 +11788,7 @@ générées ».
     attendent l'alias, relu dans le presse-papier. Captures `spk154-acces-*` et `m6-connexion` observées (1440 px, 390 px).
   - **Pas éprouvé** : sur la machine du banc (verdict ajouté à `spk150-154-dossier-acces`, non rejoué) ni sur une Forge réelle (OP-67).
 
-### [ ] SPK-213 · L'identité créée avant l'amorçage est remise au compte rootless par l'amorçage
+### [~] SPK-213 · L'identité créée avant l'amorçage est remise au compte rootless par l'amorçage
 
 **Rapporté le 2026-12-19** par le responsable, sur un Spark **neuf** amorcé en rootless dès son premier amorçage :
 l'identité SSH est restée sous `/root/.ssh`, le compte `spark-docker` ne peut pas cloner, et la console dit « Aucune
@@ -11819,3 +11819,21 @@ identité » alors que la clé de `root` est déjà la clé de déploiement du d
   le sort `repris` ; un parcours E2E qui crée l'identité, amorce en rootless au clavier et lit le chemin du compte ;
   vérification visuelle depuis l'accueil, 1440 px et 390 px. Reste `[~]` tant que le redéploiement n'est pas fait et
   vérifié sur une Forge réelle.
+- **Codé le 2026-12-19.** sparkd : `identity.REMISE` / `remettre` (relu après coup, empreinte comparée), joué par
+  `run_bootstrap` quand le relevé final dit rootless ; ligne `identite` au sort `repris` ; `spark.identity.create`
+  (`by: bootstrap`) ; `account_settled` ; une ligne de définition dans le briefing et le dossier (`_ligne_identite`).
+  Console : `compteProvisoire` dans `spark-identity.js`, sort `repris` dans `SORTS_AMORCAGE` (un sort inconnu y
+  disparaissait sans rien dire). Contrat OpenAPI et `types.d.ts` régénérés (ce dernier rattrape aussi le retard laissé
+  après SPK-196, signalé par SPK-212).
+  - Preuves sparkd `test_identite_remise_amorcage.py` (27) : au vrai `sh`, la remise copie la paire telle quelle, ne
+    génère jamais (`ssh-keygen` enregistré, jamais appelé), ne remplace rien, est idempotente ; à l'API, **8 rouges sur
+    le code d'avant** ; le briefing et le dossier nomment le chemin et le compte. `test_identite_remise_conteneur_debian.py`
+    (4, Debian 13, vrai `chown`, vrai `sshd`) : le tiers refuse `spark-docker` avant la remise et l'accepte après, même
+    empreinte. Deux preuves de SPK-167 qui supposaient l'ancien comportement posent désormais l'état d'avant le correctif
+    explicitement. Suite sparkd 3234 sur 3234 ; console 2245 sur 2245 (`spark-identite-compte.test.js`, rouge d'abord).
+  - E2E `e2e/identite-amorcage.test.mjs` (pile à part, ajouté à `make e2e`) : vert ; captures `spk213-*` observées
+    (1440 px, 390 px) ; illustration `m6-identite` renouvelée. Les 20 parcours de la campagne qui touchent l'amorçage ou
+    l'identité, rejoués à part : 19 verts ; « amorcer ACCORDE la clé de la console » échoue **à l'identique sur le code
+    d'avant** joué de la même façon (la création de son Spark n'aboutit pas hors de la campagne complète).
+  - **Pas éprouvé** : la campagne E2E complète d'un trait (elle dépasse la durée d'une commande au premier plan) ; une
+    Forge réelle (OP-68).

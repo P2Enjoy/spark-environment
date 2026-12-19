@@ -3466,7 +3466,7 @@
         ]
       },
       "post": {
-        "description": "Amorce ce qui MANQUE, et rien d'autre (docs/DAT.md §42.1, §42.7).\n\n@spec docs/BACKLOG.md#SPK-54 · docs/DAT.md §41.2, §42.1, §42.3, §42.8\n\nUn second amorçage ne fait rien et le dit. Un geste qui réinstallerait\n« au cas où » redémarrerait le démon Docker du locataire, donc sa\nproduction, pour rien.",
+        "description": "Amorce ce qui MANQUE, et rien d'autre (docs/DAT.md §42.1, §42.7).\n\n@spec docs/BACKLOG.md#SPK-54 · docs/DAT.md §41.2, §42.1, §42.3, §42.8 ·\n      docs/BACKLOG.md#SPK-213 · docs/DAT.md §17.7 (la remise de l'identité)\n\nUn second amorçage ne fait rien et le dit. Un geste qui réinstallerait\n« au cas où » redémarrerait le démon Docker du locataire, donc sa\nproduction, pour rien.",
         "operationId": "run_bootstrap_v1_sparks__name__bootstrap_post",
         "parameters": [
           {
@@ -4598,7 +4598,7 @@
     },
     "/v1/sparks/{name}/identity": {
       "get": {
-        "description": "La clé PUBLIQUE que le Spark présente. N'écrit rien (§17.5).\n\n@spec docs/BACKLOG.md#SPK-74 · docs/BACKLOG.md#SPK-167 · docs/DAT.md §17.5,\n      §17.6, §14.6\n\nLire ne refuse PAS sur un Spark arrêté, contrairement à créer : on doit\npouvoir regarder l'écran des clés d'un Spark éteint sans tomber sur une\nerreur. L'état rendu est alors « indisponible », jamais « absente » —\nles fondre ferait créer une seconde identité en croyant réparer la\npremière, et invaliderait la clé déjà posée chez le tiers.",
+        "description": "La clé PUBLIQUE que le Spark présente. N'écrit rien (§17.5).\n\n@spec docs/BACKLOG.md#SPK-74 · docs/BACKLOG.md#SPK-167 · docs/DAT.md §17.5,\n      §17.6, §14.6 · docs/BACKLOG.md#SPK-213 · docs/DAT.md §17.7\n      (`account_settled`)\n\nLire ne refuse PAS sur un Spark arrêté, contrairement à créer : on doit\npouvoir regarder l'écran des clés d'un Spark éteint sans tomber sur une\nerreur. L'état rendu est alors « indisponible », jamais « absente » —\nles fondre ferait créer une seconde identité en croyant réparer la\npremière, et invaliderait la clé déjà posée chez le tiers.",
         "operationId": "read_identity_v1_sparks__name__identity_get",
         "parameters": [
           {

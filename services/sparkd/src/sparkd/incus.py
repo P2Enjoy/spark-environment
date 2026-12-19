@@ -1530,6 +1530,21 @@ class FakeIncus:
         # `sh -c <script> sh <publique>` pour le releve) : le doublon les lit la,
         # jamais dans le corps du script.
         entier = " ".join(command)
+        # SPK-213 · §17.7 : la REMISE de la paire de root au compte. Reconnue à sa
+        # marque AVANT le relevé, dont elle partage le nom de fichier. Le doublon
+        # porte son effet — la paire copiée, au propriétaire du compte — et ses
+        # deux refus, pour que l'idempotence et le « jamais de remplacement »
+        # s'éprouvent de bout en bout.
+        if "spark:remise-identite" in entier and len(command) >= 7:
+            dossier, compte, reprise = command[4:7]
+            identites = runtime.setdefault("identity_files", {})
+            origine = identites.get(f"{reprise}/id_ed25519")
+            privee = f"{dossier}/id_ed25519"
+            if origine is None or privee in identites:
+                return (6, "", "")
+            identites[privee] = {"pub": origine["pub"], "owner": compte}
+            self._persist()
+            return (0, origine["pub"] + "\n", "")
         if "ssh-keygen -t ed25519" in entier and len(command) >= 9:
             dossier, compte, reprise, comment, remplacer = command[4:9]
             identites = runtime.setdefault("identity_files", {})
