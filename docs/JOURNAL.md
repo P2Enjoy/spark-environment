@@ -17038,3 +17038,19 @@ telle quelle. *Observation connexe* : la capture `spk89-route-corrigee` ne montr
 chargement — elle attend désormais la ligne corrigée (« port 9500 »). *Vérifications* : les deux parcours, rejoués seuls,
 sont verts ; les deux captures observées ; les 215 captures régénérées par la campagne relues en planches (bandeau
 d'épreuve à huit lignes, pastilles « Sans ancre » des routes hors du compte — attendus de SPK-214).
+
+**SPK-214, la conversion de Lumissoly sur `spark-010` (2026-12-21).** *Demande* du responsable : « migrer les ancres de
+app-lumissoly dans spark-010 ». *Observations*, en lecture seule d'abord : le `sparkd` de `spark-010` sert `dns_anchor`
+(build `ed6dd93`, installée le 2026-12-21T01:46Z ; `spark-experiment` porte encore `f0e58a9`) ; les quatre routes du §82.1
+sont là ; aucune variable du Spark ne nomme `customers`. L'étape 1 du §82.10 (rien n'emploie les noms internes) a été
+confirmée par la session du projet Lumissoly (clients Keycloak du realm `lumissoly-live`, environnement, dépôt), sauf
+l'adresse du webhook Stripe : Caddy ne tient pas de journal d'accès sur la Forge, et aucun connecteur Stripe n'est
+autorisé. `oauth` a donc été converti d'abord — le webhook vise l'application, pas Keycloak —, `app` après la réponse du
+responsable (« everything is either oauth or app and .lumissoly.com »). *Geste* : à la souris dans la console réelle,
+pour chacun, « Retirer » la route interne, puis « Rattacher une ancre » (zone `lelabs.tech`), le script s'arrêtant avant
+l'engagement si l'aperçu n'annonçait pas « Aucun changement » — il l'a annoncé deux fois : les `A` existaient déjà.
+*Vérifications* : verdicts « CNAME → ancre », « Ancre DNS : … » en texte ; inventaire de la Forge : les deux `A` en
+« Ancre de … → app-lumissoly », sans case ; `https://app.lumissoly.com` 200 et `/api/stripe/webhook` 405 en GET (l'application
+répond) ; `https://oauth.lumissoly.com` 302, realm 200 ; les noms internes ne sont plus servis en HTTPS. *Conséquence* :
+OP-70 appliquée sur `spark-010`, en attente sur `spark-experiment` ; le CHANGELOG garde SPK-214 sous « Non publié » tant
+que les deux Forges ne le portent pas.

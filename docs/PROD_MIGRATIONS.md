@@ -124,7 +124,9 @@ ce qui n'a pas encore été reversé (`docs/CONTINGENCE.md` §2.2).
 
 ## 2 ter. Le lot prêt à déployer (relevé le 2026-12-01)
 
-**Déploiement annoncé le 2026-12-02 par le responsable** (« c'est déployé », sur `spark-experiment`). **Non vérifié par l'agent** : il n'a aucun accès à la Forge, et le bloc « Code déployé » n'a pas été relu. Tant que le responsable n'a pas confirmé ce qu'il a lu (version installée, préflight, `egress.reconcile` au journal, analyse complète), **les opérations ci-dessous restent « en attente »**, `spark-010` n'est pas déployée, et le `CHANGELOG.md` garde ce lot sous « Non publié » (§6 : « vérifié en production »).
+**Déploiement annoncé le 2026-12-02 par le responsable** (« c'est déployé », sur `spark-experiment`). **Non vérifié par l'agent** : le bloc « Code déployé » n'a pas été relu. Tant que le responsable n'a pas confirmé ce qu'il a lu (préflight, `egress.reconcile` au journal, analyse complète), **les opérations ci-dessous restent « en attente »**, sauf celles dont l'état dit le contraire, et le `CHANGELOG.md` garde ce lot sous « Non publié » (§6 : « vérifié en production »).
+
+**Build installée, relevée le 2026-12-21** par l'agent, en lecture seule (`/opt/sparkd/build.json` sur chaque Forge) : `spark-010` porte `sparkd` **`ed6dd93`**, installée le 2026-12-21T01:46Z (le registre a les tables des migrations 034 et 035) ; `spark-experiment` porte **`f0e58a9`**, installée le 2026-12-16T00:29Z, donc **sans** SPK-211 ni SPK-214 (OP-70, OP-71). Sur `spark-010`, seule OP-70 a été vérifiée (son état, ci-dessous) ; les « Vérifier » des autres opérations n'y ont pas été joués.
 
 **Cible : `spark-experiment` d'abord** (décision du responsable, 2026-12-01), `spark-010` ensuite. **Le lot est le code de `5b750f9`** : les commits qui le suivent ne touchent que la documentation, les épreuves du banc et leurs
 captures — le bloc « Code déployé » de la console propose la tête de `main` tant qu'elle est publiée. Il couvre **OP-30 à OP-64** d'un seul geste : une mise à jour de `sparkd` et le redémarrage de la console du poste.
@@ -206,7 +208,11 @@ Risques       : Recréer supprime le conteneur (ce qu'il avait écrit hors de se
 ### OP-70 · Un domaine tenu ailleurs : la route porte son ancre DNS — `sparkd` (migration 034) et la console (SPK-214)
 
 ```
-État          : EN ATTENTE — à jouer sur instruction du responsable. Indépendante des autres opérations.
+État          : APPLIQUÉ le 2026-12-21 sur spark-010 (sparkd ed6dd93, installé à 01:46Z), avec la conversion de
+                Lumissoly ci-dessous, faite le même jour sur instruction du responsable, à l'écran de la console :
+                étape 1 confirmée par la session du projet Lumissoly (clients Keycloak, environnement du Spark, dépôt)
+                et par le responsable (webhook Stripe et toute autre adresse : app|oauth.lumissoly.com) ; oauth puis
+                app ; « Vérifier » ci-dessous lu en entier, conforme. EN ATTENTE sur spark-experiment (f0e58a9).
 Quoi          : la colonne ingress_route.dns_anchor (migration 034) ; POST/PATCH /v1/ingress acceptent dns_anchor,
                 /v1/ingress/match rend `via` ; la console lit le côté propriétaire d'un domaine hors du compte aux
                 serveurs qui font autorité, propose l'ancre dans « Ajouter une route », dit un verdict par route

@@ -11916,7 +11916,13 @@ internes qui ne servent qu'à recevoir le `CNAME`. Décision : « go ahead, one 
     mode est REFUSÉ ») dépend d'un amorçage fait par un parcours que le filtre écarte.
   - Un échec intermittent de « Rattacher une ancre » (1 sur 7 exécutions, avant ces correctifs, délai sans erreur) ;
     non reproduit depuis. Une capture d'échec reste armée dans la preuve.
-  - **Pas éprouvé** : la campagne E2E complète d'un trait ; une Forge réelle et la conversion de Lumissoly (OP-70).
+  - Campagne E2E complète rejouée après SPK-211 : 180 sur 182 ; les deux échecs corrigés (dont « relier un port »,
+    `ed6dd93`) et rejoués seuls, verts ; la campagne entière n'a pas été rejouée après ces correctifs.
+  - **Éprouvé sur la Forge réelle `spark-010`** (sparkd `ed6dd93`, 2026-12-21) : la conversion de Lumissoly (DAT §82.10),
+    à l'écran de la console — deux routes internes retirées, deux ancres rattachées (aperçu « Aucun changement »),
+    verdicts « CNAME → ancre », inventaire « Ancre de … » sans case ; `app.lumissoly.com` et `oauth.lumissoly.com`
+    répondent comme avant.
+  - **Pas éprouvé** : `spark-experiment`, qui porte encore `f0e58a9` (OP-70 en attente).
 
 ### [~] SPK-215 · Le briefing dit qu'un SLA peut être programmé, et ce qu'un instantané capture
 

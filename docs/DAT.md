@@ -21068,7 +21068,8 @@ Forge elle appartient.
 A ». Il révise le §38.8.2, le §38.8.3 et le §38.9.2, qui le citent. **Codé le 2026-12-19** : migration 034 et
 `ingress.declare` / `update` / `match` dans sparkd ; `apps/webui/host/dns-public.js` (la lecture), `dns-externe.js` (le
 classement, la consigne, les verdicts) et les routes `/api/dns/externe/*` dans la console ; l'assistant dans
-`spark-admin.js`. Une révision en codant : l'écran propose l'ancre sans l'exiger (§82.2). **Pas encore déployé** (OP-70).*
+`spark-admin.js`. Une révision en codant : l'écran propose l'ancre sans l'exiger (§82.2). **Déployé sur `spark-010` le 2026-12-21**
+(`sparkd` `ed6dd93`, OP-70), et la conversion de Lumissoly (§82.10) faite le même jour ; pas encore sur `spark-experiment`.*
 
 ### 82.1 Le constat, mesuré
 
