@@ -67,7 +67,7 @@ GROUPES=(
   "le socle de sortie de la Forge, modifié depuis son onglet sur une cellule en marche (M6)|--rapide --epreuve spk196-socle"
   "la détection d'intrusions : Suricata et CrowdSec posés par le cloud-init, sans partage ni videur actif (SPK-204)|--rapide --epreuve spk204-ids"
 )
-# Volontairement HORS campagne : `spk68-adoption` (ROUGE à dessein tant que l'arbitrage de docs/INCONSISTENCY_REPORT.md n'a pas eu lieu), et les MESURES (`mesure-*`, `mesures-*`, `spk160-export`, `spk193-mesures`) :
+# Volontairement HORS campagne : `spk68-adoption` (ROUGE à dessein tant que l'arbitrage de docs/INCONSISTENCY_REPORT.md n'a pas eu lieu), et les MESURES (`mesure-*`, `mesures-*`, `spk160-export`, `spk193-mesures`, `spk204-mesures-*`, `spk217-mesures`) :
 # elles ne prouvent rien du produit, elles le mesurent.
 
 if [ "$LISTE" = 1 ]; then

@@ -17054,3 +17054,27 @@ l'engagement si l'aperçu n'annonçait pas « Aucun changement » — il l'a ann
 répond) ; `https://oauth.lumissoly.com` 302, realm 200 ; les noms internes ne sont plus servis en HTTPS. *Conséquence* :
 OP-70 appliquée sur `spark-010`, en attente sur `spark-experiment` ; le CHANGELOG garde SPK-214 sous « Non publié » tant
 que les deux Forges ne le portent pas.
+
+**SPK-217 : verrouiller les projections contre root, depuis la Forge (2026-12-21).** *Problème* : un agent connecté en SSH
+écrit dans `/etc/spark/env` (relevé par le responsable : « The flag WALLET_LOW_BALANCE_ALERT_MATIC is set to "1" in
+/etc/spark/env ») au lieu de déposer une proposition `.?`. `spark-docker` ne le peut déjà pas (§55.6) ; root, présent sur
+tout Spark, ignore les bits de mode, et le produit ne relit pas ce qu'il pose. *Hypothèse* : l'attribut immuable, posé par
+`sparkd` depuis la Forge, arrête root d'une cellule non privilégiée — `CAP_LINUX_IMMUTABLE` se vérifie dans l'espace de noms
+initial — sans gêner la lecture. *Solutions envisagées* : (1) **`chattr +i` depuis la Forge**, levé puis reposé par `sparkd`
+autour de chaque écriture ; (2) monter les projections en lecture seule depuis la Forge (périphérique disque d'Incus) —
+écartée : un secret quitterait le tmpfs de la cellule pour un disque de la Forge (§43.5.2), un montage de fichier seul
+impose une réécriture sur place, et la migration ou la sauvegarde d'une cellule se compliquent ; (3) détecter et réécrire
+après coup — gardée comme suite possible : elle ne prévient pas, une pile recréée entre-temps prend la valeur écrite à la
+main. *Observations* (banc `make forge-vm`, trois passages de `spk217-mesures`, un à la fois) : le premier passage avait
+huit écarts, tous expliqués — deux lectures cherchaient `MESURE_VAR=valeur-b` quand `sparkd` cite la valeur
+(`"valeur-b"`) ; busybox `chattr` rend 0 même refusé (le verdict lit désormais le message et l'attribut) ; des commandes
+compose lancées depuis un dossier que `spark-docker` ne peut pas lire ; et un vrai constat, le démon rootless `inactive`
+après un amorçage rendu 200, consigné au `docs/INCONSISTENCY_REPORT.md`. Au troisième passage, droits du §55.6 posés à la
+main pour mesurer le verrou face au compte rootless : 66 verdicts verts (DAT §83.3). Deux faits ont fixé la forme du
+geste : sans levée, l'écriture d'Incus échoue et l'API rend 200 quand même, et le démarrage d'un Spark verrouillé ne
+recrée plus `/run/spark` ; un Spark arrêté n'a ni PID ni dataset monté. *Décision* : (1), DAT §83 — un seul gestionnaire de
+contexte « lever, écrire, reposer » autour du geste (imbrication comptée, `finally`), la liste lue dans la cellule (tout
+sauf `*.?`, et les dossiers), aucune écriture sur un Spark arrêté, le verrou seulement sur `zfs`. *Conséquences* : aucune
+migration, aucune variable ; le briefing, le dossier, le runbook et l'en-tête des projections disent le verrou ; un
+`mount --bind` par-dessus reste possible (§83.10) ; les rootless conteneurisés sous verrou restent à mesurer, faute de
+démon actif. *Vérifications* : les mesures ci-dessus ; aucun code du produit n'est écrit.

@@ -10014,7 +10014,7 @@ suppose une Forge jamais analysée et rougit après `spk198-analyse`, mesuré le
 minute que la machine précédente finisse de mourir, puis s'arrête avec le code 3 si une épreuve lourde tourne encore — il ne force rien, le verrou du banc reste la seule autorité. Réglages
 en ARGUMENTS NOMMÉS, aucune variable d'environnement : `--liste`, `--groupe <n>`, `--depuis <n>`, `--travail <dossier>`, `--help` ; un argument inconnu est refusé. Code de sortie 0 : tous
 les groupes joués sont verts ; 1 : au moins un rouge (le script les nomme et continue) ; 2 : argument invalide ; 3 : poste occupé. **Hors campagne, à dessein** : `spk68-adoption` (rouge tant
-que l'arbitrage de `docs/INCONSISTENCY_REPORT.md` n'a pas eu lieu — le défaut est connu, pas masqué) et les mesures (`mesure-*`, `spk160-export`, `spk193-mesures`), qui mesurent sans prouver.
+que l'arbitrage de `docs/INCONSISTENCY_REPORT.md` n'a pas eu lieu — le défaut est connu, pas masqué) et les mesures (`mesure-*`, `spk160-export`, `spk193-mesures`, `spk204-mesures-*`, `spk217-mesures`), qui mesurent sans prouver.
 Une épreuve ajoutée à `e2e/forge-vm/epreuves/` entre dans un groupe du script dans le MÊME changement, sans quoi elle n'est rejouée par personne. **Durée** : plusieurs heures. **Vérifié** : les
 groupes 2, 8, 9 et 14 ont été joués par le script lui-même (verts) ; les autres l'ont été individuellement, avec les mêmes arguments, au fil des unités ; la campagne complète d'un trait n'a
 pas été jouée.
@@ -21315,3 +21315,220 @@ direct, un absent, et l'apex. Ce qu'il ne prouve pas : la conduite des serveurs 
 - **E2E** : depuis l'accueil, au clavier, ajouter une route sur `app.client.test`, lire la consigne, déclarer, voir « CNAME →
   ancre » ; rattacher une ancre à une route sans ancre par « Modifier » ; l'inventaire de la Forge range l'ancre parmi les
   servis et refuse de la supprimer. Vérification visuelle à 1440 px et 390 px.
+
+## 83. Les projections verrouillées depuis la Forge : la cellule propose, elle ne réécrit plus : contrat (SPK-217)
+
+*Contrat écrit le 2026-12-21, avant le code, sur demande du responsable : « How can we prevent an agent connected in ssh
+(rootless or even root) from writing on the generated files but still have the sparkd the possibility to generate these
+files? » puis « and the dockers app to read their content also », et « run the measurements then write the spec ».
+**Non codé.** Tant que SPK-217 n'est pas livré, les §43.2, §54.7, §54.8 et §55.6 décrivent toujours l'état réel : les
+projections sont protégées par leurs seuls droits, que root ignore. Le §83.12 nomme ce que chacun de ces paragraphes
+deviendra, dans le même changement que le code.*
+
+### 83.1 Le constat
+
+Un agent qui déploie dans un Spark écrit dans les fichiers que le produit génère au lieu de déposer une proposition. Relevé
+par le responsable dans la sortie d'un agent, le 2026-12-21 : « The flag WALLET_LOW_BALANCE_ALERT_MATIC is set to "1" in
+/etc/spark/env. »
+
+Les droits du §55.6 n'y peuvent rien :
+
+- **le compte `spark-docker`** ne peut déjà pas écrire un fichier réel (`0640 root:spark-docker`) ; il n'écrit que les `.?` ;
+- **root**, en revanche, existe sur **tout** Spark — c'est le seul compte d'un Spark enraciné, et la porte d'administration
+  d'un Spark rootless (§44.10). Les bits de mode ne l'arrêtent pas : `cat >`, `sed -i`, `mv` passent ;
+- **le produit ne relit rien** : il réécrit une projection quand l'état voulu change (§43.2). Une écriture à la main reste en
+  place jusque-là, et un `docker compose up -d` la prend.
+
+Le header de chaque projection dit déjà « Toute modification à la main sera perdue » (§54.7). Un agent le lit après avoir
+écrit, quand il le lit. La règle doit être tenue par le système, pas par la lecture.
+
+### 83.2 La règle
+
+**Chaque projection de la cellule, et chacun de ses dossiers, porte l'attribut immuable (`chattr +i`). Seul `sparkd` le pose
+et le lève, et il le fait DEPUIS LA FORGE. Aucun fichier `.?` ne le porte jamais.**
+
+Ce qui rend la règle tenable tient à une asymétrie mesurée (§83.3) : poser ou lever l'attribut exige `CAP_LINUX_IMMUTABLE`,
+que le noyau vérifie dans l'espace de noms **initial**. Root d'une cellule non privilégiée ne l'a pas, ni un conteneur Docker
+qu'il lance, même `--privileged`. `sparkd` tourne en root sur la Forge (`sparkd.service`, aucun `CapabilityBoundingSet`) : il
+l'a. L'attribut n'agit que sur la **modification** — écrire, tronquer, renommer, supprimer, créer dans un dossier — et laisse
+la lecture, `stat` et les bits de mode tels qu'ils sont.
+
+Le refus que voit l'agent est `Operation not permitted`. L'en-tête du fichier (§54.7, §55.7) et le dossier pour un LLM
+(§83.8) lui disent ce que ce refus veut dire, et où écrire à la place.
+
+### 83.3 Les mesures V1 à V10
+
+**MESURÉ le 2026-12-21** sur la machine du banc (`make forge-vm ARGS="--rapide --epreuve spk217-mesures"`,
+`e2e/forge-vm/epreuves/spk217-mesures.mjs`) : noyau 7.0.0-34, Incus 7.8, pool `zfs` (ZFS 2.4.1), deux Spark
+`images:ubuntu/24.04` **créés, démarrés, amorcés et pourvus par l'API** — l'un enraciné, l'autre rootless —, de sorte que
+les fichiers mesurés sont ceux que `sparkd` pose. L'attribut est posé par `/usr/bin/chattr` sur
+`/proc/<PID d'init>/root/<chemin>`, dans un `systemd-run` qui reproduit le bac à sable de `sparkd.service`
+(`ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `NoNewPrivileges`, `ReadWritePaths=/var/lib/sparkd`). Troisième
+passage vert : 66 verdicts, aucun écart.
+
+| | Mesure | Résultat |
+|---|---|---|
+| V1 | `chattr +i` depuis la Forge, dans le bac à sable de `sparkd` | **réussit**, sur ZFS (`/etc/spark`) comme sur le tmpfs (`/run/spark`) |
+| V2 | les attributs relus dans la cellule (`lsattr`) | les trois dossiers et les fichiers réels portent `i` ; **aucun `.?`** |
+| V3 | root de la cellule : `>>`, `>`, `sed -i`, `rm`, `mv` du fichier, `mv` du dossier, `touch` d'un fichier neuf, `chattr -i`, sur `env`, `secrets`, `BRIEFING.md`, une note | **tous refusés** (`Operation not permitted`) ; `sed -i` échoue dès son fichier temporaire |
+| V3 | root lit `env` ; écrit `env.?`, `secrets.?`, `README.md.?` | **réussit** |
+| V3 | `spark-docker`, droits du §55.6 : lit `env` et `secrets`, écrit `env.?`, écrit `env` | lit et propose ; **l'écriture de `env` est refusée** |
+| V4 | conteneur Docker (enraciné) montant `/etc/spark` : écrire `env` ; `--privileged` : `chattr -i` | **refusés** ; l'attribut reste |
+| V5 | `docker compose up -d --force-recreate` sous verrou, `env_file:` des deux fichiers, puis lecture dans le conteneur | le conteneur reçoit `MESURE_VAR` et `MESURE_SECRET`, lit les deux fichiers montés, et ne peut pas écrire le montage, même sans `:ro` |
+| V5 | rootless : `docker compose config` sous `spark-docker` (lecture d'`env_file:` côté client) | **lit les deux fichiers** |
+| V6 | inode de `/etc/spark/env` avant et après une écriture du produit | **inchangé** : Incus réécrit sur place, il ne remplace pas le fichier |
+| V7 | `PUT /env/…` sur un fichier verrouillé | l'API rend **200** et le fichier **ne change pas** : l'échec d'Incus est tu (§43.5.2) |
+| V8 | lever → `PUT` → reposer | la valeur est livrée, l'inode reste, un conteneur vivant qui monte `/etc/spark` la voit, root est de nouveau refusé |
+| V9 | root : `mount --bind` d'un autre fichier par-dessus `/etc/spark/env` | **réussit** — la limite du §83.10 |
+| V10 | arrêt, instantané, démarrage, restauration, suppression, fichiers verrouillés | l'attribut **survit à l'arrêt** (ZFS) ; l'instantané le contient ; le démarrage aboutit ; la restauration aboutit ; **la suppression aboutit** |
+| V10 | démarrage d'un Spark verrouillé, **sans** la levée du §83.5 | `/run/spark` n'est **pas** recréé (aucun secret livré, deux minutes d'attente) et `env` garde son ancienne valeur : la livraison du démarrage échoue en silence |
+| V10 | Spark arrêté : le chemin de la cellule depuis la Forge | le dataset n'est **pas monté** (`mounted no`) : aucun PID, aucun chemin, rien à lever |
+
+Deux conséquences de V7 et V10, qui fixent la forme du §83.5 : **sans la levée, le verrou casse la livraison sans que
+personne le voie** — l'API rend 200 et la pile démarre sans ses secrets ; et **sur un Spark arrêté, il n'y a rien à lever**.
+
+**Non mesuré** : un conteneur Docker **rootless** sous verrou. Le démon rootless des deux cellules rootless est resté
+`inactive` malgré un amorçage rendu 200 — défaut hors de cette unité, consigné au `docs/INCONSISTENCY_REPORT.md`. La lecture
+côté client (V5, `compose config`) et les droits du compte (V3) sont mesurés ; la lecture dans le conteneur ne l'est pas.
+
+### 83.4 Ce qui est verrouillé
+
+| Verrouillé | Pourquoi |
+|---|---|
+| `/etc/spark`, `/etc/spark/notes`, `/run/spark` (les dossiers) | sans lui, `mv /etc/spark /etc/spark.old` puis un `env` neuf contourne le verrou du fichier (V3) ; avec lui, rien ne s'y crée, ne s'y renomme ni ne s'en retire |
+| tout fichier régulier de ces trois dossiers **dont le nom ne finit pas par `.?`** : aujourd'hui `env`, `routes`, `health`, `firewall`, `BRIEFING.md`, `briefing.json`, `notes/README.md`, `notes/CONTRIBUTORS.md`, `notes/INSTALL.md`, `/run/spark/secrets` | ce sont les projections du registre (§43, §44, §54, §55, §78) |
+| `/etc/profile.d/spark-env.sh` (le fichier seul) | une projection elle aussi (§43.1) ; son dossier est celui du système, et n'est pas touché |
+
+**La liste se lit dans la cellule, elle n'est pas recopiée** : une projection ajoutée demain dans l'un de ces dossiers est
+verrouillée sans qu'on y pense, et un `.?` ne l'est jamais. Les `.?` restent écrivables par root et, en rootless, par
+`spark-docker` (§55.6) : c'est le canal, et le verrou existe pour que ce soit le seul.
+
+Rien d'autre n'est verrouillé : ni `authorized_keys`, ni les fichiers du locataire, ni `/srv`.
+
+### 83.5 Le geste de sparkd : lever, écrire, reposer
+
+**Toute écriture de `sparkd` dans un dossier verrouillé** — par l'API de fichiers d'Incus (`push_file`) ou par `exec`
+(l'ouverture au compte rootless, §42.2 ter ; la création de `/etc/spark` par l'amorçage, §43.7) — **se fait entre une levée
+et une repose**, dans cet ordre :
+
+1. lever l'attribut sur les dossiers et les fichiers du §83.4 ;
+2. écrire — tout ce que le geste écrit, ouverture au compte rootless comprise : `chgrp` et `chmod` sont eux aussi refusés sur
+   un fichier verrouillé ;
+3. reposer l'attribut sur la liste **relue après l'écriture** (un fichier neuf est verrouillé dès sa création),
+   **dans un `finally`** : un geste qui échoue au milieu ne laisse pas la cellule ouverte.
+
+Quatre décisions :
+
+- **Un seul endroit.** La levée et la repose entourent le **geste** — l'application des projections d'un Spark —, pas chaque
+  appel à `push_file`. `_apply_env` appelle `_apply_briefing` et `_apply_notes` : un compteur par Spark ne repose qu'à la
+  sortie du geste le plus extérieur, et un verrou par Spark sérialise deux gestes concurrents (une écriture de l'API et le
+  veilleur des démarrages, §43.5.3). Le point d'entrée est un seul gestionnaire de contexte, de sorte qu'une projection
+  ajoutée demain ne puisse pas l'oublier : une écriture dans un dossier verrouillé hors de ce gestionnaire échoue, et le
+  pilote factice (§83.11) la fait échouer aussi.
+- **Depuis la Forge, par le chemin de l'init.** `sparkd` lit le PID d'init de la cellule à l'API d'Incus (le même que le
+  veilleur), et agit sur `/proc/<PID>/root/<chemin>` avec `chattr`, l'outil mesuré (V1), sans passer par la cellule : un
+  `incus exec` y serait root de la cellule, donc refusé. La liste du §83.4 se lit par le même chemin.
+- **Un Spark arrêté ne reçoit aucune écriture.** Il n'a pas de PID et son dataset n'est pas monté (V10). Le registre est
+  écrit ; la cellule reçoit tout au démarrage suivant, qui réapplique déjà l'environnement, le briefing et les notes (§43.2)
+  — c'est le contrat existant du §43.5.2, désormais vrai pour toutes les projections. Aujourd'hui, une écriture sur un Spark
+  arrêté passe par Incus ; sous verrou elle échouerait en silence (V10) : le code la saute et le dit (§83.7).
+- **Le démarrage lève d'abord.** `/etc/spark` est encore verrouillé du démarrage précédent (V10, ZFS) ; `/run/spark` est un
+  tmpfs neuf, qui ne l'est pas. Le démarrage lève donc ce qui l'est, livre, puis verrouille le tout, `/run/spark` compris.
+
+La fenêtre entre la levée et la repose dure le temps de l'écriture (quelques dizaines de millisecondes, V8). Une écriture de
+l'agent qui y tombe est écrasée par la projection, ou verrouillée avec elle si elle arrive juste après : le verrou ne
+promet pas plus que la projection elle-même.
+
+### 83.6 Le pilote de stockage
+
+Le verrou n'est posé que sur un pool **`zfs`**, le seul mesuré (V1 à V10) — c'est le pilote de toute Forge installée par le
+produit (§8). Sur `btrfs`, le repli documenté, ou sur `dir`, il n'est **pas** posé : l'attribut y est pris en charge par le
+noyau, mais la suppression d'une cellule par Incus n'y est pas mesurée, et sur `dir` elle passe par un `rm` que l'attribut
+refuserait. Le pilote se lit à Incus au démarrage de `sparkd` ; le préflight le dit en avertissement (`VERROU-PROJECTIONS`,
+non bloquant), et le briefing ne prétend pas un verrou qui n'est pas là (§83.8). Aucune variable, aucun réglage : c'est une
+observation de la Forge.
+
+### 83.7 Ce qui n'est jamais tu
+
+- **un échec de levée** : l'écriture n'a pas lieu, et le geste le dit comme l'échec d'Incus qu'il remplace ; la livraison
+  n'est pas retenue (`env_delivery`, SPK-211), ce qui laisse le repère « À recréer » juste ;
+- **un échec de repose** : entre au journal d'audit (`projection.lock_failed`, le Spark et le chemin, jamais un contenu) et au
+  journal de `sparkd` ; le geste n'est pas annulé pour autant — la valeur est livrée, seul le verrou manque ;
+- **une écriture sautée sur un Spark arrêté** : la réponse de l'API la nomme (`delivered: false`, « livré au prochain
+  démarrage ») au lieu du silence d'aujourd'hui (V7, §43.5.2).
+
+### 83.8 Ce que l'agent lit
+
+C'est une fonction qu'un agent doit connaître (CLAUDE.md §5, « Fonctions exposées aux agents ») : le briefing, le dossier
+pour un LLM, le runbook agent et l'en-tête de chaque projection la portent dans le même changement que le code, avec une
+preuve que le texte rendu la nomme. Une définition, pas un état :
+
+> Les fichiers que le produit pose dans `/etc/spark` et `/run/spark` sont verrouillés : même root ne peut ni les écrire, ni
+> les déplacer, ni les supprimer, et la commande répond `Operation not permitted`. Ce refus est voulu. Écrivez ce que vous
+> souhaitez voir posé dans le fichier voisin en `.?` ; le propriétaire décide.
+
+L'en-tête de chaque projection remplace « Toute modification à la main sera perdue à la prochaine application » par « Ce
+fichier est verrouillé : proposez une modification dans `<nom>.?` ». Sur une Forge sans verrou (§83.6), le texte d'aujourd'hui
+reste.
+
+### 83.9 Ce qui ne change pas
+
+- **les droits du §55.6** : le verrou s'ajoute aux bits de mode, il ne les remplace pas. En rootless, `spark-docker` lit les
+  projections et écrit les `.?` comme avant (V3) ;
+- **la lecture par la pile** : `env_file:` côté client, montage dans un conteneur, `${VAR}` du profil (V5) ;
+- **le repère « À recréer »** (§43.7 bis) : l'inode ne change pas (V6, V8), et un conteneur qui monte un fichier seul continue
+  de voir sa nouvelle version ;
+- **la protection** (§35) : un Spark protégé refuse déjà toute écriture ; le verrou n'en est pas une seconde ;
+- **instantanés et restauration** (§19) : l'instantané contient l'attribut, la restauration aboutit, et l'état voulu est
+  réappliqué derrière, par le geste du §83.5 ;
+- **la suppression d'une cellule** (§5.4) : elle aboutit sur ZFS avec des fichiers verrouillés (V10).
+
+### 83.10 La limite
+
+Root de la cellule reste maître de sa pile. Il peut monter un autre fichier par-dessus une projection (V9), pointer son
+`env_file:` ailleurs, ou écrire un `.env` dans son projet (§44.11). Le verrou arrête **l'habitude** — écrire là où le fichier
+se trouve —, pas un contournement délibéré. Il n'en promet pas davantage, et le dossier ne le présente pas autrement.
+
+### 83.11 Le pilote factice
+
+Le pilote factice des tests (`FakeIncus`, §28) gagne l'attribut : un fichier verrouillé y refuse `push_file` et l'écriture par `exec`,
+la levée et la repose y sont des appels qu'on relit, et un Spark arrêté n'a pas de PID. Sans cela, aucune preuve ne serait
+rouge sur le code d'avant : le pilote factice accepte aujourd'hui toute écriture.
+
+### 83.12 Ce que le code changera dans ce document
+
+Dans le même changement que le code, et pas avant :
+
+- **§43.2** : « réécrit en entier depuis l'état voulu » gagne la levée et la repose, et l'écriture sur un Spark arrêté
+  différée au démarrage ;
+- **§43.5.2** : l'écriture sautée sur un Spark arrêté est nommée dans la réponse (§83.7) ;
+- **§54.7** : l'en-tête dit le verrou, et non plus une écriture « inutile » ;
+- **§54.8 et §55.6** : « le groupe n'écrit pas la note, parce que cela ne servirait à rien » devient « personne ne l'écrit, pas
+  même root : elle est verrouillée (§83) » ; le tableau des droits gagne la colonne de l'attribut ;
+- **§44** : la définition du §83.8 entre au briefing et au dossier.
+
+### 83.13 Hors périmètre
+
+- **Détecter et convertir** une écriture contournée (un montage par-dessus, V9) : comparer l'empreinte de livraison
+  (`env_delivery`) à ce que la cellule porte, et verser l'écart dans le `.?`. Une unité distincte, si le besoin se confirme.
+- `authorized_keys` (§17.1), `/etc/systemd/network` (§42) : d'autres projections, hors des dossiers du §83.4.
+- Le démon rootless inactif après un amorçage rendu 200 : `docs/INCONSISTENCY_REPORT.md`.
+- Les pilotes `btrfs` et `dir` (§83.6).
+
+### 83.14 Preuves attendues (SPK-217)
+
+- **sparkd, rouges sur le code d'avant** : avec le pilote factice qui porte l'attribut, poser une variable, un secret, une note, une
+  route, une sonde, une règle de sortie, et accepter ou refuser une proposition livrent leur fichier puis le laissent
+  verrouillé ; le `.?` reste ouvert ; une projection neuve dans `/etc/spark` est verrouillée sans être nommée ; un geste qui
+  échoue au milieu reverrouille (`finally`) ; deux gestes imbriqués ne reposent qu'une fois ; un Spark arrêté ne reçoit
+  rien et la réponse le dit ; le démarrage lève `/etc/spark`, livre `/run/spark/secrets` et verrouille les trois dossiers ;
+  l'ouverture au compte rootless se fait sous levée ; un échec de repose entre à l'audit sans contenu ; aucun verrou sur un
+  pool qui n'est pas `zfs`, et le préflight le dit ; le briefing, le dossier et l'en-tête nomment le verrou, et ne le
+  nomment pas sans lui.
+- **Banc** (`make forge-vm`, une épreuve du produit, pas une mesure) : sur une cellule réelle, enracinée puis rootless, le
+  produit pose tout verrouillé ; root est refusé et propose par le `.?` ; la pile lit ; une variable posée par la console
+  est livrée ; arrêt, démarrage, restauration, suppression aboutissent, et `/run/spark/secrets` est livré et verrouillé
+  après le démarrage.
+- **E2E** depuis l'accueil, au clavier : poser une variable dans la console, lire dans le dossier pour un LLM la définition
+  du §83.8, voir la variable livrée. Vérification visuelle du dossier à 1440 px et 390 px.
+- Reste `[~]` tant que le verrou n'est pas relevé sur une Forge réelle (`lsattr` dans une cellule, en lecture seule).

@@ -3,6 +3,29 @@
 Ce fichier n'existe que tant qu'une incohérence relevée n'est pas résolue ; il
 est supprimé du dépôt quand il devient vide (CLAUDE.md §5).
 
+## 2026-12-21 · Amorçage rootless rendu 200 « installé », démon rootless inactif
+
+**Constaté** sur la machine virtuelle du banc, deux fois de suite, en mesurant SPK-217
+(`make forge-vm ARGS="--rapide --epreuve spk217-mesures"`, Incus 7.8, cellule `images:ubuntu/24.04`
+créée par l'API) : `POST /v1/sparks/{name}/bootstrap` avec `{"rootless": true}` rend **200**, `mode:
+"rootless"`, `changed: true`, et la ligne `docker` dit `outcome: "installé"` avec `mode: null`. Le relevé
+qui suit (`GET …/bootstrap`) dit `docker` présent, `mode: null`. Dans la cellule, le compte `spark-docker`
+existe (UID 1001), son bus utilisateur aussi, mais `systemctl --user is-active docker` répond `inactive`
+et `/run/user/1001/docker.sock` n'existe pas. Conséquence observée : le relevé ne disant pas `rootless`,
+`sparkd` n'ouvre pas les projections au groupe (`_identite_rootless` rend `None`) — `/etc/spark/env` reste
+`0600 root:root`, et `docker compose` lancé sous `spark-docker` échoue sur `open /etc/spark/env:
+permission denied`.
+
+**Contradiction** : le §42.2 bis dit « si le second relevé ne trouve toujours pas `rootless`, le geste
+échoue en `502 bootstrap_failed` et n'écrit pas d'audit de succès : dire « amorcé » sans service serait
+précisément le défaut mesuré ». L'épreuve `spk150-154-dossier-acces` est verte sur la même image parce
+qu'elle ne vérifie que la présence du mot « rootless » dans le compte rendu.
+
+**Comportement inchangé.** Non corrigé : hors de SPK-217, qui ne touche pas à l'amorçage. Deux questions
+pour l'arbitrage du responsable, qui décident du remède : (1) la cause de l'inactivité du démon sur
+`ubuntu/24.04` (à mesurer : journal utilisateur de `spark-docker`, `dockerd-rootless-setuptool.sh check`) ;
+(2) si le geste doit refuser en `502` comme le dit le §42.2 bis, ou si le §42.2 bis doit changer.
+
 ## 2026-11-29 · Adopter un zpool qui PORTE des données : l'assistant le promet, Incus le refuse
 
 **Constaté** sur la machine virtuelle du banc, en jouant l'assistant « Installer cette Forge »

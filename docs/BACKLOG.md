@@ -11995,3 +11995,35 @@ conteneur des familles servies ne porte `git` ; un Spark Debian 13 a une identit
     (« inchangé », aucune pose rejouée), journal. Captures `spk216-*` observées (1440 px, 390 px) ; illustration
     `m6-amorcage` renouvelée. Trois parcours de la campagne qui comptaient les lignes suivent la règle (6, 7, 4).
   - **Pas éprouvé** : la campagne E2E complète d'un trait ; une Forge réelle (OP-72).
+
+### [ ] SPK-217 · Les projections d'une cellule sont verrouillées depuis la Forge
+
+**Demandé le 2026-12-21** par le responsable : un agent connecté en SSH, root ou rootless, écrit dans les fichiers générés
+(`/etc/spark/env`…) au lieu de déposer une proposition `.?` ; `sparkd` doit continuer de les générer, et la pile de les lire.
+
+- Spécification : `docs/DAT.md` **§83** (le constat, la règle, les mesures V1 à V10, ce qui est verrouillé, le geste « lever,
+  écrire, reposer », le pilote de stockage, ce qui n'est jamais tu, ce que l'agent lit, ce qui ne change pas, la limite, le
+  pilote factice, les paragraphes que le code réécrira, hors périmètre, preuves attendues) · §43.2, §43.5.2, §54.7, §54.8,
+  §55.6, §44 (réécrits avec le code, §83.12) · `docs/AGENT_RUNBOOK.md`.
+- Dépend de : SPK-58 (l'environnement), SPK-94 (l'ouverture au compte rootless), SPK-104 / SPK-105 (notes et `.?`),
+  SPK-133 (le veilleur des démarrages), SPK-211 (l'empreinte de livraison).
+- **Mesuré avant le code, le 2026-12-21** (`e2e/forge-vm/epreuves/spk217-mesures.mjs`, banc `make forge-vm`, Incus 7.8,
+  ZFS 2.4.1, noyau 7.0.0-34, cellules `ubuntu/24.04` créées et amorcées par l'API ; 66 verdicts verts au troisième passage,
+  les deux premiers rouges sur des défauts du script de mesure) : `chattr +i` posé depuis la Forge dans le bac à sable de
+  `sparkd.service` tient sur ZFS et tmpfs ; root de la cellule et un conteneur `--privileged` ne peuvent ni écrire, ni
+  déplacer, ni lever ; les `.?` restent écrivables ; la pile lit (`env_file:`, montages) ; Incus réécrit sur place (inode
+  inchangé) ; sans levée, l'écriture du produit échoue **en silence** (API 200) et le démarrage ne livre plus les secrets ;
+  un Spark arrêté n'offre aucun chemin ; arrêt, instantané, restauration et suppression aboutissent ; un `mount --bind`
+  par-dessus passe (la limite du §83.10).
+- Portée : un gestionnaire de contexte unique « lever, écrire, reposer » par Spark (compteur d'imbrication, verrou par Spark,
+  `finally`), autour de toute application de projections, ouverture rootless et création de `/etc/spark` comprises ; la
+  levée et la repose par `chattr` sur `/proc/<PID>/root/…` ; la liste lue dans la cellule (tout fichier sauf `*.?`, et les
+  trois dossiers, plus `/etc/profile.d/spark-env.sh`) ; aucune écriture sur un Spark arrêté, nommée dans la réponse ;
+  le démarrage qui lève puis verrouille `/run/spark` ; le verrou seulement sur un pool `zfs`, l'avertissement
+  `VERROU-PROJECTIONS` au préflight ; l'audit `projection.lock_failed` ; le pilote factice qui porte l'attribut ; la
+  définition du §83.8 au briefing, au dossier, au runbook et dans l'en-tête des projections ; manuel si un écran change ;
+  changelog ; `docs/PROD_MIGRATIONS.md` (OP : redéployer `sparkd`, relever `lsattr` dans une cellule ; aucune migration,
+  aucune variable).
+- Hors périmètre : la détection et la conversion d'une écriture contournée ; `authorized_keys` ; les pilotes `btrfs` et
+  `dir` ; le démon rootless inactif après un amorçage rendu 200 (`docs/INCONSISTENCY_REPORT.md`).
+- DoD : celle du `CLAUDE.md` §17, preuves du §83.14. Reste `[~]` tant que le verrou n'est pas relevé sur une Forge réelle.
