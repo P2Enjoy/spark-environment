@@ -12,9 +12,10 @@ n'est appliquée en production sans instruction humaine explicite.
 
 ## 1. Baseline de production
 
-**Mise à jour le 2026-11-18** (OP-43) : build `a003ac285`, préflight à **19**
-contrôles — 0 bloquant, **2 signalés** (`STO-MIROIR`, `SYS-RAID` : le disque `sdb` est
-en faute, à faire remplacer par l'hébergeur), 0 non mesuré.
+**Mise à jour le 2026-12-23**, relevé en lecture seule par l'agent : build `b61ee3f62`, schéma **035**, préflight à
+**28** contrôles — 0 bloquant, **1 signalé** (`SEC-IDS-OUTILS` : Suricata et CrowdSec ne sont pas installés, OP-66),
+**3 non mesurés** (les trois autres contrôles SEC-IDS, faute des outils). Le disque `sdb` signalé en faute le 2026-11-18
+est remplacé : `STO-MIROIR` et `SYS-RAID` sont verts.
 
 **Relevée le 2026-09-07** sur la Forge de test, par le préflight du paquet et par
 lecture directe de la machine. Les **17** contrôles du §31 du [DAT](DAT.md) sont
@@ -23,16 +24,16 @@ verts — 0 bloquant, 0 signalé, 0 non mesuré (relevé du 2026-09-30, après O
 | Élément | État |
 |---|---|
 | Forge cible | `51.158.54.202` — Dell R320, **réinstallée le 2026-09-01** depuis un schéma de partitionnement qui réservait `sda5` et `sdb5` (SPK-28) |
-| Système | Ubuntu **26.04.1 LTS**, noyau **7.0.0-15**, cgroup v2 |
+| Système | Ubuntu **26.04.1 LTS**, noyau **7.0.0-44** en service (relevé du 2026-12-23), cgroup v2 |
 | Disposition disque | 2 × 6 To. `md0` RAID1 → `/boot`, `md1` RAID1 200 Gio → `/`, et **`sda5` + `sdb5` libres pour le pool** |
-| Incus | **7.4** installé depuis le dépôt amont Zabbly. Les dépôts Ubuntu sont **inutilisables**, voir §2.0 |
-| Pool de stockage | pool ZFS `spark`, **miroir ZFS natif** sur `sda5`+`sdb5` — 5,25 Tio. **`DEGRADED` au relevé du 2026-11-18** : `sdb5` FAULTED (6 erreurs de lecture, 283 d'écriture), et `sdb3`, `sdb4` sortis de `md0`, `md1` — la Forge tourne sur le seul disque `sda`, le disque `sdb` est à faire remplacer par l'hébergeur. La disposition sur fichier a été retirée (SPK-28) |
+| Incus | **7.7** (relevé du 2026-12-23), installé depuis le dépôt amont Zabbly. Les dépôts Ubuntu sont **inutilisables**, voir §2.0 |
+| Pool de stockage | pool ZFS `spark`, **miroir ZFS natif** sur `sda5`+`sdb5` — 5,25 Tio. **`ONLINE` au relevé du 2026-12-23**, `sda5` et `sdb5` sans erreur, `md0` et `md1` complets : le disque `sdb`, en faute le 2026-11-18, a été remplacé. La disposition sur fichier a été retirée (SPK-28) |
 | `zfs_arc_max` | **16 Gio**, persisté dans `/etc/modprobe.d/zfs.conf` |
 | Bridge `sparkbr0` | créé, `10.77.0.1/24`, NAT actif, DNS sur `10.77.0.1:53` |
 | Plage DHCP de `sparkbr0` | **restreinte** à `10.77.0.240-10.77.0.254` — OP-02 appliqué |
 | Caddy | **v2.6.2**, porté par `caddy-api.service` (`--resume`, `Restart=on-failure`), `caddy.service` masqué — OP-28 ; API d'administration sur `127.0.0.1:2019` ; HTTP/1.1 et HTTP/2 seulement, `Alt-Svc: clear` sur chaque réponse — OP-27 (relevé du 2026-09-30) |
 | `sparkd` | **déployé** en service systemd, activé au démarrage — OP-04 |
-| Registre | `/var/lib/sparkd/spark.db`, **version de schéma 020** — la `016` appliquée le **2026-09-14T12:55Z**, la `017` le **2026-09-14T18:40Z**, la `018` le **2026-09-17T23:06Z** (OP-23), la `019` le **2026-09-18** (OP-24), la `020` le **2026-09-23T21:52Z** (OP-26) ; build **`0.post1.dev880+gcc7d119fe`**, installée le **2026-09-30T09:14:51Z** (OP-27 à OP-29) — relevé `/healthz` le 2026-09-30 ; la build précédente, `0.post1.dev865+ge989c1a83`, datait du 2026-09-23T21:51Z ; sauvegarde prise juste avant : `/var/backups/sparkd/spark-20260923-215139.db`, structure saine, chaîne du journal intacte (1 243 entrées) |
+| Registre | `/var/lib/sparkd/spark.db`, **version de schéma 035** (relevé du 2026-12-23, table `schema_migration`) — la `032` et la `033` appliquées le **2026-12-02T02:46:52Z** (OP-63), la `034` et la `035` le **2026-12-21T16:38:37Z** (OP-70, OP-71) ; build **`0.post1.dev1188+gb61ee3f62`**, installée le **2026-12-21T16:38:33Z** — relevé `/healthz` le 2026-12-23. Chaque mise à jour par « Code déployé » sauvegarde le registre en première phase |
 | Pare-feu du bridge | `inet spark_filter` rendue par `sparkd` (`pare_feu`), `spark-firewall.service` actif ; `input` accepte tcp `{53, 80, 443}` et udp `{53, 67}` depuis `sparkbr0`, `drop` final ; `forward` ferme `sparkbr0 → sparkbr0` ; `input` et `forward` couvrent `spn*` (établi, 53, 67, ICMP, puis `drop` ; rien routé depuis ni vers) ; `forward` accepte `ct status dnat` — les liens privés — après l'établi et avant les drop — OP-11, **OP-21 (2026-09-17)**, **OP-22 (2026-09-18)**, **OP-23 (2026-09-18)**, **OP-24 (2026-09-18)** |
 | Réseaux privés | pool `10.78.0.0/16` en `/24`, le premier laissé de côté — **0 attribué** après la preuve d'OP-23 ; aucun bridge `spn<n>` — OP-23, appliqué le 2026-09-18 |
 | Isolation des cellules | chaque cellule porte `security.port_isolation` et `security.ipv4_filtering` — les deux cellules de locataires depuis OP-22 (2026-09-18) ; les deux cellules d'essai du lot 6, supprimées par le produit le 2026-09-18 une fois les preuves jouées ; `NET-ISOLATION` « ok » |
@@ -124,9 +125,18 @@ ce qui n'a pas encore été reversé (`docs/CONTINGENCE.md` §2.2).
 
 ## 2 ter. Le lot prêt à déployer (relevé le 2026-12-01)
 
-**Déploiement annoncé le 2026-12-02 par le responsable** (« c'est déployé », sur `spark-experiment`). **Non vérifié par l'agent** : le bloc « Code déployé » n'a pas été relu. Tant que le responsable n'a pas confirmé ce qu'il a lu (préflight, `egress.reconcile` au journal, analyse complète), **les opérations ci-dessous restent « en attente »**, sauf celles dont l'état dit le contraire, et le `CHANGELOG.md` garde ce lot sous « Non publié » (§6 : « vérifié en production »).
+**Déploiement annoncé le 2026-12-02 par le responsable** (« c'est déployé », sur `spark-experiment`). **Les trois relevés qu'il attendait ont été faits sur `spark-experiment` par l'agent le 2026-12-23**, en lecture seule :
+- le préflight : 28 contrôles, 0 bloquant ;
+- `egress.reconcile` au journal pour les 9 cellules, le 2026-12-02 entre 02:46:52Z et 02:46:56Z, au passage des migrations 032 et 033 ;
+- trois analyses complètes du minuteur, les 6, 13 et 20 décembre.
 
-**Build installée, relevée le 2026-12-21** par l'agent, en lecture seule (`/opt/sparkd/build.json` sur chaque Forge) : `spark-010` porte `sparkd` **`ed6dd93`**, installée le 2026-12-21T01:46Z (le registre a les tables des migrations 034 et 035) ; `spark-experiment` porte **`f0e58a9`**, installée le 2026-12-16T00:29Z, donc **sans** SPK-211 ni SPK-214 (OP-70, OP-71). Sur `spark-010`, seule OP-70 a été vérifiée (son état, ci-dessous) ; les « Vérifier » des autres opérations n'y ont pas été joués.
+Le lot est donc en place sur `spark-experiment`. Seules les opérations dont l'état le dit ont vu leur « Vérifier » joué : un « Vérifier » qui écrit sur un Spark de locataire (variable de test, amorçage, port 587) attend une instruction du responsable (`CLAUDE.md` §9). Le `CHANGELOG.md` garde ce lot sous « Non publié » jusqu'à ce que le responsable le déclare publié (§6).
+
+**Build installée, relevée le 2026-12-23** par l'agent, en lecture seule (`/opt/sparkd/build.json` et `/healthz` sur chaque Forge, table `schema_migration` du registre ouverte en lecture seule) :
+- `spark-experiment` porte `sparkd` **`b61ee3f62`**, installée le 2026-12-21T16:38:33Z. Les migrations 034 et 035 y sont passées à 16:38:37Z. Elle porte SPK-211, SPK-213 à SPK-216 (OP-68 à OP-72) ; SPK-217 n'y est qu'une spécification, sans code. `ed6dd93`, la build de `spark-010`, porte les mêmes unités. Incus 7.7, miroir `spark` ONLINE sur `sda5` et `sdb5`, RAID `md0` et `md1` complets ;
+- `spark-010` porte **`ed6dd93`**, installée le 2026-12-21T01:46Z, sans changement depuis le relevé du 2026-12-21 (tables des migrations 034 et 035). Préflight relu : 28 contrôles, 0 bloquant, les trois SEC-ANALYSE verts.
+
+Sur `spark-010`, seule OP-70 a été vérifiée (son état, ci-dessous) ; les « Vérifier » des autres opérations n'y ont pas été joués.
 
 **Cible : `spark-experiment` d'abord** (décision du responsable, 2026-12-01), `spark-010` ensuite. **Le lot est le code de `5b750f9`** : les commits qui le suivent ne touchent que la documentation, les épreuves du banc et leurs
 captures — le bloc « Code déployé » de la console propose la tête de `main` tant qu'elle est publiée. Il couvre **OP-30 à OP-64** d'un seul geste : une mise à jour de `sparkd` et le redémarrage de la console du poste.
@@ -145,16 +155,20 @@ captures — le bloc « Code déployé » de la console propose la tête de `mai
 
 **Ce qu'on doit lire au préflight avant le rejeu de l'amorce** (relevé par la répétition) : 24 contrôles, **0 bloquant**, `SEC-ANALYSE-OUTILS` en note (les outils ne sont pas installés) et `SEC-ANALYSE-SIGNATURES` non mesuré. Après le rejeu, tout est vert.
 
-**Ce que la répétition ne prouve PAS**, et que seul le déploiement prouvera — donc ce qui garde les unités du lot en `[~]` : Incus **7.4** de la Forge (le banc est en 7.7 ; OP-63) ; les vrais volumes et le vrai parc, ses Sparks rootless et Docker ;
-un S3 réel (OP-54 à OP-62) ; les certificats réels de Caddy ; une analyse complète sur un vrai disque (100 min sur `spark-experiment`) ; le `sudo` sans invite du compte SSH de la console (la quarantaine, SPK-200) ; ce que les Sparks
+**Ce que la répétition ne prouve PAS**, et que seul le déploiement prouvera — donc ce qui garde les unités du lot en `[~]` : les vrais volumes et le vrai parc, ses Sparks rootless et Docker ;
+un S3 réel (OP-54 à OP-62) ; les certificats réels de Caddy ; le `sudo` sans invite du compte SSH de la console (la quarantaine, SPK-200) ; ce que les Sparks
 du parc joignaient hors 22, 80, 443 et ICMP (OP-63 : la coupure est acceptée, DAT §78.3). Le retour arrière rétablit le registre et le code, **pas** les ACL d'Incus posées sur les cellules (OP-63, « Retour arrière »).
+**Ce que le déploiement a prouvé** (relevé du 2026-12-23) : les deux Forges tournent sur Incus 7.7 (`spark-experiment`) et 7.8 (`spark-010`) ; l'analyse complète passe sur un vrai disque (1 h 40 le 6 décembre sur `spark-experiment`, trois complètes sur chaque Forge).
 
 ## 3. Opérations en attente
 
 ### OP-72 · L'amorçage pose `git` : `sparkd` (SPK-216)
 
 ```
-État          : EN ATTENTE — à jouer sur instruction du responsable. Indépendante des autres opérations.
+État          : CODE EN PLACE sur spark-experiment depuis le 2026-12-21 (sparkd b61ee3f62). Relu par l'agent le 2026-12-23 :
+                le briefing des cellules redaction-devis et crm porte la ligne « git : présent après l'amorçage… ».
+                La « Vérification » ci-dessous (amorcer un Spark Debian 13) n'est PAS jouée : elle écrit dans une cellule.
+                Code en place aussi sur spark-010 (ed6dd93 suit ef670a6), « Vérification » non jouée. Indépendante des autres opérations.
 Quoi          : `git` devient un élément du relevé d'amorçage (DAT §42.15) : détecté par `git --version`, posé
                 s'il manque depuis les paquets de la distribution, sur toutes les familles servies sauf Gentoo ;
                 la capacité `git` dans le catalogue ; une ligne de définition dans le briefing et le dossier.
@@ -177,7 +191,11 @@ Risques       : les gabarits ont été mesurés dans des images de CONTENEUR des
 ### OP-71 · Le repère « À recréer » et la recréation dans le même flux — `sparkd` (migration 035) et la console (SPK-211)
 
 ```
-État          : EN ATTENTE — à jouer sur instruction du responsable. Indépendante des autres opérations, mais la
+État          : CODE ET MIGRATION 035 EN PLACE sur spark-experiment depuis le 2026-12-21 (sparkd b61ee3f62, 035 passée à
+                16:38:37Z). Relu par l'agent le 2026-12-23 : env_delivery porte 18 lignes (9 cellules, 2 fichiers) ; le prérequis
+                est rempli sur redaction-devis (Docker Compose v5.5.1, `config --no-env-resolution` présent). La « Vérification »
+                ci-dessous n'est PAS jouée : elle pose une variable sur un Spark de locataire. Sur spark-010, le code et la 035
+                sont en place depuis ed6dd93, « Vérification » non jouée. Indépendante des autres opérations, mais la
                 migration 035 suit la 034 (OP-70) : un registre ne s'applique pas de 035 sans 034.
 Quoi          : la table env_delivery (migration 035) ; `sparkd` y retient, à chaque dépôt d'environnement réussi,
                 l'empreinte HMAC du contenu de /etc/spark/env et /run/spark/secrets, et date leur changement réel ;
@@ -212,7 +230,9 @@ Risques       : Recréer supprime le conteneur (ce qu'il avait écrit hors de se
                 Lumissoly ci-dessous, faite le même jour sur instruction du responsable, à l'écran de la console :
                 étape 1 confirmée par la session du projet Lumissoly (clients Keycloak, environnement du Spark, dépôt)
                 et par le responsable (webhook Stripe et toute autre adresse : app|oauth.lumissoly.com) ; oauth puis
-                app ; « Vérifier » ci-dessous lu en entier, conforme. EN ATTENTE sur spark-experiment (f0e58a9).
+                app ; « Vérifier » ci-dessous lu en entier, conforme. APPLIQUÉ sur spark-experiment le 2026-12-21 (sparkd
+                b61ee3f62, migration 034 passée à 16:38:37Z) : relu par l'agent le 2026-12-23, la colonne dns_anchor existe et
+                aucune route n'y porte d'ancre ; la conversion ne visait que Lumissoly, sur spark-010.
 Quoi          : la colonne ingress_route.dns_anchor (migration 034) ; POST/PATCH /v1/ingress acceptent dns_anchor,
                 /v1/ingress/match rend `via` ; la console lit le côté propriétaire d'un domaine hors du compte aux
                 serveurs qui font autorité, propose l'ancre dans « Ajouter une route », dit un verdict par route
@@ -243,7 +263,10 @@ Risques       : étape 2 si une adresse de retour OAuth vise encore le nom inter
 ### OP-69 · Le briefing dit qu'un SLA peut être programmé, et ce qu'un instantané capture : `sparkd` (SPK-215)
 
 ```
-État          : EN ATTENTE — à jouer sur instruction du responsable. Indépendante des autres opérations.
+État          : CODE EN PLACE sur spark-experiment depuis le 2026-12-21 (sparkd b61ee3f62) et sur spark-010 depuis ed6dd93.
+                Relu par l'agent le 2026-12-23 dans les cellules redaction-devis et crm (briefings réécrits au démarrage de
+                sparkd, 16:38Z) : « Un SLA peut être programmé… ». Ces deux Spark ont un SLA : la phrase « Aucun SLA : … » d'un
+                Spark sans SLA n'est PAS relue. Indépendante des autres opérations.
 Quoi          : la section « Instantanés » du briefing (/etc/spark/BRIEFING.md) et du dossier (§7 bis) dit, avec ou sans SLA,
                 ce qu'une prise capture (toute la cellule en un seul instant, sans cohérence applicative), qu'un SLA peut être
                 programmé et ses bornes, que la personne le règle (console ou PUT /v1/sparks/<nom>/sla) et que la cellule ne peut
@@ -265,7 +288,10 @@ Risques       : aucun sur les données : du texte seulement.
 ### OP-68 · L'amorçage rootless remet au compte l'identité créée avant lui : `sparkd` et la console (SPK-213)
 
 ```
-État          : EN ATTENTE — à jouer sur instruction du responsable. Indépendante des autres opérations.
+État          : CODE EN PLACE sur spark-experiment depuis le 2026-12-21 (sparkd b61ee3f62) et sur spark-010 depuis ed6dd93.
+                Relu par l'agent le 2026-12-23 : le briefing de redaction-devis et de crm nomme l'identité de spark-docker et sa
+                remise par l'amorçage. Le « Vérifier » ci-dessous n'est PAS joué : il amorce un Spark. Indépendante des autres
+                opérations.
 Quoi          : à chaque amorçage dont le relevé final dit rootless, sparkd remet au compte spark-docker la paire que root porte
                 (même clé, même empreinte), si et seulement si le compte n'en a aucune ; jamais de génération ni de remplacement
                 (DAT §17.7). Compte rendu : ligne « identité SSH du compte rootless », sort « repris » ; journal : spark.bootstrap
@@ -343,9 +369,15 @@ Risques       : la propagation d'une ACL partagée à une cellule en marche est 
 ### OP-64 · Les analyses de sécurité de la Forge : outils, analyseur et minuteurs (SPK-198, première tranche)
 
 ```
-État          : EN ATTENTE — à jouer sur instruction du responsable. Indépendante d'OP-63.
-                Prouvée par les tests et sur la machine du banc (`spk198-analyse`, vert le 2026-12-01 : installation par l'amorce, analyses rapide et complète, EICAR détecté) ;
-                PAS encore jouée sur une Forge réelle.
+État          : APPLIQUÉ sur spark-experiment, déployée le 2026-12-02. Vérifié par l'agent le 2026-12-23, en lecture seule :
+                - au préflight, SEC-ANALYSE-OUTILS, SEC-ANALYSE-MINUTEURS et SEC-ANALYSE-SIGNATURES sont verts (signatures à 0,7 jour) ;
+                - `systemctl list-timers` montre les deux échéances ; clamav-freshclam est actif ;
+                - 23 rapports du minuteur, du 2026-12-02 au 2026-12-22, dont trois complets (la complète du 6 : 1 h 40) ;
+                - 23 `forge.scan_result` au journal.
+                Les 7 rapports en « détection » portent tous la ligne BPFDoor « processus disparu avant vérification », un faux positif
+                mesuré (DAT §79.14, SPK-218). Ils ont envoyé 5 `forge.scan_detection` et 5 `forge.scan_clean`.
+                Sur spark-010 : préflight relu (les trois SEC-ANALYSE verts) et 22 rapports sans détection ; le reste du « Vérifier »
+                n'est pas joué. La quarantaine (sudo sans invite du compte de la console) n'est éprouvée sur aucune des deux Forges.
 Quoi          : les paquets clamav, clamav-freshclam, chkrootkit, debsums (phase `dependencies`, avec `clamav-freshclam.service` activée) ; le module `sparkd.analyse` ;
                 les unités `spark-analyse@.service`, `spark-analyse-rapide.timer` (chaque nuit 03:30), `spark-analyse-complete.timer` (dimanche 02:00) ; les rapports sous
                 `/var/lib/spark-analyse/rapports/` (DAT §79.4 à §79.6) ; la lecture `GET /v1/forge/analyses` et `GET /v1/forge/analyses/{id}` ;
@@ -371,8 +403,11 @@ Risques       : durée d'une analyse complète : 20,9 min sur la machine du banc
 ### OP-63 · La sortie des Sparks : migration 032, ACL d'Incus, relevé avant le filtre (SPK-193)
 
 ```
-État          : EN ATTENTE — à jouer sur instruction du responsable, APRÈS OP-62. (Les scans de sécurité des Forges, préalables, sont terminés et propres : DAT §78.3, arbitrage 5.)
-                Mesurée sur la machine d'épreuve (Incus 7.7 : M1 à M5 du DAT §78.6) ; PAS sur la Forge de production (documentée en Incus 7.4).
+État          : DÉPLOYÉE sur spark-experiment le 2026-12-02 (migrations 032 et 033 passées à 02:46:52Z, avec un `egress.reconcile` au journal
+                pour chacune des 9 cellules). Relu par l'agent le 2026-12-23 : NET-SORTIE est « ok » au préflight (9 cellules à la sortie
+                filtrée) ; `incus network acl list` montre `spark-socle` et neuf `spark-sortie-<id>` ; Incus 7.7. Le refus du port 587 sur un
+                Spark de TEST n'est PAS joué, et les étapes 2 à 4 de la séquence (SPK-203) ne sont pas relues ici.
+                Mesurée sur la machine d'épreuve (Incus 7.7 : M1 à M5 du DAT §78.6).
 Quoi          : la migration 032 (table `egress_rule`, le socle TCP 22/80/443 + ICMP, colonne `spark.egress_filtered`) ; les ACL réseau d'Incus `spark-socle` et `spark-sortie-<id>` ;
                 `GET /v1/forge/egress`, `GET|POST /v1/sparks/{nom}/egress`, `DELETE /v1/sparks/{nom}/egress/{id}`, `POST …/egress/validate`, `POST …/egress/filter` ;
                 les méthodes `put_network_acl`, `delete_network_acl`, `unset_device_keys` du client Incus ; le contrôle de préflight NET-SORTIE ; la fiche de sauvegarde porte les règles du Spark.
