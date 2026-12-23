@@ -11527,6 +11527,33 @@ Ordre interne : SPK-198, puis SPK-199, puis SPK-200 et SPK-201.
 - **Reste** : l'alerte reçue par un vrai récepteur sur la machine du banc (le patron de `spk138-lot1-alerte-gel`),
   puis l'absence de réalerte. SPK-62 est encore `[~]`.
 
+### [ ] SPK-218 · Le contrôle « BPFDoor » de chkrootkit tranché par une vraie preuve
+
+- **Demandé par le responsable le 2026-12-23.** Constat : 7 des 23 rapports de `spark-experiment` sont en détection,
+  avec la même ligne BPFDoor, « processus disparu avant vérification », et une alerte part à chaque fois.
+  - Cause mesurée : le motif de chkrootkit est une sous-chaîne qui attrape aussi `unix_seqpacket_recvmsg` (les `runc`
+    des Docker rootless, `chronyd`).
+  - Elle est aggravée par une preuve relue une minute trop tard, et par une preuve qui vérifie le fichier de la Forge
+    pour un processus de cellule.
+- Spécification : `docs/DAT.md` **§79.14** (constat, mesures, preuve, relevé des sockets paquet, preuve du
+  détenteur, limites, vérification) · §79.5 entrée 2 (révisée) · §79.9 (les alertes, inchangées) ·
+  `docs/manuel/M8-exploiter.md` (ce qu'un faux positif reconnu veut dire) · `docs/AGENT_RUNBOOK.md` A.3 ·
+  `docs/PROD_MIGRATIONS.md` OP-73.
+- Dépend de : SPK-198.
+- Portée :
+  - `sparkd.analyse` relit chaque ligne BPFDoor :
+    - processus né après chkrootkit traité comme disparu ;
+    - trame `packet_recvmsg` exacte ou socket `AF_PACKET` détenue ;
+    - le relevé des sockets paquet de tous les espaces réseau ;
+    - la preuve du détenteur (`systemd-networkd`, racine Forge ou cellule, identité du fichier, `dpkg` de la Forge,
+      avec `--root` pour une cellule) ;
+  - les preuves unitaires, rouges d'abord sur le code d'avant ;
+  - l'épreuve du banc `spk218-bpfdoor`, versée à la campagne ;
+  - le manuel M8 et le runbook, qui disent la nouvelle preuve.
+- Hors portée : l'entrée 3 (`PACKET SNIFFER`), qui garde sa preuve par le chemin (§79.14.6) ; l'onglet et l'alerte,
+  qui ne changent pas.
+- DoD : §79.14.7, plus le premier rapport de `spark-experiment` après le déploiement (OP-73).
+
 ## Lot 12 — Détecter les intrusions et y répondre par degrés
 
 **Demandé par le responsable le 2026-12-01** : un IDS dans la Forge, un journal des flux suspects conservé pour

@@ -17078,3 +17078,34 @@ sauf `*.?`, et les dossiers), aucune écriture sur un Spark arrêté, le verrou 
 migration, aucune variable ; le briefing, le dossier, le runbook et l'en-tête des projections disent le verrou ; un
 `mount --bind` par-dessus reste possible (§83.10) ; les rootless conteneurisés sous verrou restent à mesurer, faute de
 démon actif. *Vérifications* : les mesures ci-dessus ; aucun code du produit n'est écrit.
+
+**SPK-218 : la détection BPFDoor qui « disparaît avant d'être déterminée » (2026-12-23).** *Problème* : le
+responsable voit `spark-experiment` signaler par moments une menace qui disparaît avant d'être tranchée. *Observations*,
+en lecture seule sur la Forge (rapports copiés par `sudo tar`, `/proc` échantillonné, aucune analyse lancée) :
+- 7 rapports sur 23 en détection, toujours la même ligne : chkrootkit BPFDoor, `/proc/<pid>/stack`, « processus
+  disparu avant vérification » ;
+- le motif de chkrootkit 0.58b est `egrep -l packet_recvmsg /proc/*/stack`, et la sous-chaîne attrape
+  `unix_seqpacket_recvmsg` ; la pile de `chronyd`, « reconnu » depuis le 2026-12-01, s'y arrête, et il ne tient
+  aucune socket paquet ;
+- en 90 s, 31 `runc` des Docker rootless de six cellules satisfont le motif, chacun pendant une fraction de seconde ;
+- le PID du 18/12 tombe dans la fenêtre où chkrootkit joue ce contrôle ;
+- les 10 sockets `AF_PACKET` des 55 espaces réseau sont toutes tenues par un `systemd-networkd` ;
+- `readlink /proc/<pid>/exe` d'un processus de cellule rend le chemin dans la cellule, et la preuve vérifiait le
+  fichier de la Forge au même chemin ;
+- `stat -L` sépare les deux fichiers, et le `dpkg` de la Forge vérifie une cellule par `--root` en moins de 0,1 s ;
+- `spark-010` : 0 ligne BPFDoor en 22 rapports, alors qu'on y voit 15 `runc` en 45 s de jour ; non expliqué.
+*Hypothèse retenue* : les détections sont des `runc`. C'est une inférence forte (même fenêtre, même mécanisme vu en
+direct, aucune socket paquet hors `systemd-networkd`), pas une mesure : les PID passés ne se relisent plus.
+*Solutions envisagées* :
+- (1) ranger « processus disparu » parmi les faux positifs connus. Écartée : ce serait une exception sans preuve,
+  contraire au §79.2 point 4 ;
+- (2) relire la preuve plus tôt. Insuffisante : un `runc` dure moins que le passage de chkrootkit ;
+- (3) **donner une vraie preuve au constat** : la trame exacte ou la socket détenue pour un processus présent ; pour un
+  disparu, le relevé des sockets paquet de toute la machine ; pour tout détenteur, la preuve dans sa propre racine.
+*Décision* : (3), validée par le responsable (« vas-y »), DAT §79.14, backlog SPK-218. *Conséquences* :
+- aucune migration, aucune variable, aucun écran changé ;
+- la preuve de `chronyd` change de nature ;
+- un processus de cellule n'est plus jamais prouvé par un paquet de la Forge.
+*Constat connexe* : `spark-experiment` porte `sparkd` `b61ee3f62` depuis le 2026-12-21 à 16:38Z (migrations 034 et
+035 appliquées), alors que le contrat de déploiement disait `f0e58a9`. Relevé, puis corrigé dans
+`docs/PROD_MIGRATIONS.md`.

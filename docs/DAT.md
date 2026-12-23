@@ -20441,7 +20441,7 @@ suivent leur terme (pas de `definitions--serrees` sur une carte pleine largeur) 
 et laisse le registre intact ; seule l'ACL du socle est reposée. **Sur Incus réel** (banc) : M6, une cellule en marche atteint une destination d'épreuve dès l'ajout au socle et cesse de l'atteindre au retrait, sans redémarrage. **E2E depuis
 l'accueil**, souris **et** clavier : ajouter, retirer, le refus d'un Spark protégé affiché ; captures observées à 1440 et 390 px.
 
-## 79. Les analyses de sécurité de la Forge : ClamAV, chkrootkit, debsums, rapports et quarantaine : contrat (SPK-198 à SPK-201)
+## 79. Les analyses de sécurité de la Forge : ClamAV, chkrootkit, debsums, rapports et quarantaine : contrat (SPK-198 à SPK-201, SPK-218)
 
 *Contrat écrit le 2026-12-01, avant le code. Les arbitrages du responsable sont au §79.2. Les décisions du rédacteur,
 rassemblées au §79.12, ont été confirmées par le responsable le même jour.*
@@ -20560,10 +20560,12 @@ Chaque constat est rangé dans une catégorie et une seule :
    `dpkg --verify`. chkrootkit ne reconnaît pas ces binaires réécrits en Rust. Relevé le 2026-12-01 : `/usr/bin/date`
    lui-même est un lien du paquet `coreutils-from-uutils` ; c'est sa **cible résolue**
    (`/usr/lib/cargo/bin/coreutils/date`) qui appartient à `rust-coreutils`.
-2. **`Possible Linux BPFDoor Malware installed: /proc/<pid>/stack`**. La preuve : l'exécutable du processus
-   appartient à un paquet qui passe `dpkg --verify`. Mesuré avec `chronyd` (paquet `chrony`). Un processus déjà
-   disparu ne prouve rien : le constat reste une **détection**, avec le motif « processus disparu avant
-   vérification ».
+2. **`Possible Linux BPFDoor Malware installed: /proc/<pid>/stack`**. La preuve (révisée le 2026-12-23, §79.14) :
+   le processus n'attend sur aucune socket paquet ; ou il en attend une et c'est un `systemd-networkd` conforme au
+   paquet `systemd` **de sa propre racine**, la Forge ou sa cellule ; ou il a disparu et le relevé des sockets
+   paquet de toute la machine, fait juste après chkrootkit, ne trouve que de tels détenteurs. La première version
+   de cette entrée prouvait le paquet de l'exécutable : mesurée avec `chronyd`, elle reposait sur une cause
+   fausse (§79.14).
 3. **`PACKET SNIFFER(<chemin>[<pid>])`** sur `systemd-networkd` (sa socket brute de DHCP). La preuve : le chemin
    appartient au paquet `systemd`, qui passe `dpkg --verify`.
 4. **Les fichiers cachés « suspects »** que chkrootkit marque lui-même `[From Debian package: P]`. La preuve : `dpkg -S`
@@ -20760,6 +20762,150 @@ Proposées par le rédacteur et confirmées le même jour, toutes, sans modifica
 - **Un Spark arrêté n'est pas analysé.** Il est nommé comme tel dans le rapport.
 - **Une Forge compromise peut falsifier ses propres rapports.** L'analyse tourne sur la machine qu'elle juge.
 - **Qui surveille le surveillant ?** Une Forge éteinte n'analyse rien et n'alerte pas (§75.7).
+
+### 79.14 Le contrôle « BPFDoor » de chkrootkit : ce qu'il attrape, et la preuve qui le tranche (SPK-218)
+
+*Révision écrite le 2026-12-23, avant le code, à la demande du responsable. Elle remplace la preuve de l'entrée 2 de
+la liste fermée (§79.5) ; les entrées 1, 3 et 4 ne changent pas.*
+
+#### 79.14.1 Le constat
+
+Sur `spark-experiment`, 7 des 23 rapports du 2 au 22 décembre sont en « détection ». Chacun ne porte qu'une ligne,
+celle du contrôle BPFDoor de chkrootkit, `/proc/<pid>/stack`, avec le motif « processus disparu avant vérification » :
+les analyses rapides des 2, 3, 11, 12, 15 et 18, et la complète du 6. Les 16 autres rapports sont propres. Chaque
+détection déclenche l'alerte de transition (§79.9), et la nuit propre suivante déclenche `forge.scan_clean` : une
+dizaine d'alertes en trois semaines, sans objet. Sur `spark-010`, aucun des 22 rapports ne porte de ligne BPFDoor.
+
+#### 79.14.2 Ce que chkrootkit mesure, et ce qui a été relevé (2026-12-23, en lecture seule)
+
+chkrootkit 0.58b joue `egrep -l packet_recvmsg /proc/*/stack`, une recherche de **sous-chaîne**. `packet_recvmsg` est
+la fonction du noyau qui lit une socket `AF_PACKET`, celle sur laquelle une porte BPFDoor attend son paquet magique.
+Mais la même sous-chaîne figure dans `unix_seqpacket_recvmsg`, la lecture d'une socket UNIX `SOCK_SEQPACKET`, qui
+est banale.
+
+1. **`chronyd`**, « reconnu » depuis le 2026-12-01 sur la preuve de son paquet, ne tient **aucune** socket paquet.
+   Sa pile s'arrête dans `unix_seqpacket_recvmsg`. L'entrée 2 avait été mesurée sur un faux positif dont la cause
+   n'était pas celle qu'elle supposait.
+2. **En 90 s d'échantillonnage** (toutes les 50 ms) sur `spark-experiment`, 32 processus satisfont le motif :
+   `chronyd`, plus 31 `runc` lancés par le Docker rootless de six cellules (healthchecks et `exec`). Chaque `runc`
+   reste bloqué une fraction de seconde dans `unix_seqpacket_recvmsg`, et l'un avait déjà disparu quand
+   l'échantillonneur a lu son exécutable. Sur `spark-010`, de jour, 15 `runc` en 45 s. Ce qui épargne ses nuits
+   n'est pas mesuré.
+3. **Le PID de la ligne du 18 décembre** (3145237) tombe entre deux lignes du journal de la Forge datées de 03:42:58
+   et 03:43:29, la fenêtre où chkrootkit joue ce contrôle : c'est un processus né pendant l'analyse, comme les
+   `runc`. Les PID des six autres nuits ne se relisent plus. Les attribuer à des `runc` est une inférence, pas une
+   mesure.
+4. **Les sockets `AF_PACKET` de la machine** : 10, réparties dans 55 espaces réseau, toutes tenues par un
+   `systemd-networkd` (celui de la Forge, et ceux de neuf cellules, pour DHCP et LLDP). Aucun autre processus n'en
+   tient.
+5. **L'exécutable d'un processus de cellule.** Lu par `readlink /proc/<pid>/exe` depuis la Forge, c'est le chemin
+   **dans la cellule** (`/usr/lib/systemd/systemd-networkd`). Le fichier exécuté est celui du disque de la cellule :
+   `stat -L /proc/<pid>/exe` rend le même `st_dev:st_ino` que `<montage>/rootfs/usr/lib/systemd/systemd-networkd`,
+   et un autre que le fichier de la Forge au même chemin. Un service durci de la Forge (`chronyd`,
+   `systemd-networkd`) a son propre espace de montage, mais garde l'identité du fichier de la Forge.
+6. **Le `dpkg` de la Forge vérifie le disque d'une cellule.** `dpkg-query --root=<rootfs> -S` et
+   `dpkg --root=<rootfs> --verify systemd`, lancés sur une cellule Ubuntu 26.04, répondent en moins de 0,1 s. Les neuf
+   cellules de `spark-experiment` sont des Ubuntu 26.04 avec `dpkg`.
+
+Trois défauts en découlent :
+
+- **la preuve est relue trop tard**, une fois chkrootkit fini, environ une minute après sa lecture des piles. Un
+  processus bref a toujours disparu, et sa ligne devient une détection ;
+- **la preuve ne répond pas au contrôle.** « L'exécutable appartient à un paquet conforme » n'établit pas que le
+  processus n'attend pas sur une socket paquet ;
+- **pour un processus de cellule, la preuve vérifie le fichier de la Forge** au même chemin. Un binaire d'une cellule
+  nommé comme un fichier d'un paquet de la Forge serait « reconnu » par ce paquet.
+
+#### 79.14.3 La preuve, désormais
+
+Chaque ligne `/proc/<pid>/stack` du bloc BPFDoor se tranche ainsi, dans l'ordre :
+
+1. **Le processus est relu**, juste après chkrootkit. Il est **disparu** si `/proc/<pid>` n'existe plus, ou si le
+   processus qui porte ce numéro est né après la fin de chkrootkit. On compare son instant de départ
+   (`/proc/<pid>/stat`) à l'horloge depuis le démarrage (`/proc/uptime`), relevée à la fin de chkrootkit : un
+   processus né plus tard n'est pas celui que chkrootkit a vu.
+2. **Un processus présent attend-il sur une socket paquet ?** Oui si sa pile porte une trame nommée **exactement**
+   `packet_recvmsg`, ou s'il détient une socket `AF_PACKET`, c'est-à-dire si un de ses descripteurs
+   `socket:[<inode>]` figure dans `/proc/<pid>/net/packet`, la table de son espace réseau. Si ce n'est pas le cas, le
+   constat est **reconnu**, avec la preuve « n'attend sur aucune socket paquet : <trames de lecture vues>, aucune
+   socket AF_PACKET détenue ». C'est le faux positif mesuré : la sous-chaîne de chkrootkit.
+3. **Un processus présent qui attend sur une socket paquet** n'est reconnu que si la **preuve du détenteur**
+   (§79.14.5) passe. Sinon, le constat est une détection, et son motif nomme la preuve manquante.
+4. **Un processus disparu** ne se relit plus. Son constat n'est reconnu que si le **relevé des sockets paquet** de
+   toute la machine (§79.14.4) est entièrement prouvé. Une porte BPFDoor vit en attendant sur sa socket : si aucune
+   socket paquet de la machine n'est tenue par autre chose qu'un détenteur prouvé, aucune porte n'attend. La preuve
+   s'écrit « processus disparu avant vérification ; relevé à <instant> : N socket(s) AF_PACKET dans M espace(s)
+   réseau, toutes tenues par un détenteur prouvé (<cibles>) ». Sinon, le constat est une détection, avec le motif
+   « processus disparu avant vérification ; preuve manquante : <le premier défaut> ».
+
+#### 79.14.4 Le relevé des sockets paquet
+
+Il se fait une fois par analyse, et seulement quand une ligne disparue le demande.
+
+- Un processus par espace réseau distinct (`/proc/<pid>/ns/net`) donne la table `/proc/<pid>/net/packet` de cet
+  espace.
+- Chaque socket doit avoir au moins un détenteur, cherché parmi les descripteurs de tous les processus. Une socket
+  sans détenteur fait tomber la preuve.
+- Chaque détenteur doit passer la preuve du §79.14.5.
+
+#### 79.14.5 La preuve du détenteur : une liste fermée, mesurée le 2026-12-23
+
+- Son exécutable s'appelle `systemd-networkd`. C'est le seul détenteur légitime mesuré (§79.14.2 point 4), sur la
+  Forge comme dans les cellules.
+- **Sa racine** est la Forge, ou la cellule `<nom>` quand son cgroup est sous `/spark.slice/<nom>/` (la tranche
+  parente des Sparks). Une cellule qui n'est pas montée fait tomber la preuve.
+- Le fichier à ce chemin **dans sa racine** (la Forge, ou `<montage>/rootfs<chemin>`) doit être le fichier exécuté :
+  même `st_dev` et même `st_ino` que `/proc/<pid>/exe`. Un exécutable supprimé, remplacé ou pris ailleurs fait
+  tomber la preuve.
+- Ce fichier appartient au paquet `systemd` de sa racine (`dpkg -S`, ou `dpkg-query --root=<rootfs> -S`). Ce paquet
+  passe `dpkg --verify` (ou `dpkg --root=<rootfs> --verify`), au sens du §79.5. Une cellule sans `dpkg` fait tomber
+  la preuve.
+- Le `dpkg` employé est **celui de la Forge** : l'analyseur n'exécute jamais un binaire d'une cellule.
+
+Un processus ou un détenteur d'une cellule se rapporte à sa cible (`spark:<nom>`) et à son chemin dans la cellule.
+
+#### 79.14.6 Ce qui ne change pas, et ce que la preuve ne prouve pas
+
+**Ce qui ne change pas** :
+
+- les entrées 1, 3 et 4 de la liste fermée ;
+- le schéma du rapport : un constat reconnu garde `outil`, `cible`, `chemin`, `motif`, `ligne` et `preuve` ;
+- les alertes (§79.9) et l'onglet (§79.7) ;
+- aucune migration, aucune variable, aucun réglage.
+
+**Ce que la preuve ne prouve pas** :
+
+- **Une porte qui fermerait sa socket entre deux attentes** ne serait pas vue par le relevé si elle ne la tenait pas
+  à ce moment-là. Le contrôle reste heuristique (§79.13).
+- **Un PID réutilisé** entre la lecture de chkrootkit et sa fin désignerait un autre processus. La fenêtre est d'une
+  minute, sur un espace de 4 194 304 numéros (`pid_max` relevé).
+- **La base `dpkg` d'une cellule** est tenue par son locataire, qui est root chez lui. Elle prouve qu'un fichier est
+  conforme à son paquet, pas que ce locataire est innocent.
+- **L'entrée 3 (`PACKET SNIFFER`)** garde sa preuve par le chemin, sans comparer les identités. Elle ne voit que
+  l'espace réseau de la Forge, où ce chemin est celui de la Forge.
+
+#### 79.14.7 Vérification (SPK-218)
+
+- **Unitaire** :
+  - les sorties réelles du 2026-12-01 et du 2026-12-18 ;
+  - un processus présent en `unix_seqpacket_recvmsg` : reconnu ;
+  - un processus présent en `packet_recvmsg` exact : `systemd-networkd` prouvé sur la Forge et dans une cellule,
+    reconnu ; `python3` d'un paquet conforme : détection ;
+  - un processus disparu : reconnu quand le relevé est prouvé ; détection quand une socket a un détenteur hors liste,
+    n'a pas de détenteur, ou appartient à une cellule non montée ;
+  - un PID né après chkrootkit : traité comme disparu ;
+  - une identité différente (le fichier de la Forge au même chemin) : la preuve tombe ;
+  - `dpkg --root` pour une cellule.
+
+  Ces preuves sont rouges sur le code d'avant.
+- **Machine du banc** (`spk218-bpfdoor`) :
+  - dans la cellule `temoin`, un processus qui attend sur une socket `SOCK_SEQPACKET` est reconnu ;
+  - sur la Forge, le même processus, arrêté dès que chkrootkit a passé ce contrôle, est disparu, et reconnu sur
+    relevé ;
+  - puis un `python3` qui lit une socket `AF_PACKET` dans la cellule donne une détection attribuée à
+    `spark:temoin`, et le disparu reste une détection qui le nomme.
+- **Forge réelle** : après le déploiement (OP-73), les rapports de `spark-experiment` ne portent plus de détection
+  « processus disparu » tant qu'aucune socket paquet n'a de détenteur hors liste.
 
 ## 80. Détecter les intrusions et y répondre par degrés : Suricata, CrowdSec, journal des flux suspects : contrat (SPK-204 à SPK-209)
 
