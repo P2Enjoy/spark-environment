@@ -12054,3 +12054,26 @@ conteneur des familles servies ne porte `git` ; un Spark Debian 13 a une identit
 - Hors périmètre : la détection et la conversion d'une écriture contournée ; `authorized_keys` ; les pilotes `btrfs` et
   `dir` ; le démon rootless inactif après un amorçage rendu 200 (`docs/INCONSISTENCY_REPORT.md`).
 - DoD : celle du `CLAUDE.md` §17, preuves du §83.14. Reste `[~]` tant que le verrou n'est pas relevé sur une Forge réelle.
+
+### [ ] SPK-219 · L'amorçage rootless rend « installé » sans démon rootless actif : le premier geste ne suffit pas
+
+**Demandé le 2026-12-23** par le responsable : consigner le constat au backlog, **sans le coder**.
+
+- Constat (sur la Forge de production **spark-010**, `sparkd` `ed6dd93`, le 2026-12-23, trois Sparks créés et amorcés par
+  la console, image `images:debian/13`) : `POST /v1/sparks/{nom}/bootstrap` avec `{"rootless": true}` rend `200`,
+  `changed: true`, la ligne `docker` en `installé` **avec `mode: null`** ; dans la cellule, `docker-ce-rootless-extras` et
+  `uidmap` sont posés, mais aucun service utilisateur `docker` n'existe pour `spark-docker`
+  (`systemctl --user is-active docker` → inactif, pas de `/run/user/1000/docker.sock`), le briefing dit « Mode Docker :
+  absent » et les projections restent fermées au groupe. **Le second amorçage identique** reprend le démon : ligne
+  `rootless` `amorcé · installé · service utilisateur détecté`, mode `rootless`, projections ouvertes.
+  Fréquence : **2 Sparks sur 3** (`kywguru`, `p2enjoy`) ; le troisième (`journeesdecouverte`) a été rootless dès le
+  premier geste.
+- Rejoint le constat du 2026-12-21 au banc (`ubuntu/24.04`, `docs/INCONSISTENCY_REPORT.md`, « Amorçage rootless rendu 200
+  « installé », démon rootless inactif ») : ce n'est donc ni propre au banc, ni propre à une famille d'images.
+- Contradiction avec la spécification : le §42.2 bis veut qu'un amorçage qui ne trouve pas `rootless` au second relevé
+  échoue en `502 bootstrap_failed`, sans audit de succès.
+- Contournement employé (et à dire tant que ce n'est pas corrigé) : rejouer **Amorcer ce Spark** une seconde fois, puis
+  relire le mode (`GET …/bootstrap`, ligne `docker`, `mode: rootless`).
+- À mesurer avant tout code : la cause de l'échec du premier geste (journal utilisateur de `spark-docker`,
+  `dockerd-rootless-setuptool.sh check`, ordre `linger` / installation), et l'arbitrage déjà demandé au rapport
+  d'incohérences (refuser en `502` comme le dit le §42.2 bis, ou faire converger l'amorçage en un seul geste).
