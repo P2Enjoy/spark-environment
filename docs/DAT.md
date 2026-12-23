@@ -10007,7 +10007,7 @@ Forge saine ne produit pas (une panne de `/v1/forge`) l'injecte **dans la page**
 dit dans son verdict : elle éprouve alors le rendu, jamais la Forge.
 
 **Une commande rejoue les épreuves : `make forge-vm-campagne`** (`scripts/campagne-machine.sh`, SPK-138, ajoutée le 2026-12-02). Une épreuve qui ne se rejoue que si l'on se souvient de sa
-ligne de commande ne garde rien : le script porte la LISTE des épreuves, en **23 groupes** — un groupe est un démarrage du banc (`make forge-vm`) avec ses arguments (`--rapide`, `--nue`,
+ligne de commande ne garde rien : le script porte la LISTE des épreuves, en **24 groupes** — un groupe est un démarrage du banc (`make forge-vm`) avec ses arguments (`--rapide`, `--nue`,
 `--roue` d'avant), une machine fraîche par groupe. **Pourquoi des groupes et non un seul démarrage** : certaines épreuves laissent un état que d'autres supposent absent (`spk199-securite`
 suppose une Forge jamais analysée et rougit après `spk198-analyse`, mesuré le 2026-12-01), `spk195-sortie` et `repetition-deploiement` exigent un `sparkd` d'AVANT (roues construites par
 `git archive <commit>`), les épreuves `--nue` exigent une machine sans Forge. **Un groupe à la fois**, jamais deux (CLAUDE.md §15 bis) : avant chaque groupe, le script attend jusqu'à une
@@ -20806,6 +20806,10 @@ est banale.
 6. **Le `dpkg` de la Forge vérifie le disque d'une cellule.** `dpkg-query --root=<rootfs> -S` et
    `dpkg --root=<rootfs> --verify systemd`, lancés sur une cellule Ubuntu 26.04, répondent en moins de 0,1 s. Les neuf
    cellules de `spark-experiment` sont des Ubuntu 26.04 avec `dpkg`.
+7. **Suricata, sur la machine du banc** (premier passage de `spk218-bpfdoor`, 2026-12-23). La Forge du cloud-init pose
+   l'IDS du §80, qui capture en `af-packet` : `/usr/bin/suricata` (paquet `suricata` d'Ubuntu) détient des sockets
+   `AF_PACKET` sur la Forge. Le relevé l'a trouvé, et la preuve du disparu est tombée, comme prévu. Aucune Forge de
+   production ne porte encore l'IDS (OP-66) : c'est pourquoi les points 1 à 6 ne le voient pas.
 
 Trois défauts en découlent :
 
@@ -20850,14 +20854,16 @@ Il se fait une fois par analyse, et seulement quand une ligne disparue le demand
 
 #### 79.14.5 La preuve du détenteur : une liste fermée, mesurée le 2026-12-23
 
-- Son exécutable s'appelle `systemd-networkd`. C'est le seul détenteur légitime mesuré (§79.14.2 point 4), sur la
-  Forge comme dans les cellules.
+- Son exécutable est l'un des deux détenteurs légitimes mesurés :
+  - `systemd-networkd`, paquet `systemd`, sur la Forge comme dans les cellules (§79.14.2 point 4) ;
+  - `suricata`, paquet `suricata`, **sur la Forge seulement** : c'est l'IDS que le produit y pose (§80, §79.14.2
+    point 7). Un `suricata` dans une cellule n'est pas celui du produit, et sa preuve tombe.
 - **Sa racine** est la Forge, ou la cellule `<nom>` quand son cgroup est sous `/spark.slice/<nom>/` (la tranche
   parente des Sparks). Une cellule qui n'est pas montée fait tomber la preuve.
 - Le fichier à ce chemin **dans sa racine** (la Forge, ou `<montage>/rootfs<chemin>`) doit être le fichier exécuté :
   même `st_dev` et même `st_ino` que `/proc/<pid>/exe`. Un exécutable supprimé, remplacé ou pris ailleurs fait
   tomber la preuve.
-- Ce fichier appartient au paquet `systemd` de sa racine (`dpkg -S`, ou `dpkg-query --root=<rootfs> -S`). Ce paquet
+- Ce fichier appartient au paquet attendu dans sa racine (`dpkg -S`, ou `dpkg-query --root=<rootfs> -S`). Ce paquet
   passe `dpkg --verify` (ou `dpkg --root=<rootfs> --verify`), au sens du §79.5. Une cellule sans `dpkg` fait tomber
   la preuve.
 - Le `dpkg` employé est **celui de la Forge** : l'analyseur n'exécute jamais un binaire d'une cellule.
@@ -20882,7 +20888,9 @@ Un processus ou un détenteur d'une cellule se rapporte à sa cible (`spark:<nom
 - **La base `dpkg` d'une cellule** est tenue par son locataire, qui est root chez lui. Elle prouve qu'un fichier est
   conforme à son paquet, pas que ce locataire est innocent.
 - **L'entrée 3 (`PACKET SNIFFER`)** garde sa preuve par le chemin, sans comparer les identités. Elle ne voit que
-  l'espace réseau de la Forge, où ce chemin est celui de la Forge.
+  l'espace réseau de la Forge, où ce chemin est celui de la Forge. Elle ne connaît que `systemd-networkd` : sur une
+  Forge qui porte l'IDS, la ligne d'ifpromisc nomme aussi `suricata`, et chaque analyse est une détection.
+  Constaté sur le banc le 2026-12-23. C'est hors de SPK-218, et consigné au rapport d'incohérences pour arbitrage.
 
 #### 79.14.7 Vérification (SPK-218)
 
@@ -20901,7 +20909,7 @@ Un processus ou un détenteur d'une cellule se rapporte à sa cible (`spark:<nom
 - **Machine du banc** (`spk218-bpfdoor`) :
   - dans la cellule `temoin`, un processus qui attend sur une socket `SOCK_SEQPACKET` est reconnu ;
   - sur la Forge, le même processus, arrêté dès que chkrootkit a passé ce contrôle, est disparu, et reconnu sur
-    relevé ;
+    relevé, Suricata compris ;
   - puis un `python3` qui lit une socket `AF_PACKET` dans la cellule donne une détection attribuée à
     `spark:temoin`, et le disparu reste une détection qui le nomme.
 - **Forge réelle** : après le déploiement (OP-73), les rapports de `spark-experiment` ne portent plus de détection

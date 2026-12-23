@@ -11545,13 +11545,13 @@ Ordre interne : SPK-198, puis SPK-199, puis SPK-200 et SPK-201.
     - processus né après chkrootkit traité comme disparu ;
     - trame `packet_recvmsg` exacte ou socket `AF_PACKET` détenue ;
     - le relevé des sockets paquet de tous les espaces réseau ;
-    - la preuve du détenteur (`systemd-networkd`, racine Forge ou cellule, identité du fichier, `dpkg` de la Forge,
-      avec `--root` pour une cellule) ;
+    - la preuve du détenteur (`systemd-networkd` sur la Forge ou dans une cellule, `suricata` sur la Forge seulement,
+      identité du fichier, `dpkg` de la Forge, avec `--root` pour une cellule) ;
   - les preuves unitaires, rouges d'abord sur le code d'avant ;
   - l'épreuve du banc `spk218-bpfdoor`, versée à la campagne ;
   - le manuel M8 et le runbook, qui disent la nouvelle preuve.
-- Hors portée : l'entrée 3 (`PACKET SNIFFER`), qui garde sa preuve par le chemin (§79.14.6) ; l'onglet et l'alerte,
-  qui ne changent pas.
+- Hors portée : l'entrée 3 (`PACKET SNIFFER`), qui garde sa preuve par le chemin (§79.14.6) ; elle ne reconnaît pas
+  Suricata, ce qui est consigné au rapport d'incohérences. L'onglet et l'alerte ne changent pas.
 - DoD : §79.14.7, plus le premier rapport de `spark-experiment` après le déploiement (OP-73).
 
 ## Lot 12 — Détecter les intrusions et y répondre par degrés

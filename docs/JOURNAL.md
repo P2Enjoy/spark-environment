@@ -17109,3 +17109,19 @@ direct, aucune socket paquet hors `systemd-networkd`), pas une mesure : les PID 
 *Constat connexe* : `spark-experiment` porte `sparkd` `b61ee3f62` depuis le 2026-12-21 à 16:38Z (migrations 034 et
 035 appliquées), alors que le contrat de déploiement disait `f0e58a9`. Relevé, puis corrigé dans
 `docs/PROD_MIGRATIONS.md`.
+
+**SPK-218, premier passage du banc (2026-12-23).** *Observations* (`make forge-vm ARGS="--travail .dev --epreuve
+spk218-bpfdoor"`, ROUGE, 3 écarts) :
+- la cause se reproduit : un processus en attente `SOCK_SEQPACKET` satisfait le motif de chkrootkit ;
+- le processus de la cellule est reconnu et attribué à `spark:temoin` ;
+- le processus de la Forge s'est bien terminé pendant chkrootkit, après le contrôle BPFDoor ;
+- mais le relevé a trouvé `/usr/bin/suricata`, qui détient des sockets `AF_PACKET`. La Forge du cloud-init porte l'IDS de
+  SPK-204, que les Forges de production n'ont pas encore (OP-66). La preuve est tombée, conformément à la spec, sur une
+  liste fermée incomplète ;
+- et, sans lien avec SPK-218, ifpromisc nomme Suricata, que l'entrée 3 ne reconnaît pas.
+*Décision du rédacteur* :
+- `suricata` entre dans la liste des détenteurs, du paquet `suricata`, sur la Forge seulement (DAT §79.14.5), par la
+  mesure consignée au §79.14.2 point 7 : le produit le pose lui-même ;
+- l'entrée 3 reste inchangée et part au rapport d'incohérences pour arbitrage ;
+- l'épreuve vérifie qu'aucune ligne BPFDoor n'est une détection, et non que le rapport est propre.
+*À confirmer par le responsable*.

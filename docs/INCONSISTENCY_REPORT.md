@@ -3,6 +3,26 @@
 Ce fichier n'existe que tant qu'une incohérence relevée n'est pas résolue ; il
 est supprimé du dépôt quand il devient vide (CLAUDE.md §5).
 
+## 2026-12-23 · Une Forge qui porte l'IDS est « en détection » à chaque analyse : ifpromisc nomme Suricata
+
+**Constaté** sur la machine virtuelle du banc, au premier passage de `spk218-bpfdoor`
+(`make forge-vm ARGS="--travail .dev --epreuve spk218-bpfdoor"`). La Forge du cloud-init porte l'IDS de SPK-204 (§80),
+dont Suricata capture en `af-packet`. L'analyse rapide rend la détection « WARNING: Output from ifpromisc: » avec la ligne
+`enp0s2: PACKET SNIFFER(/usr/bin/suricata[1380], /usr/bin/suricata[1380], /usr/bin/suricata[1380],
+/usr/bin/suricata[1380], /usr/lib/systemd/systemd-networkd[1104])`.
+
+**Contradiction** : l'entrée 3 de la liste fermée (DAT §79.5) ne reconnaît que `systemd-networkd`, sur une ligne qui ne
+nomme qu'un processus. Le §80 pose Suricata sur toute Forge neuve, et OP-66 sur les Forges existantes. Chaque analyse d'une
+Forge dotée de l'IDS est donc « détection », et l'alerte de transition (§79.9) ne se tait jamais.
+`spk198-analyse`, qui exige « une Forge neuve n'a rien à signaler », a été jouée pour la dernière fois le 2026-12-01,
+avant SPK-204 : elle n'a jamais rencontré Suricata.
+
+**Comportement inchangé.** SPK-218 ne touche pas à l'entrée 3. Elle reconnaît en revanche Suricata comme détenteur de
+socket paquet dans le relevé BPFDoor, sur la Forge seulement (DAT §79.14.5). L'épreuve `spk218-bpfdoor` vérifie donc
+qu'aucune ligne BPFDoor n'est une détection, et non que le rapport est propre. Question pour l'arbitrage du responsable :
+étendre l'entrée 3 à une ligne qui nomme plusieurs processus, chacun prouvé (`systemd-networkd`, ou `suricata` du paquet
+`suricata` de la Forge, à la même preuve d'identité qu'au §79.14.5) ; ou bien une autre règle.
+
 ## 2026-12-21 · Amorçage rootless rendu 200 « installé », démon rootless inactif
 
 **Constaté** sur la machine virtuelle du banc, deux fois de suite, en mesurant SPK-217
